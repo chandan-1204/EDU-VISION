@@ -57,7 +57,7 @@ export default function LoginPage({ onNav }: { onNav: NavFn }) {
             <a href="#" style={{ fontSize: 13, fontWeight: 600, textDecoration: 'none', background: 'linear-gradient(135deg,#06b6d4,#6366f1)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent', backgroundClip: 'text' }}>Forgot Password?</a>
           </div>
 
-          <GradBtn onClick={() => onNav('chatbot')}>Login →</GradBtn>
+          <GradBtn onClick={() => onNav('dashboard')}>Login →</GradBtn>
 
           <div style={{ display: 'flex', alignItems: 'center', gap: 12, margin: '20px 0' }}>
             <div style={{ flex: 1, height: 1, background: '#e2e8f0' }} />
