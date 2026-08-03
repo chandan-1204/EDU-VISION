@@ -1,0 +1,33 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap');
+@import 'tailwindcss';
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+  font-family: 'Inter', sans-serif;
+  background: #ffffff;
+  color: #0f172a;
+  -webkit-font-smoothing: antialiased;
+}
+
+input::placeholder, textarea::placeholder { color: #cbd5e1; }
+textarea { resize: none; }
+
+::-webkit-scrollbar { width: 5px; height: 5px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: rgba(99,102,241,.22); border-radius: 3px; }
+
+@keyframes spinSlow   { from { transform: rotate(0deg); }   to { transform: rotate(360deg); } }
+@keyframes spinRev    { from { transform: rotate(360deg); } to { transform: rotate(0deg); } }
+@keyframes pulseG     { 0%,100% { opacity:.55; transform:scale(1); }   50% { opacity:1; transform:scale(1.05); } }
+@keyframes floatA     { 0%,100% { transform:translateY(0px) rotate(0deg); }  50% { transform:translateY(-15px) rotate(4deg); } }
+@keyframes floatB     { 0%,100% { transform:translateY(0px) rotate(16deg); } 50% { transform:translateY(-11px) rotate(9deg); } }
+@keyframes floatC     { 0%,100% { transform:translateY(0px); } 50% { transform:translateY(-9px); } }
+@keyframes gradShift  { 0%,100% { background-position:0% 50%; }  50% { background-position:100% 50%; } }
+@keyframes blink      { 0%,100% { opacity:1; } 50% { opacity:0; } }
+@keyframes fadeIn     { from { opacity:0; transform:translateY(8px); } to { opacity:1; transform:translateY(0); } }
+
+.hidden-mobile { display: flex; }
+@media (max-width: 768px) {
+  .hidden-mobile { display: none; }
+}

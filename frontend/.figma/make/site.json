@@ -1,0 +1,11 @@
+{
+  "title": "eduvision",
+  "description": "An AI-powered educational platform offering personalized learning, interactive modules, and 24/7 support to enhance academic success for students.",
+  "robots": {
+    "index": false
+  },
+  "accessibility": {
+    "addBypassLinks": false,
+    "ignoreReducedMotion": false
+  }
+}
