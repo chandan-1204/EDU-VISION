@@ -1,22 +1,168 @@
-from pydantic_settings import BaseSettings
+"""
+app/core/config.py
+------------------
+Centralised application settings for EDU VISION backend.
+
+Settings are loaded from environment variables / .env file via
+pydantic-settings (v2).  A single `settings` singleton is exported
+so that every module imports from one place.
+
+Usage:
+    from app.core.config import settings
+
+    db_url = settings.DATABASE_URL
+"""
+
+from functools import lru_cache
+from typing import List
+
+from pydantic import Field, field_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
-    PROJECT_NAME: str
-    API_VERSION: str
-    DEBUG: bool
+    """
+    Application-wide settings resolved from environment variables.
 
-    HOST: str
-    PORT: int
+    All fields can be overridden via a `.env` file located at the
+    backend project root (configured via `model_config` below).
+    """
 
-    SECRET_KEY: str
-    ALGORITHM: str
-    ACCESS_TOKEN_EXPIRE_MINUTES: int
+    # ------------------------------------------------------------------ #
+    #  Project metadata                                                    #
+    # ------------------------------------------------------------------ #
+    PROJECT_NAME: str = Field(default="EDU VISION", description="Human-readable application name.")
+    PROJECT_DESCRIPTION: str = Field(
+        default="AI-powered educational platform backend.",
+        description="OpenAPI description shown in /docs.",
+    )
+    API_VERSION: str = Field(default="v1", description="Current API version prefix (e.g. 'v1').")
+    API_V1_PREFIX: str = Field(default="/api/v1", description="Full versioned URL prefix for all routes.")
 
-    DATABASE_URL: str
+    # ------------------------------------------------------------------ #
+    #  Runtime / server                                                    #
+    # ------------------------------------------------------------------ #
+    DEBUG: bool = Field(default=False, description="Enable debug mode (verbose errors, auto-reload).")
+    HOST: str = Field(default="127.0.0.1", description="Uvicorn bind host.")
+    PORT: int = Field(default=8000, description="Uvicorn bind port.")
 
-    class Config:
-        env_file = ".env"
+    # ------------------------------------------------------------------ #
+    #  Security                                                            #
+    # ------------------------------------------------------------------ #
+    SECRET_KEY: str = Field(
+        ...,
+        description=(
+            "HMAC signing secret – MUST be changed in production. "
+            "Generate with: python -c \"import secrets; print(secrets.token_hex(32))\""
+        ),
+    )
+    ALGORITHM: str = Field(default="HS256", description="JWT signing algorithm.")
+    ACCESS_TOKEN_EXPIRE_MINUTES: int = Field(
+        default=30, description="JWT access token lifetime in minutes."
+    )
+
+    # ------------------------------------------------------------------ #
+    #  Database                                                            #
+    # ------------------------------------------------------------------ #
+    DATABASE_URL: str = Field(
+        ...,
+        description=(
+            "PostgreSQL connection string. "
+            "Format: postgresql+psycopg2://user:password@host:port/dbname"
+        ),
+    )
+
+    # ------------------------------------------------------------------ #
+    #  CORS                                                                #
+    # ------------------------------------------------------------------ #
+    CORS_ORIGINS: List[str] = Field(
+        default=["http://localhost:3000", "http://localhost:5173"],
+        description=(
+            "List of allowed CORS origins. "
+            "Set to [\"*\"] only in development – never in production."
+        ),
+    )
+    CORS_ALLOW_CREDENTIALS: bool = Field(default=True)
+    CORS_ALLOW_METHODS: List[str] = Field(default=["*"])
+    CORS_ALLOW_HEADERS: List[str] = Field(default=["*"])
+
+    # ------------------------------------------------------------------ #
+    #  Pydantic-settings v2 configuration                                  #
+    # ------------------------------------------------------------------ #
+    model_config = SettingsConfigDict(
+        # Look for .env relative to the directory where Python is invoked.
+        # In practice, uvicorn is started from `backend/`, so this resolves
+        # to `backend/.env`.
+        env_file=".env",
+        env_file_encoding="utf-8",
+        # Ignore extra keys in .env so future additions don't break the app.
+        extra="ignore",
+        # Make field names case-insensitive when reading from env vars.
+        case_sensitive=False,
+    )
+
+    # ------------------------------------------------------------------ #
+    #  Validators                                                          #
+    # ------------------------------------------------------------------ #
+    @field_validator("DATABASE_URL", mode="before")
+    @classmethod
+    def _normalise_database_url(cls, v: str) -> str:
+        """
+        SQLAlchemy 2.x requires the ``postgresql+psycopg2://`` dialect prefix.
+        Transparently upgrade bare ``postgresql://`` URLs so developers don't
+        have to change their .env files.
+        """
+        if v.startswith("postgresql://"):
+            return v.replace("postgresql://", "postgresql+psycopg2://", 1)
+        return v
+
+    @field_validator("SECRET_KEY", mode="before")
+    @classmethod
+    def _warn_weak_secret(cls, v: str) -> str:
+        """Warn (but don't block) if the placeholder secret key is still in use."""
+        if v in {"CHANGE_THIS_TO_A_RANDOM_SECRET_KEY", "changeme", "secret"}:
+            import warnings
+            warnings.warn(
+                "SECRET_KEY is set to a known placeholder. "
+                "Generate a strong secret before deploying to production.",
+                stacklevel=2,
+            )
+        return v
+
+    # ------------------------------------------------------------------ #
+    #  Derived helpers                                                     #
+    # ------------------------------------------------------------------ #
+    @property
+    def is_production(self) -> bool:
+        """Return True when the app is running in production mode."""
+        return not self.DEBUG
+
+    @property
+    def openapi_url(self) -> str | None:
+        """
+        Disable OpenAPI schema endpoint in production to reduce attack surface.
+        Set DEBUG=True (or override directly) to re-enable it.
+        """
+        return "/openapi.json" if self.DEBUG else None
 
 
-settings = Settings()
+# --------------------------------------------------------------------------- #
+#  Singleton                                                                   #
+# --------------------------------------------------------------------------- #
+
+@lru_cache(maxsize=1)
+def get_settings() -> Settings:
+    """
+    Return a cached Settings instance.
+
+    Using ``lru_cache`` ensures the .env file is parsed only once per process,
+    which is important for performance in async applications.
+
+    For unit tests, call ``get_settings.cache_clear()`` before each test that
+    needs a fresh environment.
+    """
+    return Settings()
+
+
+# Module-level singleton – import this everywhere.
+settings: Settings = get_settings()

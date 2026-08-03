@@ -1,0 +1,12 @@
+# This directory holds auto-generated Alembic migration scripts.
+# Each file is named <revision_id>_<slug>.py and was created by:
+#
+#   alembic revision --autogenerate -m "description"
+#
+# Apply all pending migrations with:
+#
+#   alembic upgrade head
+#
+# Rollback the last migration with:
+#
+#   alembic downgrade -1

@@ -1,0 +1,126 @@
+"""
+app/api/auth/router.py
+----------------------
+Authentication API routes.
+"""
+
+from fastapi import APIRouter, Depends, status
+from fastapi.security import OAuth2PasswordRequestForm
+from sqlalchemy.orm import Session
+
+from app.api.auth.dependencies import get_current_active_user
+from app.api.auth.service import (
+    login_user,
+    register_user,
+)
+from app.database.database import get_db
+from app.database.models.user import User
+from app.database.schemas.auth import (
+    LoginRequest,
+    RegisterRequest,
+    TokenResponse,
+)
+from app.database.schemas.user import UserResponse
+
+router = APIRouter(
+    prefix="/auth",
+    tags=["Authentication"],
+)
+
+# ---------------------------------------------------------------------
+# Register
+# ---------------------------------------------------------------------
+
+
+@router.post(
+    "/register",
+    response_model=UserResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+def register(
+    payload: RegisterRequest,
+    db: Session = Depends(get_db),
+):
+    """
+    Register a new user.
+    """
+
+    return register_user(
+        db,
+        payload,
+    )
+
+
+# ---------------------------------------------------------------------
+# Login (JSON)
+# ---------------------------------------------------------------------
+
+
+@router.post(
+    "/login",
+    response_model=TokenResponse,
+)
+def login(
+    payload: LoginRequest,
+    db: Session = Depends(get_db),
+):
+    """
+    Login using JSON request.
+    """
+
+    return login_user(
+        db,
+        payload,
+    )
+
+
+# ---------------------------------------------------------------------
+# Login (Swagger OAuth2)
+# ---------------------------------------------------------------------
+
+
+@router.post(
+    "/token",
+    response_model=TokenResponse,
+    include_in_schema=False,
+)
+def login_for_swagger(
+    form_data: OAuth2PasswordRequestForm = Depends(),
+    db: Session = Depends(get_db),
+):
+    """
+    OAuth2 login for Swagger UI.
+    """
+
+    payload = LoginRequest(
+        email=form_data.username,
+        password=form_data.password,
+    )
+
+    return login_user(
+        db,
+        payload,
+    )
+
+
+# ---------------------------------------------------------------------
+# Current User
+# ---------------------------------------------------------------------
+
+
+@router.get(
+    "/me",
+    response_model=UserResponse,
+)
+def get_current_profile(
+    current_user: User = Depends(
+        get_current_active_user
+    ),
+):
+    """
+    Return the authenticated user's profile.
+    """
+
+    return UserResponse.model_validate(
+        current_user
+    )
