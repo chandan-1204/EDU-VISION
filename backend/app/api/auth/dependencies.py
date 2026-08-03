@@ -170,3 +170,26 @@ def require_student(
     ),
 ):
     return current_user
+# ---------------------------------------------------------------------
+# Role Convenience Dependencies
+# ---------------------------------------------------------------------
+
+def require_admin():
+    """
+    Allow access only to Admin users.
+    """
+    return require_roles(UserRole.ADMIN)
+
+
+def require_teacher():
+    """
+    Allow access only to Teacher users.
+    """
+    return require_roles(UserRole.TEACHER)
+
+
+def require_student():
+    """
+    Allow access only to Student users.
+    """
+    return require_roles(UserRole.STUDENT)
