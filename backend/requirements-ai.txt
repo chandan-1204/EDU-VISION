@@ -1,0 +1,14 @@
+langchain
+langchain-community
+
+faiss-cpu
+
+sentence-transformers
+
+pymupdf
+
+google-generativeai
+
+python-dotenv
+
+tqdm
