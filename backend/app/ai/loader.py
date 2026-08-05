@@ -1,7 +1,8 @@
 from pathlib import Path
+from langchain_core.documents import Document
 import fitz
 
-PDF_FOLDER = Path("app/data/pdfs")
+PDF_FOLDER = Path(r"C:\Users\chand\OneDrive\Desktop\5th sem CSE\BAI151A")
 
 
 def load_pdfs():
@@ -23,18 +24,21 @@ def load_pdfs():
         text = ""
 
         # Read each page
-        for i, page in enumerate(document):
+        for page_number, page in enumerate(document, start=1):
             page_text = page.get_text()
 
-            print(f"Page {i+1}: {len(page_text)} characters")
+            print(f"Page {page_number}: {len(page_text)} characters")
 
-            text += page_text
+            documents.append(
+                Document(
+                    page_content=page_text,
+                    metadata={
+                        "source": pdf.name,
+                        "page": page_number,
+                    },
+                 )
+            )
 
         print(f"Total characters: {len(text)}")
-
-        documents.append({
-            "filename": pdf.name,
-            "text": text,
-        })
 
     return documents
