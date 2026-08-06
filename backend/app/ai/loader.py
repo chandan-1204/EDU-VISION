@@ -39,6 +39,5 @@ def load_pdfs():
                  )
             )
 
-        print(f"Total characters: {len(text)}")
 
     return documents
