@@ -3,7 +3,7 @@ langchain-community
 langchain-text-splitters
 chromadb
 sentence-transformers
-
+langchain-ollama
 
 pymupdf
 

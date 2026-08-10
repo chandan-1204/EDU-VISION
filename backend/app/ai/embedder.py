@@ -13,6 +13,7 @@ from typing import List
 
 import torch
 from sentence_transformers import SentenceTransformer
+from langchain_core.documents import Document
 
 
 class Embedder:
@@ -50,18 +51,21 @@ class Embedder:
 
     def embed_documents(
         self,
-        texts: List[str],
+        texts: List[str] | List[Document],
     ) -> List[List[float]]:
         """
         Embed document chunks.
 
-        Args:
-            texts:
-                List of chunk strings.
-
-        Returns:
-            List of embedding vectors.
+        Accepts either:
+        - List[str]
+        - List[Document]
         """
+
+        if texts and isinstance(texts[0], Document):
+            texts = [
+                doc.page_content
+                for doc in texts
+            ]
 
         embeddings = self.model.encode(
             texts,

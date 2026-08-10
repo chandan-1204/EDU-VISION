@@ -1,8 +1,11 @@
 """
 app/api/auth/dependencies.py
-----------------------------
+-----------------------------
+
 Authentication and authorization dependencies.
 """
+
+from __future__ import annotations
 
 import uuid
 from typing import Callable
@@ -17,9 +20,10 @@ from app.core.jwt import (
     TokenExpiredError,
     decode_access_token,
 )
+from app.core.roles import UserRole
 from app.database.database import get_db
 from app.database.models.user import User
-from app.core.roles import UserRole
+
 
 # ---------------------------------------------------------------------
 # OAuth2 Scheme
@@ -28,10 +32,11 @@ from app.core.roles import UserRole
 oauth2_scheme = OAuth2PasswordBearer(
     tokenUrl="/api/v1/auth/token"
 )
+
+
 # ---------------------------------------------------------------------
 # Current User
 # ---------------------------------------------------------------------
-
 
 def get_current_user(
     token: str = Depends(oauth2_scheme),
@@ -45,7 +50,6 @@ def get_current_user(
         payload = decode_access_token(token)
 
     except TokenExpiredError:
-
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Access token expired.",
@@ -53,7 +57,6 @@ def get_current_user(
         )
 
     except InvalidTokenError:
-
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid access token.",
@@ -63,11 +66,11 @@ def get_current_user(
     try:
         user_id = uuid.UUID(payload.sub)
 
-    except ValueError:
-
+    except (ValueError, AttributeError):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid user ID.",
+            headers={"WWW-Authenticate": "Bearer"},
         )
 
     user = get_user_by_id(
@@ -76,10 +79,10 @@ def get_current_user(
     )
 
     if user is None:
-
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="User not found.",
+            headers={"WWW-Authenticate": "Bearer"},
         )
 
     return user
@@ -89,18 +92,14 @@ def get_current_user(
 # Active User
 # ---------------------------------------------------------------------
 
-
 def get_current_active_user(
-    current_user: User = Depends(
-        get_current_user
-    ),
+    current_user: User = Depends(get_current_user),
 ) -> User:
     """
     Return an active authenticated user.
     """
 
     if not current_user.is_active:
-
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Account is disabled.",
@@ -112,7 +111,6 @@ def get_current_active_user(
 # ---------------------------------------------------------------------
 # Role Authorization
 # ---------------------------------------------------------------------
-
 
 def require_roles(
     *roles: UserRole,
@@ -128,7 +126,6 @@ def require_roles(
     ) -> User:
 
         if current_user.role not in roles:
-
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="Permission denied.",
@@ -142,16 +139,21 @@ def require_roles(
 # ---------------------------------------------------------------------
 # Individual Role Dependencies
 # ---------------------------------------------------------------------
-def require_admin(
 
+def require_admin(
     current_user: User = Depends(
         require_roles(
             UserRole.ADMIN,
             UserRole.SUPER_ADMIN,
         )
     ),
-):
+) -> User:
+    """
+    Allow access only to Admin and Super Admin users.
+    """
+
     return current_user
+
 
 def require_teacher(
     current_user: User = Depends(
@@ -161,35 +163,23 @@ def require_teacher(
             UserRole.SUPER_ADMIN,
         )
     ),
-):
+) -> User:
+    """
+    Allow access to Teacher, Admin and Super Admin users.
+    """
+
     return current_user
+
 
 def require_student(
     current_user: User = Depends(
-        require_roles(UserRole.STUDENT)
+        require_roles(
+            UserRole.STUDENT,
+        )
     ),
-):
-    return current_user
-# ---------------------------------------------------------------------
-# Role Convenience Dependencies
-# ---------------------------------------------------------------------
-
-def require_admin():
-    """
-    Allow access only to Admin users.
-    """
-    return require_roles(UserRole.ADMIN)
-
-
-def require_teacher():
-    """
-    Allow access only to Teacher users.
-    """
-    return require_roles(UserRole.TEACHER)
-
-
-def require_student():
+) -> User:
     """
     Allow access only to Student users.
     """
-    return require_roles(UserRole.STUDENT)
+
+    return current_user
