@@ -32,3 +32,8 @@ backend/.env
 # OS
 .DS_Store
 Thumbs.db
+# Chroma Vector Database
+data/chroma/
+
+# Uploaded PDFs used for testing
+app/data/pdfs/

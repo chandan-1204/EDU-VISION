@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import uuid
 
+from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
 from app.database.models.document import Document
@@ -58,13 +59,21 @@ def create_document(
 
 def get_document(
     db: Session,
-    document_id: uuid.UUID,
+    document_id: uuid.UUID | str,
 ) -> Document | None:
     """Get a document by its ID."""
 
+    if isinstance(document_id, str):
+        try:
+            doc_uuid = uuid.UUID(document_id)
+        except ValueError:
+            return None
+    else:
+        doc_uuid = document_id
+
     return (
         db.query(Document)
-        .filter(Document.id == document_id)
+        .filter(Document.id == doc_uuid)
         .first()
     )
 
@@ -81,6 +90,65 @@ def get_user_documents(
         .order_by(Document.uploaded_at.desc())
         .all()
     )
+
+
+def get_accessible_document_ids(
+    db: Session,
+    user_id: uuid.UUID | str,
+) -> list[str]:
+    """
+    Get all document IDs accessible to a user as strings.
+
+    Accessible documents include:
+    - User's own documents (owner_id == user_id)
+    - Shared teacher/public documents (visibility == 'shared')
+    """
+
+    if isinstance(user_id, str):
+        try:
+            user_uuid = uuid.UUID(user_id)
+        except ValueError:
+            user_uuid = user_id
+    else:
+        user_uuid = user_id
+
+    docs = (
+        db.query(Document.id)
+        .filter(
+            or_(
+                Document.owner_id == user_uuid,
+                Document.visibility == "shared",
+            )
+        )
+        .all()
+    )
+
+    return [str(doc.id) for doc in docs]
+
+
+def is_document_accessible(
+    db: Session,
+    document_id: uuid.UUID | str,
+    user_id: uuid.UUID | str,
+) -> tuple[bool, Document | None]:
+    """
+    Check if a document exists and is accessible to a user.
+
+    Returns (is_accessible, document_object).
+    """
+
+    doc = get_document(db, document_id)
+
+    if doc is None:
+        return False, None
+
+    user_str = str(user_id)
+    owner_str = str(doc.owner_id)
+
+    if owner_str == user_str or doc.visibility == "shared":
+        return True, doc
+
+    return False, doc
 
 
 def delete_document(

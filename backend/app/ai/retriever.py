@@ -11,9 +11,16 @@ document chunks from ChromaDB.
 from __future__ import annotations
 
 from typing import Any
+from uuid import UUID
+
+from sqlalchemy.orm import Session
 
 from app.ai.embedder import Embedder
 from app.ai.vector_store import VectorStore
+from app.database.repositories.document_repository import (
+    get_accessible_document_ids,
+    is_document_accessible,
+)
 
 
 class Retriever:
@@ -34,26 +41,91 @@ class Retriever:
         self,
         query: str,
         top_k: int = 5,
+        document_id: UUID | str | None = None,
+        user_id: UUID | str | None = None,
+        db: Session | None = None,
+        allowed_document_ids: list[UUID | str] | None = None,
     ) -> list[dict[str, Any]]:
         """
-        Retrieve the most relevant chunks.
+        Retrieve the most relevant chunks with document accessibility filtering.
 
         Args:
-            query:
-                User's natural language question.
-
-            top_k:
-                Number of chunks to return.
+            query: User's natural language question.
+            top_k: Number of chunks to return.
+            document_id: Optional specific document filter.
+            user_id: Authenticated user ID for permission check.
+            db: Database session for document accessibility checks.
+            allowed_document_ids: Explicit list of allowed document IDs (overrides db check if supplied).
 
         Returns:
-            List of relevant chunks.
+            List of relevant chunks with score and metadata.
         """
+
+        where_filter: dict | None = None
+
+        # Case 1: Explicit allowed_document_ids passed
+        if allowed_document_ids is not None:
+            allowed_str_ids = [str(doc_id) for doc_id in allowed_document_ids]
+
+            if document_id is not None:
+                doc_str_id = str(document_id)
+                if doc_str_id not in allowed_str_ids:
+                    raise PermissionError(
+                        f"Access denied to document {document_id}"
+                    )
+                where_filter = {"document_id": doc_str_id}
+            else:
+                if not allowed_str_ids:
+                    return []
+                if len(allowed_str_ids) == 1:
+                    where_filter = {"document_id": allowed_str_ids[0]}
+                else:
+                    where_filter = {"document_id": {"$in": allowed_str_ids}}
+
+        # Case 2: Database session and user_id passed
+        elif db is not None and user_id is not None:
+            if document_id is not None:
+                accessible, doc = is_document_accessible(
+                    db,
+                    document_id=document_id,
+                    user_id=user_id,
+                )
+
+                if doc is None:
+                    raise ValueError(
+                        f"Document {document_id} not found."
+                    )
+
+                if not accessible:
+                    raise PermissionError(
+                        f"Access denied to document {document_id}"
+                    )
+
+                where_filter = {"document_id": str(document_id)}
+            else:
+                accessible_ids = get_accessible_document_ids(
+                    db,
+                    user_id=user_id,
+                )
+
+                if not accessible_ids:
+                    return []
+
+                if len(accessible_ids) == 1:
+                    where_filter = {"document_id": accessible_ids[0]}
+                else:
+                    where_filter = {"document_id": {"$in": accessible_ids}}
+
+        # Case 3: Only document_id passed (direct filter without DB session)
+        elif document_id is not None:
+            where_filter = {"document_id": str(document_id)}
 
         query_embedding = self.embedder.embed_query(query)
 
         results = self.vector_store.similarity_search(
             query_embedding=query_embedding,
             k=top_k,
+            where=where_filter,
         )
 
         documents = results.get("documents", [[]])[0]

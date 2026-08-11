@@ -10,8 +10,8 @@ Handles:
 - PDF loading
 - Chunking
 - Embedding
-- ChromaDB indexing
 - PostgreSQL document metadata
+- ChromaDB indexing
 """
 
 from __future__ import annotations
@@ -148,16 +148,7 @@ class UploadService:
         )
 
         # -------------------------------------------------------------
-        # Store in ChromaDB
-        # -------------------------------------------------------------
-
-        self.vector_store.add_documents(
-            documents=chunks,
-            embeddings=embeddings,
-        )
-
-        # -------------------------------------------------------------
-        # Store metadata in PostgreSQL
+        # Store document metadata in PostgreSQL FIRST
         # -------------------------------------------------------------
 
         document = create_document(
@@ -172,6 +163,16 @@ class UploadService:
             visibility=visibility,
             total_pages=total_pages,
             total_chunks=len(chunks),
+        )
+
+        # -------------------------------------------------------------
+        # Store chunks in ChromaDB
+        # -------------------------------------------------------------
+
+        self.vector_store.add_documents(
+            documents=chunks,
+            embeddings=embeddings,
+            document_id=document.id,
         )
 
         # -------------------------------------------------------------

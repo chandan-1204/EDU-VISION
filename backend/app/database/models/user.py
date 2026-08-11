@@ -1,33 +1,28 @@
 """
 app/database/models/user.py
 ---------------------------
+
 SQLAlchemy User model for EDU VISION.
 """
 
+from __future__ import annotations
 
 import uuid
+from typing import TYPE_CHECKING
 
 from sqlalchemy import Boolean, DateTime, Enum as PgEnum, String, func
 from sqlalchemy.dialects.postgresql import UUID
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.roles import UserRole
 from app.database.database import Base
 
+
+if TYPE_CHECKING:
+    from app.database.models.teacher_profile import TeacherProfile
+
+
 __all__ = ["User"]
-
-
-# ---------------------------------------------------------------------
-# User Role
-# ---------------------------------------------------------------------
-
-
-
-
-
-# ---------------------------------------------------------------------
-# User Model
-# ---------------------------------------------------------------------
 
 
 class User(Base):
@@ -87,16 +82,17 @@ class User(Base):
     # -----------------------------------------------------------------
 
     role: Mapped[UserRole] = mapped_column(
-    PgEnum(
-        UserRole,
-        name="user_role",
-        values_callable=lambda enum: [e.value for e in enum],
-    ),
-    nullable=False,
-    default=UserRole.STUDENT,
-    server_default=UserRole.STUDENT.value,
-    comment="Role of the user.",
-)
+        PgEnum(
+            UserRole,
+            name="user_role",
+            values_callable=lambda enum: [e.value for e in enum],
+        ),
+        nullable=False,
+        default=UserRole.STUDENT,
+        server_default=UserRole.STUDENT.value,
+        comment="Role of the user.",
+    )
+
     is_active: Mapped[bool] = mapped_column(
         Boolean,
         default=True,
@@ -132,19 +128,12 @@ class User(Base):
     # Relationships
     # -----------------------------------------------------------------
 
-    # Uncomment when Student and Teacher models are created.
-    #
-    # student = relationship(
-    #     "Student",
-    #     back_populates="user",
-    #     uselist=False,
-    # )
-    #
-    # teacher = relationship(
-    #     "Teacher",
-    #     back_populates="user",
-    #     uselist=False,
-    # )
+    teacher_profile: Mapped["TeacherProfile | None"] = relationship(
+        "TeacherProfile",
+        back_populates="user",
+        uselist=False,
+        cascade="all, delete-orphan",
+    )
 
     # -----------------------------------------------------------------
     # Representation

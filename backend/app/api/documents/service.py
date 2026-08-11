@@ -7,11 +7,13 @@ Document management service for EDU VISION.
 
 from __future__ import annotations
 
+from pathlib import Path
 import uuid
 
 from fastapi import HTTPException, status
 from sqlalchemy.orm import Session
 
+from app.ai.vector_store import VectorStore
 from app.database.models.document import Document
 from app.database.repositories.document_repository import (
     create_document,
@@ -135,6 +137,9 @@ class DocumentService:
     ) -> None:
         """
         Delete a document belonging to the authenticated user.
+
+        Deletes ChromaDB chunks, physical PDF file, and
+        PostgreSQL document record.
         """
 
         document = DocumentService.get(
@@ -143,6 +148,20 @@ class DocumentService:
             owner_id=owner_id,
         )
 
+        # 1. Delete ChromaDB vector store chunks
+        vector_store = VectorStore()
+        vector_store.delete_document(document.id)
+
+        # 2. Delete physical PDF file if present
+        if document.file_path:
+            file_path = Path(document.file_path)
+            try:
+                if file_path.exists():
+                    file_path.unlink()
+            except OSError:
+                pass
+
+        # 3. Delete PostgreSQL document record
         delete_document(
             db,
             document,
