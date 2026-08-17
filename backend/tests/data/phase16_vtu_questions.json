@@ -1,0 +1,322 @@
+[
+  {
+    "id": "P16_M1_Q01",
+    "module": "Module 1",
+    "marks": 5,
+    "question": "What is Computer Vision? Explain its fundamental goals and key components.",
+    "expected_type": "definition",
+    "diagram_expected": false,
+    "topic": "computer vision goals",
+    "topic_keywords": ["computer vision", "definition", "goals", "components"]
+  },
+  {
+    "id": "P16_M1_Q02",
+    "module": "Module 1",
+    "marks": 5,
+    "question": "Differentiate between image processing and Computer Vision. Compare their scope and applications.",
+    "expected_type": "comparison",
+    "diagram_expected": false,
+    "topic": "image processing vs computer vision",
+    "topic_keywords": ["image processing", "computer vision", "differentiate", "comparison"]
+  },
+  {
+    "id": "P16_M1_Q03",
+    "module": "Module 1",
+    "marks": 6,
+    "question": "Explain the key steps in a digital image formation model with a suitable diagram.",
+    "expected_type": "explanation",
+    "diagram_expected": true,
+    "topic": "image formation model",
+    "topic_keywords": ["image formation", "digital image", "sensor", "diagram"]
+  },
+  {
+    "id": "P16_M1_Q04",
+    "module": "Module 1",
+    "marks": 7,
+    "question": "Describe the pinhole camera geometry model and derive the perspective projection equation.",
+    "expected_type": "explanation",
+    "diagram_expected": true,
+    "topic": "pinhole camera model",
+    "topic_keywords": ["pinhole camera", "perspective projection", "focal length", "geometry"]
+  },
+  {
+    "id": "P16_M1_Q05",
+    "module": "Module 1",
+    "marks": 8,
+    "question": "Explain image sampling and quantization in detail. How do spatial resolution and gray-level resolution affect image quality?",
+    "expected_type": "explanation",
+    "diagram_expected": false,
+    "topic": "sampling and quantization",
+    "topic_keywords": ["sampling", "quantization", "spatial resolution", "gray level"]
+  },
+  {
+    "id": "P16_M1_Q06",
+    "module": "Module 1",
+    "marks": 10,
+    "question": "Explain the overall architecture of a Computer Vision system in detail with suitable block diagrams. Describe the role of preprocessing, feature extraction, and classification.",
+    "expected_type": "architecture",
+    "diagram_expected": true,
+    "topic": "computer vision architecture",
+    "topic_keywords": ["computer vision system", "architecture", "preprocessing", "feature extraction", "classification"]
+  },
+  {
+    "id": "P16_M2_Q01",
+    "module": "Module 2",
+    "marks": 5,
+    "question": "Define spatial filtering in image processing. Differentiate between linear and non-linear spatial filters.",
+    "expected_type": "comparison",
+    "diagram_expected": false,
+    "topic": "spatial filtering",
+    "topic_keywords": ["spatial filter", "linear filter", "non linear filter"]
+  },
+  {
+    "id": "P16_M2_Q02",
+    "module": "Module 2",
+    "marks": 6,
+    "question": "Explain histogram equalization and state its algorithm steps for image contrast enhancement.",
+    "expected_type": "explanation",
+    "diagram_expected": false,
+    "topic": "histogram equalization",
+    "topic_keywords": ["histogram equalization", "contrast enhancement", "probability density"]
+  },
+  {
+    "id": "P16_M2_Q03",
+    "module": "Module 2",
+    "marks": 7,
+    "question": "Explain smoothing filters in spatial domain. Compare mean filter and median filter for impulse noise removal.",
+    "expected_type": "comparison",
+    "diagram_expected": false,
+    "topic": "mean and median filters",
+    "topic_keywords": ["mean filter", "median filter", "impulse noise", "smoothing"]
+  },
+  {
+    "id": "P16_M2_Q04",
+    "module": "Module 2",
+    "marks": 8,
+    "question": "Explain derivative-based spatial filters for edge detection. Describe Sobel, Prewitt, and Laplacian operators with their kernel masks.",
+    "expected_type": "explanation",
+    "diagram_expected": false,
+    "topic": "edge detection operators",
+    "topic_keywords": ["sobel operator", "prewitt operator", "laplacian", "edge detection"]
+  },
+  {
+    "id": "P16_M2_Q05",
+    "module": "Module 2",
+    "marks": 10,
+    "question": "Explain Canny Edge Detection algorithm in detail with step-by-step working principle, non-maximum suppression, and hysteresis thresholding with suitable diagrams.",
+    "expected_type": "working_principle",
+    "diagram_expected": true,
+    "topic": "canny edge detector",
+    "topic_keywords": ["canny edge detection", "non maximum suppression", "hysteresis thresholding", "gradient"]
+  },
+  {
+    "id": "P16_M2_Q06",
+    "module": "Module 2",
+    "marks": 5,
+    "question": "A 3x3 image sub-region has pixel values [10, 20, 10; 20, 100, 20; 10, 20, 10]. Calculate the output of a 3x3 median filter applied to the central pixel.",
+    "expected_type": "numerical",
+    "diagram_expected": false,
+    "topic": "median filter calculation",
+    "topic_keywords": ["median filter", "numerical", "pixel values"]
+  },
+  {
+    "id": "P16_M3_Q01",
+    "module": "Module 3",
+    "marks": 5,
+    "question": "Define image segmentation. What are the advantages and disadvantages of global thresholding?",
+    "expected_type": "advantages_disadvantages",
+    "diagram_expected": false,
+    "topic": "global thresholding",
+    "topic_keywords": ["image segmentation", "global thresholding", "advantages", "disadvantages"]
+  },
+  {
+    "id": "P16_M3_Q02",
+    "module": "Module 3",
+    "marks": 6,
+    "question": "Explain Otsu's thresholding algorithm for automatic threshold selection in binary segmentation.",
+    "expected_type": "algorithm",
+    "diagram_expected": false,
+    "topic": "otsu thresholding",
+    "topic_keywords": ["otsu thresholding", "variance", "threshold selection", "bimodal histogram"]
+  },
+  {
+    "id": "P16_M3_Q03",
+    "module": "Module 3",
+    "marks": 7,
+    "question": "Explain region-growing and region-splitting and merging algorithms for image segmentation with neat sketches.",
+    "expected_type": "explanation",
+    "diagram_expected": true,
+    "topic": "region based segmentation",
+    "topic_keywords": ["region growing", "region splitting", "merging", "quadtree"]
+  },
+  {
+    "id": "P16_M3_Q04",
+    "module": "Module 3",
+    "marks": 8,
+    "question": "Describe the Hough Transform for detecting lines in binary images. Derive the polar parametrization equation and accumulator array mechanism.",
+    "expected_type": "explanation",
+    "diagram_expected": true,
+    "topic": "hough transform line detection",
+    "topic_keywords": ["hough transform", "line detection", "accumulator array", "polar parameter"]
+  },
+  {
+    "id": "P16_M3_Q05",
+    "module": "Module 3",
+    "marks": 10,
+    "question": "Explain Active Contour Models (Snakes) in detail. Describe the energy minimization framework, internal energy, external energy, and applications with suitable figures.",
+    "expected_type": "explanation",
+    "diagram_expected": true,
+    "topic": "active contour models snakes",
+    "topic_keywords": ["active contours", "snakes", "energy minimization", "internal energy", "external energy"]
+  },
+  {
+    "id": "P16_M3_Q06",
+    "module": "Module 3",
+    "marks": 6,
+    "question": "State the applications of image segmentation in industrial inspection and medical image analysis.",
+    "expected_type": "applications",
+    "diagram_expected": false,
+    "topic": "segmentation applications",
+    "topic_keywords": ["image segmentation", "medical imaging", "industrial inspection", "applications"]
+  },
+  {
+    "id": "P16_M4_Q01",
+    "module": "Module 4",
+    "marks": 5,
+    "question": "Define feature descriptors in computer vision. What properties make a feature descriptor desirable?",
+    "expected_type": "definition",
+    "diagram_expected": false,
+    "topic": "feature descriptors",
+    "topic_keywords": ["feature descriptor", "invariance", "repeatability", "distinctiveness"]
+  },
+  {
+    "id": "P16_M4_Q02",
+    "module": "Module 4",
+    "marks": 6,
+    "question": "Explain Harris Corner Detector working principle and response function formula.",
+    "expected_type": "working_principle",
+    "diagram_expected": false,
+    "topic": "harris corner detector",
+    "topic_keywords": ["harris corner", "corner response", "structure tensor", "eigenvalues"]
+  },
+  {
+    "id": "P16_M4_Q03",
+    "module": "Module 4",
+    "marks": 7,
+    "question": "Compare SIFT (Scale-Invariant Feature Transform) and SURF (Speeded-Up Robust Features) keypoint detectors in terms of speed, invariance, and computational complexity.",
+    "expected_type": "comparison",
+    "diagram_expected": false,
+    "topic": "sift vs surf",
+    "topic_keywords": ["sift", "surf", "keypoint detector", "scale invariance", "comparison"]
+  },
+  {
+    "id": "P16_M4_Q04",
+    "module": "Module 4",
+    "marks": 8,
+    "question": "Explain SIFT feature extraction algorithm step-by-step: scale-space extrema detection, keypoint localization, orientation assignment, and keypoint descriptor construction with suitable diagrams.",
+    "expected_type": "algorithm",
+    "diagram_expected": true,
+    "topic": "sift algorithm steps",
+    "topic_keywords": ["sift algorithm", "difference of gaussians", "orientation assignment", "descriptor"]
+  },
+  {
+    "id": "P16_M4_Q05",
+    "module": "Module 4",
+    "marks": 10,
+    "question": "Explain the Histogram of Oriented Gradients (HOG) feature descriptor in detail. Describe gradient computation, orientation binning, block normalization, and SVM classification for pedestrian detection with suitable block diagrams.",
+    "expected_type": "architecture",
+    "diagram_expected": true,
+    "topic": "hog descriptor pedestrian detection",
+    "topic_keywords": ["hog descriptor", "histogram of oriented gradients", "gradient magnitude", "block normalization", "svm"]
+  },
+  {
+    "id": "P16_M4_Q06",
+    "module": "Module 4",
+    "marks": 5,
+    "question": "What are the advantages and disadvantages of ORB (Oriented FAST and Rotated BRIEF) over SIFT?",
+    "expected_type": "advantages_disadvantages",
+    "diagram_expected": false,
+    "topic": "orb feature detector",
+    "topic_keywords": ["orb descriptor", "fast corner", "brief", "advantages", "disadvantages"]
+  },
+  {
+    "id": "P16_M5_Q01",
+    "module": "Module 5",
+    "marks": 5,
+    "question": "Define morphological erosion and dilation. Write their mathematical definitions for binary sets.",
+    "expected_type": "definition",
+    "diagram_expected": false,
+    "topic": "morphological erosion dilation definition",
+    "topic_keywords": ["erosion", "dilation", "morphological operations", "binary sets"]
+  },
+  {
+    "id": "P16_M5_Q02",
+    "module": "Module 5",
+    "marks": 6,
+    "question": "Explain morphological opening and closing operations. Compare their effects on noisy binary images with sketches.",
+    "expected_type": "comparison",
+    "diagram_expected": true,
+    "topic": "opening and closing morphology",
+    "topic_keywords": ["morphological opening", "closing", "noise removal", "sketches"]
+  },
+  {
+    "id": "P16_M5_Q03",
+    "module": "Module 5",
+    "marks": 7,
+    "question": "Explain the role of structuring element shape and size in morphological processing with suitable illustrations.",
+    "expected_type": "explanation",
+    "diagram_expected": true,
+    "topic": "structuring element role",
+    "topic_keywords": ["structuring element", "shape and size", "morphological processing", "illustrations"]
+  },
+  {
+    "id": "P16_M5_Q04",
+    "module": "Module 5",
+    "marks": 8,
+    "question": "Explain boundary extraction, hole filling, and connected component extraction using morphological operations.",
+    "expected_type": "explanation",
+    "diagram_expected": true,
+    "topic": "morphological algorithms",
+    "topic_keywords": ["boundary extraction", "hole filling", "connected components", "morphology"]
+  },
+  {
+    "id": "P16_M5_Q05",
+    "module": "Module 5",
+    "marks": 10,
+    "question": "Explain the morphological operations of erosion and dilation in detail. Describe the role of the structuring element and explain how erosion and dilation are used in binary image processing with suitable diagrams.",
+    "expected_type": "explanation",
+    "diagram_expected": true,
+    "topic": "erosion and dilation detailed",
+    "topic_keywords": ["erosion", "dilation", "structuring element", "binary image processing", "morphological operations"]
+  },
+  {
+    "id": "P16_M5_Q06",
+    "module": "Module 5",
+    "marks": 6,
+    "question": "Explain hit-or-miss transform in morphological image processing for shape recognition.",
+    "expected_type": "working_principle",
+    "diagram_expected": false,
+    "topic": "hit or miss transform",
+    "topic_keywords": ["hit or miss transform", "shape recognition", "structuring element pair"]
+  },
+  {
+    "id": "P16_M5_Q07",
+    "module": "Module 5",
+    "marks": 5,
+    "question": "State the applications of morphological operations in document image analysis and defect detection.",
+    "expected_type": "applications",
+    "diagram_expected": false,
+    "topic": "morphology applications",
+    "topic_keywords": ["morphology applications", "document analysis", "defect detection"]
+  },
+  {
+    "id": "P16_M5_Q08",
+    "module": "Module 5",
+    "marks": 8,
+    "question": "Explain morphological reconstruction and watershed segmentation algorithm with suitable figures.",
+    "expected_type": "explanation",
+    "diagram_expected": true,
+    "topic": "watershed segmentation morphology",
+    "topic_keywords": ["watershed segmentation", "morphological reconstruction", "gradient image", "figures"]
+  }
+]

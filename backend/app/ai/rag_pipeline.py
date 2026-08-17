@@ -25,11 +25,14 @@ Phase 14 upgrade:
 
 from __future__ import annotations
 
+import logging
 from typing import TYPE_CHECKING, Optional
 from uuid import UUID
 
 from app.ai.generator import Generator
 from app.ai.retriever import Retriever
+
+logger = logging.getLogger(__name__)
 
 if TYPE_CHECKING:
     from sqlalchemy.orm import Session
@@ -184,6 +187,14 @@ class RAGPipeline:
         from app.ai.answer_planner import plan_answer
         from app.ai.diagram_retriever import DiagramRetriever
 
+        logger.info(
+            "RAGPipeline.ask_vtu: Question received: '%s...' (marks=%s, doc_id=%s, user_id=%s)",
+            question[:60],
+            marks,
+            document_id,
+            user_id,
+        )
+
         # ------------------------------------------------------------------
         # Step 1: Analyze the question
         # ------------------------------------------------------------------
@@ -205,16 +216,25 @@ class RAGPipeline:
         # ------------------------------------------------------------------
         # Step 3: Retrieve relevant text chunks (existing Retriever)
         # ------------------------------------------------------------------
-        retrieved_chunks = self.retriever.retrieve(
-            query=question,
-            top_k=top_k,
-            document_id=document_id,
-            user_id=user_id,
-            db=db,
-            allowed_document_ids=allowed_document_ids,
-        )
+        try:
+            retrieved_chunks = self.retriever.retrieve(
+                query=question,
+                top_k=top_k,
+                document_id=document_id,
+                user_id=user_id,
+                db=db,
+                allowed_document_ids=allowed_document_ids,
+            )
+            logger.info("RAGPipeline: Text retrieval returned %d chunk(s).", len(retrieved_chunks))
+        except (PermissionError, ValueError):
+            logger.warning("RAGPipeline: Document access check denied or document not found.")
+            raise
+        except Exception as exc:
+            logger.error("RAGPipeline: Text retrieval error: %s. Using graceful fallback.", exc)
+            retrieved_chunks = []
 
         if not retrieved_chunks:
+            logger.info("RAGPipeline: Empty retrieval result. Returning fallback answer.")
             return {
                 "answer": (
                     "This topic could not be found in the retrieved study material.\n"
@@ -239,9 +259,6 @@ class RAGPipeline:
         # ------------------------------------------------------------------
         # Step 4: Retrieve relevant textbook diagrams
         # ------------------------------------------------------------------
-        # ------------------------------------------------------------------
-        # Step 4: Retrieve relevant textbook diagrams
-        # ------------------------------------------------------------------
         diagrams: list[dict] = []
         if analysis.diagram_likely and db is not None:
             try:
@@ -256,10 +273,11 @@ class RAGPipeline:
                     allowed_document_ids=allowed_document_ids,
                     top_k=3,
                 )
+                logger.info("RAGPipeline: Diagram retrieval returned %d diagram(s).", len(diagrams))
             except (PermissionError, ValueError):
-                # Diagram retrieval permission/not found errors propagate if appropriate or empty
                 raise
-            except Exception:
+            except Exception as exc:
+                logger.error("RAGPipeline: Diagram retrieval error: %s", exc)
                 diagrams = []
 
         # ------------------------------------------------------------------
