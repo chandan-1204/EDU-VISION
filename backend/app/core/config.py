@@ -45,6 +45,10 @@ class Settings(BaseSettings):
     DEBUG: bool = Field(default=False, description="Enable debug mode (verbose errors, auto-reload).")
     HOST: str = Field(default="127.0.0.1", description="Uvicorn bind host.")
     PORT: int = Field(default=8000, description="Uvicorn bind port.")
+    UPLOAD_DIR: str = Field(
+        default="uploads",
+        description="Root directory for uploaded files (PDFs, extracted diagrams).",
+    )
 
     # ------------------------------------------------------------------ #
     #  Security                                                            #

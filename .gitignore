@@ -35,5 +35,6 @@ Thumbs.db
 # Chroma Vector Database
 data/chroma/
 
-# Uploaded PDFs used for testing
-app/data/pdfs/
+# Uploaded/generated files
+uploads/diagrams/
+uploads/pdfs/

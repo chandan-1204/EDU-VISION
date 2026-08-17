@@ -4,19 +4,157 @@ app/ai/generator.py
 
 LLM Generator for EDU VISION.
 
-Responsible for generating answers
-using retrieved context.
+Phase 14 upgrade:
+  - Original generate() method preserved unchanged (backwards compatible).
+  - New generate_vtu_answer() method for exam-oriented, marks-aware answers.
+  - New extract_keywords() method for important keyword extraction.
+  - Phase 14.2: Diagram reference validation & conservative OCR cleanup.
+
+VTU answer generation principles:
+  - Answer ONLY from retrieved study material.
+  - Do not invent textbook facts.
+  - Use VTU/exam-friendly terminology.
+  - Structure answers clearly with headings and numbered points.
+  - Highlight important technical keywords.
+  - Avoid conversational filler.
+  - Avoid saying "as an AI".
+  - Match the selected marks level.
+  - If information is missing, clearly state it.
 """
 
 from __future__ import annotations
 
+import logging
+import re
+
 from langchain_core.prompts import ChatPromptTemplate
 from langchain_ollama import ChatOllama
+
+logger = logging.getLogger(__name__)
+
+
+# ---------------------------------------------------------------------------
+# Helper functions for diagram validation and OCR text cleanup (Phase 14.2)
+# ---------------------------------------------------------------------------
+
+def extract_allowed_diagram_references(diagrams: list[dict] | None) -> set[str]:
+    """
+    Extract allowed figure numbers/identifiers from retrieved diagram captions and metadata.
+
+    Returns set of allowed string identifiers, e.g. {"9.5", "9.6", "5.2"}.
+    """
+    if not diagrams:
+        return set()
+
+    allowed_nums: set[str] = set()
+    for d in diagrams:
+        caption = d.get("caption") or ""
+        topic = d.get("topic") or ""
+        context = d.get("context_text") or ""
+        combined = f"{caption} {topic} {context}"
+
+        matches = re.findall(r"\b(?:Figure|Fig\.?|Fig)\s*(\d+(?:[\.\-]\d+)?)\b", combined, re.IGNORECASE)
+        for m in matches:
+            allowed_nums.add(m.replace("-", "."))
+
+    return allowed_nums
+
+
+def validate_and_clean_diagram_references(answer: str, diagrams: list[dict] | None) -> str:
+    """
+    Post-process generated answer to ensure it NEVER references unretrieved figure numbers.
+
+    Rules:
+    - If diagrams list is empty/None:
+      Strip any figure references (e.g. "Figure 9.5", "Fig. 3.2") and remove unneeded diagram section headings.
+    - If diagrams exist:
+      Keep figure references whose figure number (e.g. "9.5") is in allowed_references.
+      For unretrieved/hallucinated figure references (e.g. "Figure 9.17" when only 9.5 was retrieved):
+      Replace "Figure 9.17" with "the extracted textbook diagram".
+    """
+    if not answer or not answer.strip():
+        return answer
+
+    allowed_nums = extract_allowed_diagram_references(diagrams)
+    has_diagrams = bool(diagrams and len(diagrams) > 0)
+
+    pattern = r"\b(?:Figure|Fig\.?)\s*(\d+(?:[\.\-]\d+)?)\b"
+
+    def replace_ref(match: re.Match) -> str:
+        fig_num = match.group(1).replace("-", ".")
+        if has_diagrams and fig_num in allowed_nums:
+            return match.group(0)  # Allowed, keep exact reference
+        elif has_diagrams:
+            return "the extracted textbook diagram"
+        else:
+            return "the study material"
+
+    cleaned_answer = re.sub(pattern, replace_ref, answer, flags=re.IGNORECASE)
+
+    if not has_diagrams:
+        # Remove empty or dangling diagram section headings / references when no diagrams retrieved
+        cleaned_lines = []
+        skip_heading = False
+        for line in cleaned_answer.splitlines():
+            line_strip = line.strip().lower()
+            if any(h in line_strip for h in ["textbook diagram", "extracted diagram", "diagram section"]):
+                if line.strip().startswith("#"):
+                    skip_heading = True
+                    continue
+                else:
+                    continue
+            elif skip_heading and line.strip().startswith("#"):
+                skip_heading = False
+
+            if not skip_heading:
+                cleaned_line = re.sub(r"\b(?:refer to|see)\s+(?:the\s+)?(?:extracted\s+)?(?:textbook\s+)?diagram\s+below\.?", "", line, flags=re.IGNORECASE)
+                cleaned_lines.append(cleaned_line)
+
+        cleaned_answer = "\n".join(cleaned_lines)
+
+    return cleaned_answer
+
+
+def _clean_generated_answer(answer: str) -> str:
+    """
+    Conservative post-processing to clean broken OCR artifacts and normalize whitespace.
+
+    - Collapses accidental single-character broken lines (e.g. 'A\n|\nA\n{').
+    - Normalizes excessive blank lines.
+    - Preserves LaTeX formulas ($...$, $$...$$) and legitimate text/equations.
+    """
+    if not answer:
+        return ""
+
+    lines = answer.splitlines()
+    cleaned_lines: list[str] = []
+
+    i = 0
+    while i < len(lines):
+        line = lines[i]
+        stripped = line.strip()
+
+        # Check for vertical sequence of isolated single character/symbol lines (OCR artifacts)
+        if len(stripped) == 1 and stripped in {"|", "{", "}", "\\", "/", "~", "^", "`", "@", "#"}:
+            i += 1
+            continue
+
+        cleaned_lines.append(line)
+        i += 1
+
+    result = "\n".join(cleaned_lines)
+    result = re.sub(r"\n{3,}", "\n\n", result)
+    return result.strip()
 
 
 class Generator:
     """
-    Answer generator using Ollama.
+    Answer generator using Ollama LLM.
+
+    Provides core generation methods:
+      - generate(): Original generic RAG generation (unchanged).
+      - generate_vtu_answer(): VTU exam-oriented generation (Phase 14 & Phase 14.2).
+      - extract_keywords(): Keyword extraction from context (Phase 14).
     """
 
     def __init__(
@@ -29,6 +167,9 @@ class Generator:
             temperature=0.2,
         )
 
+        # ---------------------------------------------------------------
+        # Original generic RAG prompt (unchanged — backwards compatible)
+        # ---------------------------------------------------------------
         self.prompt = ChatPromptTemplate.from_template(
             """
 You are EDU VISION, an AI educational assistant.
@@ -50,15 +191,87 @@ Answer:
 """
         )
 
+        # -------------------------------------------------------------------------------
+        # VTU exam-oriented answer prompt (Phase 14.2 & Phase 15.1)
+        # -------------------------------------------------------------------------------
+        self.vtu_prompt = ChatPromptTemplate.from_template(
+            """You are EDU VISION, a VTU exam answer generation assistant.
+
+Your only purpose is to generate structured, exam-ready answers for VTU students,
+strictly based on the retrieved study material provided below.
+
+=== CRITICAL RULES ===
+1. Answer ONLY using information present in the Context below. Do NOT add unsupported facts from outside memory.
+2. Do NOT invent, assume, or fabricate any technical facts.
+3. STRICT DIAGRAM RULE: Reference ONLY diagrams explicitly listed in === DIAGRAM INFORMATION === below.
+4. DIAGRAM ACCURACY RULE: Describe retrieved diagrams strictly according to what their Caption, Topic, and Surrounding Context metadata actually state. Do NOT narrow or misrepresent broad processes (e.g. if metadata describes opening, closing, erosion, and dilation, do not claim it shows only dilation; describe what the metadata actually indicates).
+5. NEVER invent figure numbers (e.g., if Figure 9.5 is listed, do NOT write Figure 9.6, Figure 9.11, or Figure 9.17).
+6. If NO diagrams are listed in === DIAGRAM INFORMATION ===, do NOT write "Figure X", "textbook diagram", "extracted diagram", or "see diagram below" anywhere in the answer.
+7. EQUATION RULE: Prefer equations/formulas found in retrieved textbook context. State mathematical equations ONLY if explicitly present in the Context below. Preserve textbook formulas accurately. If no relevant equation exists in context, do NOT fabricate one; use clear textual explanations instead.
+8. Do NOT fabricate textbook page numbers.
+9. If information is missing from the context, state clearly:
+   "This topic could not be found in the retrieved study material."
+10. Do NOT say "as an AI", "as a language model", or similar.
+11. Use VTU/exam-oriented language throughout.
+12. Do NOT use conversational filler ("sure!", "great question", etc.).
+
+=== ANSWER STRUCTURE INSTRUCTIONS ===
+{answer_plan_instructions}
+
+=== RETRIEVED STUDY MATERIAL (Context) ===
+{context}
+
+=== DIAGRAM INFORMATION ===
+{diagram_info}
+
+=== STUDENT QUESTION ===
+{question}
+
+=== YOUR ANSWER ===
+Write a well-structured, exam-ready answer below.
+Use numbered points, sub-headings, and bold technical terms where appropriate.
+Start directly with the answer content — no preamble.
+"""
+        )
+
+        # ---------------------------------------------------------------
+        # Keyword extraction prompt (Phase 14 & Phase 15.1)
+        # ---------------------------------------------------------------
+        self.keyword_prompt = ChatPromptTemplate.from_template(
+            """Extract the most important technical keywords and multi-word technical phrases from the following exam answer and context.
+Return ONLY a Python-style list of string keywords, with no other text.
+
+Rules:
+- Extract 5–10 high-value technical terms or multi-word phrases (e.g., ["Morphological Operations", "Structuring Element", "Binary Image", "Noise Removal", "Hole Filling"]).
+- Strongly prefer multi-word technical phrases over generic single words (e.g. prefer "Structuring Element" over "Structuring" or "Element").
+- Do NOT include generic standalone single words like "Image", "Processing", "System", "Method", "Operation", "Function", "Process", "Element", "Binary".
+- Include ONLY terms actually present in the answer or context.
+- Return format: ["Phrase 1", "Phrase 2", "Phrase 3"]
+
+Answer:
+{answer}
+
+Context (first 1000 chars):
+{context}
+
+Important Technical Keywords (list only):
+"""
+        )
+
+    # ------------------------------------------------------------------
+    # Original generate() — unchanged (backwards compatible)
+    # ------------------------------------------------------------------
+
     def generate(
         self,
         question: str,
         context: str,
     ) -> str:
         """
-        Generate an answer.
-        """
+        Generate an answer using the original generic RAG prompt.
 
+        This method is preserved unchanged for backwards compatibility.
+        """
         chain = self.prompt | self.llm
 
         response = chain.invoke(
@@ -69,3 +282,185 @@ Answer:
         )
 
         return response.content.strip()
+
+    # ------------------------------------------------------------------
+    # VTU exam answer generation (Phase 14 & 14.2)
+    # ------------------------------------------------------------------
+
+    def generate_vtu_answer(
+        self,
+        question: str,
+        context: str,
+        answer_plan_instructions: str,
+        diagram_info: str = "",
+        diagrams: list[dict] | None = None,
+    ) -> str:
+        """
+        Generate a VTU exam-oriented structured answer.
+
+        Args:
+            question: The student's exam question.
+            context: Retrieved study material text.
+            answer_plan_instructions: From AnswerPlan.to_prompt_instructions().
+            diagram_info: Optional diagram metadata string (page refs, captions).
+            diagrams: Optional list of retrieved diagram dicts.
+
+        Returns:
+            Structured exam answer string.
+        """
+        if not context.strip():
+            return (
+                "This topic could not be found in the retrieved study material.\n"
+                "Please ensure the relevant textbook or notes have been uploaded."
+            )
+
+        if not diagram_info.strip():
+            diagram_info = (
+                "No textbook diagram was found for this question "
+                "in the accessible study material."
+            )
+
+        chain = self.vtu_prompt | self.llm
+
+        try:
+            response = chain.invoke(
+                {
+                    "question": question,
+                    "context": context,
+                    "answer_plan_instructions": answer_plan_instructions,
+                    "diagram_info": diagram_info,
+                }
+            )
+            raw_answer = response.content.strip()
+        except Exception as exc:
+            logger.error(
+                "VTU answer generation failed: %s. Falling back to basic generate.",
+                exc,
+            )
+            raw_answer = self.generate(question=question, context=context)
+
+        # Validate diagram references to eliminate hallucinated figure numbers
+        validated = validate_and_clean_diagram_references(raw_answer, diagrams)
+        # Apply conservative OCR artifact cleanup
+        final_answer = _clean_generated_answer(validated)
+        return final_answer
+
+    # ------------------------------------------------------------------
+    # Keyword extraction (Phase 14)
+    # ------------------------------------------------------------------
+
+    def extract_keywords(
+        self,
+        answer: str,
+        context: str,
+    ) -> list[str]:
+        """
+        Extract important exam keywords from the generated answer and context.
+
+        Uses a lightweight LLM call to extract technical terms.
+        Falls back to a regex-based heuristic extraction if LLM fails.
+
+        Args:
+            answer: The generated exam answer.
+            context: Retrieved study material context.
+
+        Returns:
+            List of important keyword strings (5–10 terms).
+        """
+        try:
+            chain = self.keyword_prompt | self.llm
+
+            response = chain.invoke(
+                {
+                    "answer": answer[:2000],
+                    "context": context[:1000],
+                }
+            )
+
+            raw = response.content.strip()
+
+            # Try to parse the list from the LLM response
+            keywords = self._parse_keyword_list(raw)
+
+            if keywords:
+                # Filter keywords to ensure strict grounding in answer or context
+                search_target = (answer + "\n" + context).lower()
+                grounded = [
+                    kw for kw in keywords
+                    if kw and len(kw.strip()) > 2 and kw.lower() in search_target
+                ]
+                if grounded:
+                    return grounded[:10]
+
+        except Exception as exc:
+            logger.warning(
+                "Keyword extraction via LLM failed: %s. Using heuristic fallback.",
+                exc,
+            )
+
+        # Fallback: extract capitalized technical terms from answer
+        return self._heuristic_keyword_extraction(answer, context)
+
+    def _parse_keyword_list(self, raw: str) -> list[str]:
+        """
+        Parse a Python-style list string from LLM output.
+        Handles imperfect formatting.
+        """
+        # Try to find a list-like structure
+        match = re.search(r'\[([^\]]+)\]', raw, re.DOTALL)
+        if not match:
+            # Try line-by-line extraction (if LLM returned newlines)
+            lines = [
+                line.strip().strip('"\',-').strip()
+                for line in raw.splitlines()
+                if line.strip() and not line.strip().startswith('[')
+            ]
+            return [l for l in lines if len(l) > 2][:10]
+
+        list_content = match.group(1)
+        items = re.findall(r'["\']([^"\']+)["\']', list_content)
+
+        if not items:
+            # Try splitting by comma
+            items = [
+                item.strip().strip('"\'')
+                for item in list_content.split(',')
+                if item.strip()
+            ]
+
+        return [item for item in items if len(item) > 2]
+
+    def _heuristic_keyword_extraction(
+        self,
+        answer: str,
+        context: str,
+    ) -> list[str]:
+        """
+        Fallback keyword extraction using regex heuristics.
+
+        Extracts capitalized technical terms from the answer.
+        """
+        combined = answer[:3000] + " " + context[:1000]
+
+        stopwords = {
+            "The", "This", "That", "These", "Those", "It", "In",
+            "On", "At", "By", "For", "Of", "To", "A", "An",
+            "And", "Or", "Is", "Are", "Was", "Were", "Be",
+            "Has", "Have", "Had", "Will", "Would", "Should",
+            "Can", "Could", "May", "Might", "Must", "Shall",
+            "Not", "No", "So", "As", "If", "But", "When",
+            "Which", "What", "How", "Why", "Where", "Who",
+        }
+
+        words = re.findall(r'\b[A-Z][a-zA-Z]{3,}\b', combined)
+        seen: set[str] = set()
+        keywords: list[str] = []
+
+        for word in words:
+            if word not in stopwords and word.lower() not in seen:
+                seen.add(word.lower())
+                keywords.append(word)
+                if len(keywords) >= 8:
+                    break
+
+        return keywords

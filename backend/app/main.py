@@ -8,10 +8,12 @@ Main FastAPI application for EDU VISION.
 import logging
 import time
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from fastapi import FastAPI, Request, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from fastapi.staticfiles import StaticFiles
 
 from app.api.router import api_router
 from app.core.config import settings
@@ -84,6 +86,18 @@ def create_application() -> FastAPI:
     application.include_router(
         api_router,
         prefix=settings.API_V1_PREFIX,
+    )
+
+    # -------------------------------------------------------------
+    # Static Files — serve uploads directory (diagrams, PDFs)
+    # -------------------------------------------------------------
+    uploads_path = Path(settings.UPLOAD_DIR)
+    uploads_path.mkdir(parents=True, exist_ok=True)
+
+    application.mount(
+        "/uploads",
+        StaticFiles(directory=str(uploads_path), check_dir=False),
+        name="uploads",
     )
 
     return application

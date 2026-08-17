@@ -12,3 +12,7 @@ google-generativeai
 python-dotenv
 
 tqdm
+# Phase 13: OCR dependencies
+# Tesseract OCR binary must also be installed separately (see app/ai/ocr.py)
+pytesseract
+Pillow

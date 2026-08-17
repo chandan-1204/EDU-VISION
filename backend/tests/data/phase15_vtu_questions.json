@@ -1,0 +1,254 @@
+[
+  {
+    "id": "M1_Q01",
+    "module": "Module 1",
+    "marks": 5,
+    "question": "What is Computer Vision?",
+    "expected_type": "definition",
+    "diagram_expected": false,
+    "topic_keywords": ["computer vision", "image", "perception"]
+  },
+  {
+    "id": "M1_Q02",
+    "module": "Module 1",
+    "marks": 5,
+    "question": "Differentiate between image processing and Computer Vision. Compare their scope and applications.",
+    "expected_type": "comparison",
+    "diagram_expected": false,
+    "topic_keywords": ["image processing", "computer vision", "differentiate", "compare"]
+  },
+  {
+    "id": "M1_Q03",
+    "module": "Module 1",
+    "marks": 6,
+    "question": "Explain the applications of Computer Vision.",
+    "expected_type": "explanation",
+    "diagram_expected": false,
+    "topic_keywords": ["applications", "computer vision", "real-world"]
+  },
+  {
+    "id": "M1_Q04",
+    "module": "Module 1",
+    "marks": 6,
+    "question": "Describe the image formation process and the role of the camera model.",
+    "expected_type": "explanation",
+    "diagram_expected": false,
+    "topic_keywords": ["image formation", "camera model", "perspective"]
+  },
+  {
+    "id": "M1_Q05",
+    "module": "Module 1",
+    "marks": 8,
+    "question": "Explain the RGB color model with a suitable diagram. Describe the RGB color cube and how colors are represented.",
+    "expected_type": "explanation",
+    "diagram_expected": true,
+    "topic_keywords": ["RGB", "color model", "color cube", "diagram"]
+  },
+  {
+    "id": "M1_Q06",
+    "module": "Module 1",
+    "marks": 10,
+    "question": "Describe the architecture of a typical Computer Vision system. Explain each stage of the pipeline in detail with a neat diagram.",
+    "expected_type": "architecture",
+    "diagram_expected": true,
+    "topic_keywords": ["architecture", "computer vision", "pipeline", "stages"]
+  },
+  {
+    "id": "M2_Q01",
+    "module": "Module 2",
+    "marks": 5,
+    "question": "What is image segmentation? Define and state its importance.",
+    "expected_type": "definition",
+    "diagram_expected": false,
+    "topic_keywords": ["image segmentation", "definition"]
+  },
+  {
+    "id": "M2_Q02",
+    "module": "Module 2",
+    "marks": 5,
+    "question": "Define edge detection and mention its significance in image analysis.",
+    "expected_type": "definition",
+    "diagram_expected": false,
+    "topic_keywords": ["edge detection", "image analysis"]
+  },
+  {
+    "id": "M2_Q03",
+    "module": "Module 2",
+    "marks": 6,
+    "question": "Explain the Canny edge detection algorithm with its steps.",
+    "expected_type": "explanation",
+    "diagram_expected": false,
+    "topic_keywords": ["canny", "edge detection", "algorithm", "steps"]
+  },
+  {
+    "id": "M2_Q04",
+    "module": "Module 2",
+    "marks": 7,
+    "question": "Compare and contrast Canny edge detection with Sobel edge detection.",
+    "expected_type": "comparison",
+    "diagram_expected": false,
+    "topic_keywords": ["canny", "sobel", "edge detection", "comparison"]
+  },
+  {
+    "id": "M2_Q05",
+    "module": "Module 2",
+    "marks": 8,
+    "question": "Explain the working of the Hough Transform for line detection. Describe the algorithm with a suitable diagram.",
+    "expected_type": "explanation",
+    "diagram_expected": true,
+    "topic_keywords": ["hough transform", "line detection", "diagram"]
+  },
+  {
+    "id": "M2_Q06",
+    "module": "Module 2",
+    "marks": 10,
+    "question": "Explain thresholding techniques for image segmentation in detail. Describe global and adaptive thresholding with examples and suitable diagrams.",
+    "expected_type": "explanation",
+    "diagram_expected": true,
+    "topic_keywords": ["thresholding", "segmentation", "global", "adaptive", "diagram"]
+  },
+  {
+    "id": "M3_Q01",
+    "module": "Module 3",
+    "marks": 5,
+    "question": "Define image filtering. What is the role of a kernel in image filtering?",
+    "expected_type": "definition",
+    "diagram_expected": false,
+    "topic_keywords": ["image filtering", "kernel", "convolution"]
+  },
+  {
+    "id": "M3_Q02",
+    "module": "Module 3",
+    "marks": 6,
+    "question": "Explain Gaussian filtering and describe how it reduces image noise.",
+    "expected_type": "explanation",
+    "diagram_expected": false,
+    "topic_keywords": ["gaussian filtering", "noise reduction", "smoothing"]
+  },
+  {
+    "id": "M3_Q03",
+    "module": "Module 3",
+    "marks": 7,
+    "question": "Describe the feature extraction process using SIFT. Explain the key steps involved.",
+    "expected_type": "explanation",
+    "diagram_expected": false,
+    "topic_keywords": ["sift", "feature extraction", "keypoints", "descriptor"]
+  },
+  {
+    "id": "M3_Q04",
+    "module": "Module 3",
+    "marks": 7,
+    "question": "Differentiate between convolution and correlation in image processing.",
+    "expected_type": "comparison",
+    "diagram_expected": false,
+    "topic_keywords": ["convolution", "correlation", "image processing"]
+  },
+  {
+    "id": "M3_Q05",
+    "module": "Module 3",
+    "marks": 8,
+    "question": "Explain histogram equalization and describe how it improves image contrast. Include a suitable diagram showing the transformation.",
+    "expected_type": "explanation",
+    "diagram_expected": true,
+    "topic_keywords": ["histogram", "equalization", "contrast", "diagram"]
+  },
+  {
+    "id": "M3_Q06",
+    "module": "Module 3",
+    "marks": 10,
+    "question": "Explain the Fourier Transform and its application in image processing in detail. Describe frequency domain filtering with suitable diagrams.",
+    "expected_type": "explanation",
+    "diagram_expected": true,
+    "topic_keywords": ["fourier", "frequency domain", "image processing", "filtering", "diagram"]
+  },
+  {
+    "id": "M4_Q01",
+    "module": "Module 4",
+    "marks": 5,
+    "question": "What is optical flow? Define and state the Horn-Schunck method.",
+    "expected_type": "definition",
+    "diagram_expected": false,
+    "topic_keywords": ["optical flow", "horn-schunck", "motion"]
+  },
+  {
+    "id": "M4_Q02",
+    "module": "Module 4",
+    "marks": 6,
+    "question": "Explain the Lucas-Kanade optical flow method and its working principle.",
+    "expected_type": "explanation",
+    "diagram_expected": false,
+    "topic_keywords": ["lucas-kanade", "optical flow", "working principle"]
+  },
+  {
+    "id": "M4_Q03",
+    "module": "Module 4",
+    "marks": 7,
+    "question": "Describe the advantages and disadvantages of using neural networks for object detection in Computer Vision.",
+    "expected_type": "advantages_disadvantages",
+    "diagram_expected": false,
+    "topic_keywords": ["neural network", "object detection", "advantages", "disadvantages"]
+  },
+  {
+    "id": "M4_Q04",
+    "module": "Module 4",
+    "marks": 8,
+    "question": "Explain the working of the Viola-Jones algorithm for face detection with a neat diagram.",
+    "expected_type": "explanation",
+    "diagram_expected": true,
+    "topic_keywords": ["viola jones", "face detection", "haar", "diagram"]
+  },
+  {
+    "id": "M4_Q05",
+    "module": "Module 4",
+    "marks": 10,
+    "question": "Explain the architecture and working principle of a Convolutional Neural Network (CNN) for image classification in detail with suitable diagrams.",
+    "expected_type": "architecture",
+    "diagram_expected": true,
+    "topic_keywords": ["CNN", "convolutional", "neural network", "architecture", "diagram"]
+  },
+  {
+    "id": "M5_Q01",
+    "module": "Module 5",
+    "marks": 5,
+    "question": "What is erosion in morphological image processing? Define and state its purpose.",
+    "expected_type": "definition",
+    "diagram_expected": false,
+    "topic_keywords": ["erosion", "morphological", "binary image"]
+  },
+  {
+    "id": "M5_Q02",
+    "module": "Module 5",
+    "marks": 5,
+    "question": "Define dilation and describe the role of the structuring element in morphological operations.",
+    "expected_type": "definition",
+    "diagram_expected": false,
+    "topic_keywords": ["dilation", "structuring element", "morphological"]
+  },
+  {
+    "id": "M5_Q03",
+    "module": "Module 5",
+    "marks": 6,
+    "question": "Explain the morphological operation of opening and closing in binary image processing.",
+    "expected_type": "explanation",
+    "diagram_expected": false,
+    "topic_keywords": ["opening", "closing", "morphological", "binary image"]
+  },
+  {
+    "id": "M5_Q04",
+    "module": "Module 5",
+    "marks": 7,
+    "question": "Compare erosion and dilation. How are they used together in morphological image processing?",
+    "expected_type": "comparison",
+    "diagram_expected": false,
+    "topic_keywords": ["erosion", "dilation", "comparison", "morphological"]
+  },
+  {
+    "id": "M5_Q05",
+    "module": "Module 5",
+    "marks": 10,
+    "question": "Explain the morphological operations of erosion and dilation in detail. Describe the role of the structuring element and explain how erosion and dilation are used in binary image processing with suitable diagrams.",
+    "expected_type": "explanation",
+    "diagram_expected": true,
+    "topic_keywords": ["erosion", "dilation", "structuring element", "binary image", "diagram", "morphological operations"]
+  }
+]

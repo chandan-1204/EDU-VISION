@@ -151,11 +151,12 @@ class VectorStore:
             metadata = dict(doc.metadata)
 
             if document_id is not None:
-                metadata["document_id"] = str(
-                    document_id
-                )
+                metadata["document_id"] = str(document_id)
+            elif "document_id" in metadata and metadata["document_id"] is not None:
+                metadata["document_id"] = str(metadata["document_id"])
 
             metadatas.append(metadata)
+
 
         self.collection.add(
             ids=ids,

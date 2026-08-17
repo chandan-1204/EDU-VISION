@@ -12,10 +12,12 @@ Handles:
 - Embedding
 - PostgreSQL document metadata
 - ChromaDB indexing
+- Phase 14: Textbook diagram extraction (runs after indexing)
 """
 
 from __future__ import annotations
 
+import logging
 import shutil
 from pathlib import Path
 from uuid import UUID
@@ -32,6 +34,8 @@ from app.api.rag.upload_schema import UploadResponse
 
 from app.database.models.user import User
 from app.database.repositories.document_repository import create_document
+
+logger = logging.getLogger(__name__)
 
 
 UPLOAD_DIR = Path("uploads/pdfs")
@@ -174,6 +178,33 @@ class UploadService:
             embeddings=embeddings,
             document_id=document.id,
         )
+
+        # -------------------------------------------------------------
+        # Phase 14: Extract textbook diagrams
+        # Runs after ChromaDB indexing — failure does NOT block upload.
+        # -------------------------------------------------------------
+        try:
+            from app.ai.diagram_extractor import DiagramExtractor
+            extractor = DiagramExtractor()
+            extracted_diagrams = extractor.extract_and_store(
+                pdf_path=pdf_path,
+                document_id=document.id,
+                db=db,
+                source_filename=file.filename,
+            )
+            logger.info(
+                "Diagram extraction for '%s': %d figure(s) found.",
+                file.filename,
+                len(extracted_diagrams),
+            )
+            diagram_count = len(extracted_diagrams)
+        except Exception as exc:
+            logger.warning(
+                "Diagram extraction failed for '%s' (non-critical): %s",
+                file.filename,
+                exc,
+            )
+            diagram_count = 0
 
         # -------------------------------------------------------------
         # Return response

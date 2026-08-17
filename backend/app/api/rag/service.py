@@ -3,11 +3,17 @@ app/api/rag/service.py
 ----------------------
 
 Business logic for the EDU VISION RAG module.
+
+Phase 14 upgrade:
+  - chat() preserved unchanged.
+  - ask() now calls ask_vtu() pipeline and maps results to AskResponse
+    including all Phase 14 fields (marks, topic, diagrams, keywords).
+  - All existing response fields preserved — backwards compatible.
 """
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Optional
 from uuid import UUID
 
 from fastapi import HTTPException, status
@@ -17,6 +23,7 @@ from app.api.rag.schemas import (
     AskResponse,
     AskSourceResponse,
     ChatResponse,
+    DiagramResponse,
     SourceResponse,
 )
 
@@ -27,18 +34,22 @@ if TYPE_CHECKING:
 
 class RAGService:
     """
-    Service layer for AI chat.
+    Service layer for AI chat and VTU exam answers.
     """
 
     def __init__(self) -> None:
         self.pipeline = RAGPipeline()
 
+    # ------------------------------------------------------------------
+    # chat() — unchanged (backwards compatible)
+    # ------------------------------------------------------------------
+
     def chat(
         self,
         question: str,
         document_id: UUID | str | None = None,
-        current_user: User | None = None,
-        db: Session | None = None,
+        current_user: "User | None" = None,
+        db: "Session | None" = None,
     ) -> ChatResponse:
         """
         Generate an AI response with document security filtering.
@@ -90,23 +101,32 @@ class RAGService:
             sources=sources,
         )
 
+    # ------------------------------------------------------------------
+    # ask() — Phase 14 upgraded (VTU exam flow)
+    # ------------------------------------------------------------------
+
     def ask(
         self,
         question: str,
         document_id: UUID | str | None = None,
         top_k: int = 5,
-        current_user: User | None = None,
-        db: Session | None = None,
+        marks: Optional[int] = None,
+        current_user: "User | None" = None,
+        db: "Session | None" = None,
     ) -> AskResponse:
         """
-        Ask a question to the EDU VISION AI system.
+        Ask a VTU exam question and receive a structured answer.
+
+        Calls ask_vtu() for the full Phase 14 pipeline.
+        Returns AskResponse with all Phase 14 fields.
         """
 
         user_id = current_user.id if current_user else None
 
         try:
-            result = self.pipeline.ask(
+            result = self.pipeline.ask_vtu(
                 question=question,
+                marks=marks,
                 top_k=top_k,
                 document_id=document_id,
                 user_id=user_id,
@@ -123,6 +143,9 @@ class RAGService:
                 detail=str(exc),
             )
 
+        # ------------------------------------------------------------------
+        # Map sources
+        # ------------------------------------------------------------------
         sources = []
         for item in result.get("sources", []):
             source_name = (
@@ -149,6 +172,31 @@ class RAGService:
                 )
             )
 
+        # ------------------------------------------------------------------
+        # Map diagrams
+        # ------------------------------------------------------------------
+        diagrams = []
+        for d in result.get("diagrams", []):
+            try:
+                diagrams.append(
+                    DiagramResponse(
+                        diagram_id=str(d.get("diagram_id", "")),
+                        document_id=str(d.get("document_id", "")),
+                        page=int(d.get("page", 0)),
+                        caption=d.get("caption"),
+                        image_url=str(d.get("image_url", "")),
+                        topic=d.get("topic"),
+                        is_full_page=bool(d.get("is_full_page", False)),
+                        source_filename=d.get("source_filename"),
+                        relevance_score=float(d.get("relevance_score", 0.0)),
+                    )
+                )
+            except Exception:
+                continue  # Skip malformed diagram entries
+
+        # ------------------------------------------------------------------
+        # Build final response
+        # ------------------------------------------------------------------
         doc_id_resp = (
             UUID(str(document_id))
             if document_id and isinstance(document_id, (str, UUID))
@@ -159,4 +207,12 @@ class RAGService:
             answer=result["answer"],
             sources=sources,
             document_id=doc_id_resp,
+            # Phase 14 fields
+            marks=result.get("marks"),
+            subject=result.get("subject"),
+            module=result.get("module"),
+            topic=result.get("topic"),
+            question_type=result.get("question_type"),
+            important_keywords=result.get("important_keywords", []),
+            diagrams=diagrams,
         )
