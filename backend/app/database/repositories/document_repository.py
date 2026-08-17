@@ -94,15 +94,28 @@ def get_user_documents(
 
 def get_accessible_document_ids(
     db: Session,
-    user_id: uuid.UUID | str,
+    user_id: uuid.UUID | str | None,
 ) -> list[str]:
     """
     Get all document IDs accessible to a user as strings.
 
     Accessible documents include:
     - User's own documents (owner_id == user_id)
-    - Shared teacher/public documents (visibility == 'shared')
+    - Shared teacher/public documents (visibility in ['shared', 'public'] or owner_type == 'teacher')
     """
+
+    if user_id is None:
+        docs = (
+            db.query(Document.id)
+            .filter(
+                or_(
+                    Document.visibility.in_(["shared", "public"]),
+                    Document.owner_type == "teacher",
+                )
+            )
+            .all()
+        )
+        return [str(doc.id) for doc in docs]
 
     if isinstance(user_id, str):
         try:
@@ -117,7 +130,8 @@ def get_accessible_document_ids(
         .filter(
             or_(
                 Document.owner_id == user_uuid,
-                Document.visibility == "shared",
+                Document.visibility.in_(["shared", "public"]),
+                Document.owner_type == "teacher",
             )
         )
         .all()
@@ -129,7 +143,7 @@ def get_accessible_document_ids(
 def is_document_accessible(
     db: Session,
     document_id: uuid.UUID | str,
-    user_id: uuid.UUID | str,
+    user_id: uuid.UUID | str | None,
 ) -> tuple[bool, Document | None]:
     """
     Check if a document exists and is accessible to a user.
@@ -142,11 +156,14 @@ def is_document_accessible(
     if doc is None:
         return False, None
 
-    user_str = str(user_id)
-    owner_str = str(doc.owner_id)
-
-    if owner_str == user_str or doc.visibility == "shared":
+    if doc.visibility in ["shared", "public"] or doc.owner_type == "teacher":
         return True, doc
+
+    if user_id is not None:
+        user_str = str(user_id)
+        owner_str = str(doc.owner_id)
+        if owner_str == user_str:
+            return True, doc
 
     return False, doc
 

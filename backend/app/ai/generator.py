@@ -235,8 +235,32 @@ Start directly with the answer content — no preamble.
         )
 
         # ---------------------------------------------------------------
-        # Keyword extraction prompt (Phase 14 & Phase 15.1)
+        # Targeted answer repair prompt (Phase 17)
         # ---------------------------------------------------------------
+        self.repair_prompt = ChatPromptTemplate.from_template(
+            """You are EDU VISION, a VTU exam answer repair assistant.
+
+The user's current VTU answer is missing a specific required concept: "{missing_requirement}".
+
+=== CRITICAL RULES ===
+1. Generate ONLY the missing section or explanation for "{missing_requirement}".
+2. Base the explanation STRICTLY on the Context provided below. Do NOT fabricate ungrounded facts.
+3. If the Context DOES NOT contain information for "{missing_requirement}", return exact text: "SKIP"
+4. Format the repair cleanly with a bold sub-heading.
+5. Do NOT include conversational preamble or filler.
+
+=== RETRIEVED CONTEXT ===
+{context}
+
+=== CURRENT ANSWER SNIPPET ===
+{current_answer}
+
+=== MISSING REQUIREMENT TO ADD ===
+{missing_requirement}
+
+=== REPAIR SECTION ===
+"""
+        )
         self.keyword_prompt = ChatPromptTemplate.from_template(
             """Extract the most important technical keywords and multi-word technical phrases from the following exam answer and context.
 Return ONLY a Python-style list of string keywords, with no other text.
@@ -464,3 +488,49 @@ Important Technical Keywords (list only):
                     break
 
         return keywords
+
+    # ------------------------------------------------------------------
+    # Targeted Answer Repair (Phase 17)
+    # ------------------------------------------------------------------
+
+    def repair_answer(
+        self,
+        question: str,
+        current_answer: str,
+        missing_requirement: str,
+        context: str,
+    ) -> str:
+        """
+        Perform a targeted repair for a missing requirement using context only.
+
+        Args:
+            question: Original question text.
+            current_answer: Generated answer string.
+            missing_requirement: Missing concept string to repair.
+            context: Retrieved textbook context.
+
+        Returns:
+            Repaired missing section string or empty string if ungrounded/SKIP.
+        """
+        if not context or missing_requirement.lower() not in context.lower():
+            logger.info("Targeted repair skipped for '%s': not present in context.", missing_requirement)
+            return ""
+
+        try:
+            chain = self.repair_prompt | self.llm
+            response = chain.invoke(
+                {
+                    "missing_requirement": missing_requirement,
+                    "context": context[:3000],
+                    "current_answer": current_answer[:1500],
+                }
+            )
+            repair_text = response.content.strip()
+
+            if "SKIP" in repair_text.upper() or len(repair_text) < 15:
+                return ""
+
+            return repair_text
+        except Exception as exc:
+            logger.error("Targeted repair LLM call failed for '%s': %s", missing_requirement, exc)
+            return ""

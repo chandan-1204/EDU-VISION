@@ -192,8 +192,8 @@ class DiagramRetriever:
             else:
                 return allowed_str_ids
 
-        # Case 2: Database session and user_id
-        if db is not None and user_id is not None:
+        # Case 2: Database session passed
+        if db is not None:
             if document_id is not None:
                 accessible, doc = is_document_accessible(
                     db,

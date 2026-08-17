@@ -82,8 +82,8 @@ class Retriever:
                 else:
                     where_filter = {"document_id": {"$in": allowed_str_ids}}
 
-        # Case 2: Database session and user_id passed
-        elif db is not None and user_id is not None:
+        # Case 2: Database session passed
+        elif db is not None:
             if document_id is not None:
                 accessible, doc = is_document_accessible(
                     db,

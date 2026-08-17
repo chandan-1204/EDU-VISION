@@ -26,6 +26,7 @@ Phase 14 upgrade:
 from __future__ import annotations
 
 import logging
+import re
 from typing import TYPE_CHECKING, Optional
 from uuid import UUID
 
@@ -286,8 +287,17 @@ class RAGPipeline:
         diagram_info = self._format_diagram_info(diagrams)
 
         # ------------------------------------------------------------------
-        # Step 6: Generate VTU exam answer
+        # Step 6: Extract requirements & Generate initial VTU answer (Phase 17)
         # ------------------------------------------------------------------
+        from app.ai.question_requirements import extract_requirements
+        from app.ai.answer_validator import AnswerValidator
+
+        reqs = extract_requirements(
+            question=question,
+            marks=resolved_marks,
+            question_type=analysis.question_type,
+        )
+
         answer = self.generator.generate_vtu_answer(
             question=question,
             context=context,
@@ -295,6 +305,40 @@ class RAGPipeline:
             diagram_info=diagram_info,
             diagrams=diagrams,
         )
+
+        # ------------------------------------------------------------------
+        # Step 6b: Answer Completeness Validation & Targeted Repair (Phase 17)
+        # ------------------------------------------------------------------
+        validator = AnswerValidator()
+        validation = validator.validate(
+            requirements=reqs,
+            retrieved_context=context,
+            generated_answer=answer,
+            retrieved_diagrams=diagrams,
+        )
+
+        if not validation.complete and validation.missing_requirements:
+            logger.info("RAGPipeline: Incomplete answer detected. Missing: %s", validation.missing_requirements)
+            repair_snippets = []
+            for missing_req in validation.missing_requirements:
+                if missing_req.lower() in context.lower():
+                    repair_text = self.generator.repair_answer(
+                        question=question,
+                        current_answer=answer,
+                        missing_requirement=missing_req,
+                        context=context,
+                    )
+                    if isinstance(repair_text, str) and repair_text and repair_text.strip():
+                        repair_snippets.append(repair_text.strip())
+
+            if repair_snippets:
+                logger.info("RAGPipeline: Applied %d targeted answer repairs.", len(repair_snippets))
+                # Insert repairs before Conclusion or append at end
+                if "**Conclusion**" in answer or "## Conclusion" in answer:
+                    parts = re.split(r"(\*\*Conclusion\*\*|## Conclusion)", answer, maxsplit=1)
+                    answer = parts[0] + "\n\n" + "\n\n".join(repair_snippets) + "\n\n" + "".join(parts[1:])
+                else:
+                    answer = answer + "\n\n" + "\n\n".join(repair_snippets)
 
         # ------------------------------------------------------------------
         # Step 7: Resolve subject, module & extract/ground important keywords
