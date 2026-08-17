@@ -1,0 +1,380 @@
+[
+  {
+    "id": "q01",
+    "question": "What is morphological erosion?",
+    "marks": 5,
+    "module": "Module 5",
+    "question_type": "definition",
+    "expected_requirements": ["Morphological Erosion"],
+    "expected_flags": {"diagram_required": false, "comparison_required": false, "numerical_required": false}
+  },
+  {
+    "id": "q02",
+    "question": "Define morphological dilation and give one application.",
+    "marks": 5,
+    "module": "Module 5",
+    "question_type": "definition",
+    "expected_requirements": ["Morphological Dilation", "Applications"],
+    "expected_flags": {"diagram_required": false, "comparison_required": false, "numerical_required": false}
+  },
+  {
+    "id": "q03",
+    "question": "Explain erosion and dilation in detail.",
+    "marks": 10,
+    "module": "Module 5",
+    "question_type": "explanation",
+    "expected_requirements": ["Erosion", "Dilation"],
+    "expected_flags": {"diagram_required": false, "comparison_required": false, "numerical_required": false}
+  },
+  {
+    "id": "q04",
+    "question": "Explain erosion and dilation and compare their effects on binary images.",
+    "marks": 10,
+    "module": "Module 5",
+    "question_type": "comparison",
+    "expected_requirements": ["Erosion", "Dilation", "Comparison"],
+    "expected_flags": {"diagram_required": false, "comparison_required": true, "numerical_required": false}
+  },
+  {
+    "id": "q05",
+    "question": "Explain erosion and dilation, describe the role of the structuring element, and discuss their applications with suitable diagrams.",
+    "marks": 10,
+    "module": "Module 5",
+    "question_type": "explanation",
+    "expected_requirements": ["Erosion", "Dilation", "Structuring Element", "Applications", "Diagram Explanation"],
+    "expected_flags": {"diagram_required": true, "comparison_required": false, "numerical_required": false}
+  },
+  {
+    "id": "q06",
+    "question": "Explain the working of morphological erosion with a suitable diagram.",
+    "marks": 6,
+    "module": "Module 5",
+    "question_type": "working_principle",
+    "expected_requirements": ["Morphological Erosion", "Diagram Explanation"],
+    "expected_flags": {"diagram_required": true, "comparison_required": false, "numerical_required": false}
+  },
+  {
+    "id": "q07",
+    "question": "Differentiate between erosion and dilation and explain their applications.",
+    "marks": 7,
+    "module": "Module 5",
+    "question_type": "comparison",
+    "expected_requirements": ["Erosion", "Dilation", "Comparison & Differences", "Applications & Use Cases"],
+    "expected_flags": {"diagram_required": false, "comparison_required": true, "numerical_required": false}
+  },
+  {
+    "id": "q08",
+    "question": "Explain Canny edge detector steps and compare it with Sobel operator.",
+    "marks": 8,
+    "module": "Module 2",
+    "question_type": "comparison",
+    "expected_requirements": ["Canny Edge Detector", "Sobel Operator", "Comparison & Differences"],
+    "expected_flags": {"diagram_required": false, "comparison_required": true, "numerical_required": false}
+  },
+  {
+    "id": "q09",
+    "question": "Explain SIFT feature extraction algorithm with block diagram.",
+    "marks": 10,
+    "module": "Module 3",
+    "question_type": "algorithm",
+    "expected_requirements": ["SIFT", "Block Diagram"],
+    "expected_flags": {"diagram_required": true, "comparison_required": false, "numerical_required": false}
+  },
+  {
+    "id": "q10",
+    "question": "Describe Otsu thresholding method and state its advantages and disadvantages.",
+    "marks": 8,
+    "module": "Module 4",
+    "question_type": "advantages_disadvantages",
+    "expected_requirements": ["Otsu'S Thresholding", "Advantages & Limitations"],
+    "expected_flags": {"diagram_required": false, "comparison_required": false, "numerical_required": false}
+  },
+  {
+    "id": "q11",
+    "question": "What is histogram equalization? Write the mathematical formula and explain step-by-step algorithm.",
+    "marks": 8,
+    "module": "Module 1",
+    "question_type": "algorithm",
+    "expected_requirements": ["Histogram Equalization", "Mathematical Formula", "Step-by-Step Algorithm"],
+    "expected_flags": {"diagram_required": false, "comparison_required": false, "numerical_required": false, "equation_required": true}
+  },
+  {
+    "id": "q12",
+    "question": "Explain Hough transform for line detection and derive its parameter equation.",
+    "marks": 10,
+    "module": "Module 2",
+    "question_type": "working_principle",
+    "expected_requirements": ["Hough Transform", "Parameter Equation"],
+    "expected_flags": {"diagram_required": false, "comparison_required": false, "numerical_required": false, "equation_required": true}
+  },
+  {
+    "id": "q13",
+    "question": "Compare mean filter and median filter in spatial domain image smoothing.",
+    "marks": 6,
+    "module": "Module 1",
+    "question_type": "comparison",
+    "expected_requirements": ["Mean Filter", "Median Filter", "Comparison & Differences"],
+    "expected_flags": {"diagram_required": false, "comparison_required": true, "numerical_required": false}
+  },
+  {
+    "id": "q14",
+    "question": "Explain non-maximum suppression and hysteresis thresholding in Canny edge detection.",
+    "marks": 7,
+    "module": "Module 2",
+    "question_type": "explanation",
+    "expected_requirements": ["Non-Maximum Suppression", "Hysteresis Thresholding"],
+    "expected_flags": {"diagram_required": false, "comparison_required": false, "numerical_required": false}
+  },
+  {
+    "id": "q15",
+    "question": "Define spatial resolution and gray-level resolution with suitable examples.",
+    "marks": 5,
+    "module": "Module 1",
+    "question_type": "definition",
+    "expected_requirements": ["Spatial Resolution", "Gray-Level Resolution"],
+    "expected_flags": {"diagram_required": false, "comparison_required": false, "numerical_required": false}
+  },
+  {
+    "id": "q16",
+    "question": "Explain opening and closing morphological operations with neat diagrams.",
+    "marks": 8,
+    "module": "Module 5",
+    "question_type": "explanation",
+    "expected_requirements": ["Opening And Closing", "Diagram Explanation"],
+    "expected_flags": {"diagram_required": true, "comparison_required": false, "numerical_required": false}
+  },
+  {
+    "id": "q17",
+    "question": "Explain hit-or-miss transform and state its application in pattern recognition.",
+    "marks": 7,
+    "module": "Module 5",
+    "question_type": "explanation",
+    "expected_requirements": ["Hit-Or-Miss Transform", "Applications & Use Cases"],
+    "expected_flags": {"diagram_required": false, "comparison_required": false, "numerical_required": false}
+  },
+  {
+    "id": "q18",
+    "question": "Explain boundary extraction and hole filling using morphological operations with diagrams.",
+    "marks": 10,
+    "module": "Module 5",
+    "question_type": "explanation",
+    "expected_requirements": ["Boundary Extraction", "Hole Filling", "Diagram Explanation"],
+    "expected_flags": {"diagram_required": true, "comparison_required": false, "numerical_required": false}
+  },
+  {
+    "id": "q19",
+    "question": "Describe watershed segmentation algorithm and mention its advantages.",
+    "marks": 7,
+    "module": "Module 4",
+    "question_type": "algorithm",
+    "expected_requirements": ["Watershed Segmentation", "Advantages & Limitations"],
+    "expected_flags": {"diagram_required": false, "comparison_required": false, "numerical_required": false}
+  },
+  {
+    "id": "q20",
+    "question": "Explain pinhole camera model and derive the perspective projection matrix.",
+    "marks": 10,
+    "module": "Module 3",
+    "question_type": "working_principle",
+    "expected_requirements": ["Pinhole Camera", "Perspective Projection Matrix"],
+    "expected_flags": {"diagram_required": false, "comparison_required": false, "numerical_required": false, "equation_required": true}
+  },
+  {
+    "id": "q21",
+    "question": "Differentiate between RGB and HSV color models.",
+    "marks": 5,
+    "module": "Module 1",
+    "question_type": "comparison",
+    "expected_requirements": ["RGB Color Model", "HSV Color Model", "Comparison & Differences"],
+    "expected_flags": {"diagram_required": false, "comparison_required": true, "numerical_required": false}
+  },
+  {
+    "id": "q22",
+    "question": "Explain Harris corner detector and derive its response function formula.",
+    "marks": 8,
+    "module": "Module 3",
+    "question_type": "working_principle",
+    "expected_requirements": ["Harris Corner", "Response Function Formula"],
+    "expected_flags": {"diagram_required": false, "comparison_required": false, "numerical_required": false, "equation_required": true}
+  },
+  {
+    "id": "q23",
+    "question": "Explain Histogram of Oriented Gradients (HOG) feature descriptor.",
+    "marks": 7,
+    "module": "Module 3",
+    "question_type": "explanation",
+    "expected_requirements": ["Histogram Of Oriented Gradients"],
+    "expected_flags": {"diagram_required": false, "comparison_required": false, "numerical_required": false}
+  },
+  {
+    "id": "q24",
+    "question": "Explain SURF feature detection algorithm and compare it with SIFT.",
+    "marks": 8,
+    "module": "Module 3",
+    "question_type": "comparison",
+    "expected_requirements": ["SURF", "SIFT", "Comparison & Differences"],
+    "expected_flags": {"diagram_required": false, "comparison_required": true, "numerical_required": false}
+  },
+  {
+    "id": "q25",
+    "question": "Explain active contour models (snakes) and state their applications.",
+    "marks": 6,
+    "module": "Module 4",
+    "question_type": "explanation",
+    "expected_requirements": ["Active Contour Models", "Applications & Use Cases"],
+    "expected_flags": {"diagram_required": false, "comparison_required": false, "numerical_required": false}
+  },
+  {
+    "id": "q26",
+    "question": "Explain region growing and region splitting segmentation methods with example.",
+    "marks": 8,
+    "module": "Module 4",
+    "question_type": "explanation",
+    "expected_requirements": ["Region Growing", "Region Splitting"],
+    "expected_flags": {"diagram_required": false, "comparison_required": false, "numerical_required": false}
+  },
+  {
+    "id": "q27",
+    "question": "Compute the erosion of a given 5x5 binary matrix with a 3x3 structuring element.",
+    "marks": 8,
+    "module": "Module 5",
+    "question_type": "numerical",
+    "expected_requirements": ["Erosion", "Structuring Element"],
+    "expected_flags": {"diagram_required": false, "comparison_required": false, "numerical_required": true}
+  },
+  {
+    "id": "q28",
+    "question": "What is image sampling and quantization? Explain their effect on spatial and intensity resolution.",
+    "marks": 6,
+    "module": "Module 1",
+    "question_type": "explanation",
+    "expected_requirements": ["Sampling And Quantization", "Spatial Resolution"],
+    "expected_flags": {"diagram_required": false, "comparison_required": false, "numerical_required": false}
+  },
+  {
+    "id": "q29",
+    "question": "Explain connected components labeling algorithm with a flowchart.",
+    "marks": 7,
+    "module": "Module 5",
+    "question_type": "algorithm",
+    "expected_requirements": ["Connected Components", "Flowchart"],
+    "expected_flags": {"diagram_required": true, "comparison_required": false, "numerical_required": false}
+  },
+  {
+    "id": "q30",
+    "question": "Explain morphological filtering pipeline for noise removal.",
+    "marks": 6,
+    "module": "Module 5",
+    "question_type": "process",
+    "expected_requirements": ["Morphological Operations"],
+    "expected_flags": {"diagram_required": false, "comparison_required": false, "numerical_required": false}
+  },
+  {
+    "id": "q31",
+    "question": "Describe Sobel operator masks for horizontal and vertical edge detection.",
+    "marks": 5,
+    "module": "Module 2",
+    "question_type": "explanation",
+    "expected_requirements": ["Sobel Operator"],
+    "expected_flags": {"diagram_required": false, "comparison_required": false, "numerical_required": false}
+  },
+  {
+    "id": "q32",
+    "question": "Explain Laplacian of Gaussian (LoG) filter and compare it with DoG.",
+    "marks": 8,
+    "module": "Module 2",
+    "question_type": "comparison",
+    "expected_requirements": ["Laplacian", "Comparison & Differences"],
+    "expected_flags": {"diagram_required": false, "comparison_required": true, "numerical_required": false}
+  },
+  {
+    "id": "q33",
+    "question": "Explain pinhole camera architecture and draw the perspective projection diagram.",
+    "marks": 10,
+    "module": "Module 3",
+    "question_type": "architecture",
+    "expected_requirements": ["Pinhole Camera", "Perspective Projection", "Diagram Explanation"],
+    "expected_flags": {"diagram_required": true, "comparison_required": false, "numerical_required": false}
+  },
+  {
+    "id": "q34",
+    "question": "Explain ORB feature detector and discuss its advantages over SIFT.",
+    "marks": 7,
+    "module": "Module 3",
+    "question_type": "advantages_disadvantages",
+    "expected_requirements": ["ORB", "SIFT", "Advantages & Limitations"],
+    "expected_flags": {"diagram_required": false, "comparison_required": false, "numerical_required": false}
+  },
+  {
+    "id": "q35",
+    "question": "Define binary image processing and explain structuring element origin.",
+    "marks": 5,
+    "module": "Module 5",
+    "question_type": "definition",
+    "expected_requirements": ["Binary Image Processing", "Structuring Element"],
+    "expected_flags": {"diagram_required": false, "comparison_required": false, "numerical_required": false}
+  },
+  {
+    "id": "q36",
+    "question": "Explain morphological erosion, dilation, and opening with neat diagrams.",
+    "marks": 10,
+    "module": "Module 5",
+    "question_type": "explanation",
+    "expected_requirements": ["Erosion", "Dilation", "Opening And Closing", "Diagram Explanation"],
+    "expected_flags": {"diagram_required": true, "comparison_required": false, "numerical_required": false}
+  },
+  {
+    "id": "q37",
+    "question": "Calculate the convolution of a 3x3 image patch with a Sobel horizontal kernel.",
+    "marks": 8,
+    "module": "Module 2",
+    "question_type": "numerical",
+    "expected_requirements": ["Sobel Operator"],
+    "expected_flags": {"diagram_required": false, "comparison_required": false, "numerical_required": true}
+  },
+  {
+    "id": "q38",
+    "question": "Explain morphological dilation working and draw the structuring element translation diagram.",
+    "marks": 6,
+    "module": "Module 5",
+    "question_type": "working_principle",
+    "expected_requirements": ["Dilation", "Structuring Element", "Diagram Explanation"],
+    "expected_flags": {"diagram_required": true, "comparison_required": false, "numerical_required": false}
+  },
+  {
+    "id": "q39",
+    "question": "Differentiate between global thresholding and Otsu adaptive thresholding.",
+    "marks": 6,
+    "module": "Module 4",
+    "question_type": "comparison",
+    "expected_requirements": ["Otsu'S Thresholding", "Comparison & Differences"],
+    "expected_flags": {"diagram_required": false, "comparison_required": true, "numerical_required": false}
+  },
+  {
+    "id": "q40",
+    "question": "Explain erosion, dilation, structuring element, comparison, and applications with suitable diagrams.",
+    "marks": 10,
+    "module": "Module 5",
+    "question_type": "comparison",
+    "expected_requirements": ["Erosion", "Dilation", "Structuring Element", "Comparison & Differences", "Applications & Use Cases", "Diagram Explanation"],
+    "expected_flags": {"diagram_required": true, "comparison_required": true, "numerical_required": false}
+  },
+  {
+    "id": "q41",
+    "question": "Explain CANNY edge detector pipeline and list its applications in autonomous driving.",
+    "marks": 7,
+    "module": "Module 2",
+    "question_type": "explanation",
+    "expected_requirements": ["Canny Edge Detector", "Applications & Use Cases"],
+    "expected_flags": {"diagram_required": false, "comparison_required": false, "numerical_required": false}
+  },
+  {
+    "id": "q42",
+    "question": "Explain RGB color cube geometry and discuss pixel depth representation.",
+    "marks": 7,
+    "module": "Module 1",
+    "question_type": "explanation",
+    "expected_requirements": ["RGB Color Cube", "Pixel Depth"],
+    "expected_flags": {"diagram_required": false, "comparison_required": false, "numerical_required": false}
+  }
+]

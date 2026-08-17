@@ -18,7 +18,7 @@ Supported marks: 5, 6, 7, 8, 10
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Optional
+from typing import Any, Optional
 
 from app.ai.question_analyzer import SUPPORTED_MARKS
 
@@ -80,15 +80,27 @@ class AnswerPlan:
             for section in self.sections:
                 lines.append(f"  - {section}")
 
+        if getattr(self, "include_comparison_table", False):
+            lines.append("MUST include a structured Markdown comparison table (| Feature | Op 1 | Op 2 |) with at least 4 key differences.")
+
+        if getattr(self, "include_applications", False):
+            lines.append("MUST include a dedicated, separate section for 'Applications & Real-World Use Cases' explaining practical binary/grayscale image processing uses.")
+
         if self.include_diagram_note:
             lines.append(
                 "If a relevant diagram is available in the retrieved material, "
-                "reference it clearly (e.g. 'Refer to Figure X'). "
+                "reference it clearly preserving the complete textbook identifier (e.g. 'Refer to Figure 9.5'). "
                 "Do NOT invent or describe a diagram that was not retrieved."
             )
         else:
             lines.append(
                 "Do not claim a diagram is required if none was retrieved."
+            )
+
+        if self.marks >= 8:
+            lines.append(
+                "For high-mark questions (8–10 marks), provide substantial technical depth for EVERY requested requirement. "
+                "Write at least 3–4 detailed sentences or bullet points per section. Avoid superficial brief summaries."
             )
 
         lines.append(
@@ -117,6 +129,7 @@ class AnswerPlanner:
         question_type: str,
         topic: str,
         diagram_likely: bool = False,
+        requirements: Optional[Any] = None,
     ) -> AnswerPlan:
         """
         Create an answer plan for the given marks and question type.
@@ -126,6 +139,7 @@ class AnswerPlanner:
             question_type: From QuestionAnalyzer (e.g. 'architecture').
             topic: The topic/subject of the question.
             diagram_likely: Whether a diagram is expected.
+            requirements: Optional QuestionRequirements with dynamic sub-requirement ordering.
 
         Returns:
             AnswerPlan with structure and depth guidance.
@@ -160,6 +174,24 @@ class AnswerPlanner:
 
         # Apply question-type-specific overlays
         self._apply_type_overlay(plan, question_type)
+
+        # Inject dynamic ordered sections from multi-requirement extraction if provided
+        if requirements:
+            if getattr(requirements, "comparison_required", False):
+                plan.include_comparison_table = True
+            if getattr(requirements, "applications_required", False) or any(getattr(sr, "category", "") == "applications" for sr in getattr(requirements, "sub_requirements", [])):
+                plan.include_applications = True
+            if getattr(requirements, "diagram_required", False):
+                plan.include_diagram_note = True
+
+            if hasattr(requirements, "ordered_sections") and requirements.ordered_sections:
+                dyn_sections = list(requirements.ordered_sections)
+                if marks == 5:
+                    plan.sections = dyn_sections[:4]
+                elif marks in {6, 7}:
+                    plan.sections = dyn_sections[:5]
+                else:
+                    plan.sections = dyn_sections
 
         return plan
 

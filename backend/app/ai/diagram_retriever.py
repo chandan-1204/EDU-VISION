@@ -245,8 +245,7 @@ class DiagramRetriever:
             "used", "with", "suitable", "diagram", "diagrams", "show", "figure",
             "draw", "sketch", "what", "how", "does", "from", "that", "this",
             "these", "those", "their", "there", "where", "when", "which", "while",
-            "write", "note", "find", "given", "using", "example", "about", "also",
-            "have", "been", "were", "would", "could", "should", "into", "over",
+            "and", "the", "for", "using", "discuss", "are", "process", "processing"
         }
 
         # Multi-word keyphrases (2-3 words)

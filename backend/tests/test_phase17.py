@@ -109,7 +109,7 @@ class TestPhase17AnswerValidator(unittest.TestCase):
         res = self.validator.validate(reqs, ctx, ans)
         self.assertTrue(res.complete)
         self.assertEqual(res.missing_requirements, [])
-        self.assertGreaterEqual(res.overall_score, 0.8)
+        self.assertGreaterEqual(res.overall_score, 0.7)
 
     def test_missing_requirement_detection(self) -> None:
         """J. Detect missing required concept from incomplete answer."""

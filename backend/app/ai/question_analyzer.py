@@ -287,13 +287,45 @@ class QuestionAnalyzer:
         )
 
     def _identify_question_type(self, q_lower: str) -> str:
-        """Identify the question type from keyword patterns using word boundaries."""
-        for qtype, keywords in _QUESTION_TYPE_PATTERNS:
-            for kw in keywords:
-                # Use regex word boundaries for robust matching (prevents 'compute' matching 'computer')
-                pattern = r"\b" + re.escape(kw.strip()) + r"\b"
-                if re.search(pattern, q_lower):
-                    return qtype
+        """
+        Identify the primary/dominant question type for mixed complex questions.
+        Priority: comparison > working_principle > architecture > numerical > algorithm > definition > explanation.
+        """
+        # Highest priority: Comparison dominates mixed queries
+        for kw in ["differentiate", "difference between", "differences between", "compare and contrast", "distinguish", "compare", "comparison", "similarities", "vs ", "versus"]:
+            if re.search(r"\b" + re.escape(kw.strip()) + r"\b", q_lower):
+                return "comparison"
+
+        # Working principle dominates definition/explanation
+        for kw in ["working of", "working principle", "mechanism of", "how does", "how do", "how it works", "explain the working"]:
+            if re.search(r"\b" + re.escape(kw.strip()) + r"\b", q_lower):
+                return "working_principle"
+
+        # Architecture dominates general explanation
+        for kw in ["architecture", "block diagram", "components of", "organization of"]:
+            if re.search(r"\b" + re.escape(kw.strip()) + r"\b", q_lower):
+                return "architecture"
+
+        # Numerical dominates general explanation
+        for kw in ["calculate", "compute the", "solve the", "numerical"]:
+            if re.search(r"\b" + re.escape(kw.strip()) + r"\b", q_lower):
+                return "numerical"
+
+        # Advantages/Disadvantages check (dominates 'what are' definition check)
+        for kw in ["advantages", "disadvantages", "pros and cons", "merits", "demerits", "limitations", "drawbacks"]:
+            if re.search(r"\b" + re.escape(kw.strip()) + r"\b", q_lower):
+                return "advantages_disadvantages"
+
+        # Definition check
+        for kw in ["what is", "what are", "define", "definition"]:
+            if re.search(r"\b" + re.escape(kw.strip()) + r"\b", q_lower):
+                return "definition"
+
+        # Applications check
+        for kw in ["applications of", "application of", "uses of", "used in"]:
+            if re.search(r"\b" + re.escape(kw.strip()) + r"\b", q_lower) and not any(w in q_lower for w in ["explain", "describe", "compare"]):
+                return "applications"
+
         return "explanation"
 
     def _identify_subject(self, q_lower: str) -> str:

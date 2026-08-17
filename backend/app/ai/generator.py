@@ -512,7 +512,9 @@ Important Technical Keywords (list only):
         Returns:
             Repaired missing section string or empty string if ungrounded/SKIP.
         """
-        if not context or missing_requirement.lower() not in context.lower():
+        req_terms = [w.lower() for w in re.findall(r"\b[a-zA-Z]{4,}\b", missing_requirement) if w.lower() not in {"real", "world", "cases", "and", "the", "for", "with"}]
+        supported = any(term in context.lower() for term in req_terms) if req_terms else (missing_requirement.lower() in context.lower())
+        if not context or not supported:
             logger.info("Targeted repair skipped for '%s': not present in context.", missing_requirement)
             return ""
 

@@ -210,6 +210,7 @@ class TestPhase11RAGAsk(unittest.TestCase):
                 question="What is covered in chapter 1?",
                 document_id=self.doc_own_id,
                 top_k=3,
+                marks=None,
                 current_user=self.mock_user,
                 db=self.mock_db,
             )

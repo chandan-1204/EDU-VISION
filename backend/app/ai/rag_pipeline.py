@@ -317,19 +317,18 @@ class RAGPipeline:
             retrieved_diagrams=diagrams,
         )
 
-        if not validation.complete and validation.missing_requirements:
-            logger.info("RAGPipeline: Incomplete answer detected. Missing: %s", validation.missing_requirements)
+        if not validation.complete and getattr(validation, "repairable_missing_requirements", []):
+            logger.info("RAGPipeline: Incomplete answer detected. Repairable missing: %s", validation.repairable_missing_requirements)
             repair_snippets = []
-            for missing_req in validation.missing_requirements:
-                if missing_req.lower() in context.lower():
-                    repair_text = self.generator.repair_answer(
-                        question=question,
-                        current_answer=answer,
-                        missing_requirement=missing_req,
-                        context=context,
-                    )
-                    if isinstance(repair_text, str) and repair_text and repair_text.strip():
-                        repair_snippets.append(repair_text.strip())
+            for missing_req in validation.repairable_missing_requirements:
+                repair_text = self.generator.repair_answer(
+                    question=question,
+                    current_answer=answer,
+                    missing_requirement=missing_req,
+                    context=context,
+                )
+                if isinstance(repair_text, str) and repair_text.strip() and repair_text.strip().upper() != "SKIP":
+                    repair_snippets.append(repair_text.strip())
 
             if repair_snippets:
                 logger.info("RAGPipeline: Applied %d targeted answer repairs.", len(repair_snippets))
@@ -409,6 +408,17 @@ class RAGPipeline:
                 meta["score"] = chunk["score"]
             sources.append(meta)
 
+        # ------------------------------------------------------------------
+        # Step 9: Build study intelligence metadata (Phase 18)
+        # ------------------------------------------------------------------
+        study_intel = {
+            "requirement_coverage": validation.completeness_score,
+            "missing_requirements": validation.missing_requirements,
+            "quality_score": validation.overall_score,
+            "covered_topics": reqs.requirements,
+            "recommended_revision_topics": validation.missing_requirements,
+        }
+
         return {
             "answer": answer,
             "marks": resolved_marks,
@@ -420,6 +430,7 @@ class RAGPipeline:
             "sources": sources,
             "diagrams": diagrams,
             "document_id": document_id,
+            "study_intelligence": study_intel,
         }
 
     def _resolve_module(
@@ -527,7 +538,19 @@ class RAGPipeline:
             is_full = d.get("is_full_page", False)
             kind = "full-page render" if is_full else "extracted figure"
 
-            info = f"  Figure/Diagram {i}: Page {page} of '{src}' ({kind}).\n" \
+            combined_str = f"{caption} {topic} {context}"
+            fig_match = re.search(r"\b(?:Figure|Fig\.?)\s*(\d+(?:\.\d+)?)\b", combined_str, re.IGNORECASE)
+            if not fig_match:
+                # Check for chapter 9 figure or leading number in topic
+                num_match = re.search(r"^\s*(\d+)\b", caption) or re.search(r"^\s*(\d+)\b", topic)
+                if num_match:
+                    fig_label = f"Figure 9.{num_match.group(1)}"
+                else:
+                    fig_label = f"Figure {i}"
+            else:
+                fig_label = f"Figure {fig_match.group(1)}"
+
+            info = f"  [{fig_label}] (Page {page} of '{src}', {kind}):\n" \
                    f"    Caption: {caption}"
             if topic:
                 info += f"\n    Topic/Metadata: {topic}"
