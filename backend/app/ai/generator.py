@@ -143,6 +143,8 @@ def _clean_generated_answer(answer: str) -> str:
         i += 1
 
     result = "\n".join(cleaned_lines)
+    # Strip any accidental bracketed scheme tags
+    result = re.sub(r"\[(?:SCHEME|SCH|SCHEME_POINT|MARK|MARKS)[^\]]*\]", "", result, flags=re.IGNORECASE)
     result = re.sub(r"\n{3,}", "\n\n", result)
     return result.strip()
 
@@ -740,6 +742,7 @@ grounded in retrieved textbook context and guided by retrieved VTU Scheme & Solu
 5. STRICT DIAGRAM RULE: Reference ONLY diagrams explicitly listed in === DIAGRAM INFORMATION === below.
 6. EQUATION RULE: State mathematical equations ONLY if explicitly present in Textbook Context below.
 7. Do NOT say "as an AI" or similar. Use VTU/exam-oriented language throughout. No conversational filler.
+8. Do NOT output internal bracketed Scheme tags or metadata (e.g. '[SCHEME_POINT]', '[2M]'). Present points naturally under standard section headings.
 
 === VTU SCHEME OF EVALUATION GUIDANCE (EXPECTED POINTS) ===
 {scheme_info}

@@ -188,7 +188,11 @@ class MockExamGenerator:
         mod = module or "Module 5"
         n_q = max(1, min(10, num_questions or 5))
 
-        # Check evidence availability
+        # Auto-compute mark per question if total_marks and num_questions cleanly divide
+        target_mpq = marks_per_question
+        if target_mpq is None and total_marks and n_q > 0:
+            if total_marks % n_q == 0 and (total_marks // n_q) in (5, 6, 7, 8, 10):
+                target_mpq = total_marks // n_q
         prev_questions: List[str] = []
         if previous_question_analysis is not None:
             if isinstance(previous_question_analysis, dict):
@@ -220,7 +224,7 @@ class MockExamGenerator:
                 candidates.append({
                     "topic": p_topics[0] if p_topics else "Previous Exam Topic",
                     "module": mod,
-                    "marks": marks_per_question or 10,
+                    "marks": target_mpq or 10,
                     "type": "explanation",
                     "question": pq.strip(),
                     "priority": "Very High",
@@ -232,7 +236,7 @@ class MockExamGenerator:
             candidates.append({
                 "topic": c_topic,
                 "module": mod,
-                "marks": marks_per_question or 10,
+                "marks": target_mpq or 10,
                 "type": "explanation",
                 "question": f"Explain the key principles and working of {c_topic}.",
                 "priority": "Medium",
@@ -252,7 +256,7 @@ class MockExamGenerator:
                 q_text = cand["question"]
 
             seen_questions.add(q_text)
-            q_marks = marks_per_question if marks_per_question in (5, 6, 7, 8, 10) else cand["marks"]
+            q_marks = target_mpq if target_mpq in (5, 6, 7, 8, 10) else cand["marks"]
 
             selected_questions.append(
                 MockQuestionItem(

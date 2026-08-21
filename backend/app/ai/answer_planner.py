@@ -89,7 +89,10 @@ class AnswerPlan:
                     lines.append(f"  - {pt} ({m_val} marks)")
                 else:
                     lines.append(f"  - {pt}")
-            lines.append("Ensure each of these expected evaluation points is covered in detail.")
+            lines.append(
+                "Ensure each of these expected evaluation points is covered naturally under clear headings. "
+                "Do NOT output internal scheme tags, mark brackets, or raw evaluation metadata in the student-facing answer."
+            )
 
         if self.sections:
             lines.append("Recommended structure:")
@@ -113,10 +116,18 @@ class AnswerPlan:
                 "Do not claim a diagram is required if none was retrieved."
             )
 
-        if self.marks >= 8:
+        if self.marks == 5:
+            lines.append(
+                "For 5-mark answers: Provide a concise definition/concept (1–2 sentences), 3–4 key points, and a brief grounded example. Keep it focused and avoid unnecessary filler."
+            )
+        elif self.marks in {6, 7}:
+            lines.append(
+                "For 6–7 mark answers: Provide a clear definition, core working principle/steps, and practical applications/examples where relevant. Explain 5–6 solid points."
+            )
+        elif self.marks >= 8:
             lines.append(
                 "For high-mark questions (8–10 marks), provide substantial technical depth for EVERY requested requirement. "
-                "Write at least 3–4 detailed sentences or bullet points per section. Avoid superficial brief summaries."
+                "Include introduction, concept principle, step-by-step working, equations (only if in context), role of key components, and conclusion. Write at least 3–4 detailed sentences or bullet points per section."
             )
 
         lines.append(
@@ -181,8 +192,17 @@ class AnswerPlanner:
         # Apply Scheme guidance if available
         if scheme_analysis and getattr(scheme_analysis, "scheme_available", False):
             plan.scheme_available = True
-            pts = getattr(scheme_analysis, "expected_points", [])
-            plan.scheme_expected_points = list(pts)
+            raw_pts = getattr(scheme_analysis, "expected_points", [])
+            cleaned_pts: list[str] = []
+            try:
+                from app.ai.scheme_retriever import is_valid_evaluation_point, clean_evaluation_label
+                for pt in raw_pts:
+                    if pt and is_valid_evaluation_point(pt):
+                        cleaned_pts.append(clean_evaluation_label(pt))
+            except Exception:
+                cleaned_pts = [p.strip() for p in raw_pts if p and len(p.strip()) >= 3]
+
+            plan.scheme_expected_points = cleaned_pts or list(raw_pts)
             plan.scheme_mark_distribution = dict(getattr(scheme_analysis, "mark_distribution", {}))
             if getattr(scheme_analysis, "diagram_required", False):
                 plan.include_diagram_note = True
@@ -361,6 +381,7 @@ def plan_answer(
     question_type: str,
     topic: str,
     diagram_likely: bool = False,
+    requirements: Optional[Any] = None,
     scheme_analysis: Optional[Any] = None,
 ) -> AnswerPlan:
     """
@@ -371,6 +392,7 @@ def plan_answer(
         question_type: From QuestionAnalyzer.
         topic: Main topic/subject of the question.
         diagram_likely: Whether a diagram is expected.
+        requirements: Optional QuestionRequirements for multi-requirement structure.
         scheme_analysis: Optional SchemeAnalysis with evaluation guidance.
 
     Returns:
@@ -381,5 +403,6 @@ def plan_answer(
         question_type=question_type,
         topic=topic,
         diagram_likely=diagram_likely,
+        requirements=requirements,
         scheme_analysis=scheme_analysis,
     )

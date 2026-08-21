@@ -246,6 +246,10 @@ class RAGService:
             answer=ans_val,
             sources=sources,
             document_id=doc_id_resp,
+            study_intelligence=result.get("study_intelligence", {}),
+            exam_prediction=result.get("exam_prediction", {}),
+            study_plan=result.get("study_plan"),
+            answer_quality=result.get("answer_quality", {}),
             # Phase 14 fields
             marks=result.get("marks") if isinstance(result.get("marks"), int) else 5,
             subject=subj_val or "Computer Vision",
@@ -310,6 +314,154 @@ class RAGService:
             question=question,
             maximum_marks=maximum_marks,
             student_answer=student_answer,
+            document_id=document_id,
+            user_id=user_id,
+        )
+
+    def track_student_performance(
+        self,
+        evaluations: list[dict],
+    ) -> dict:
+        return self.pipeline.track_student_performance(evaluations=evaluations)
+
+    def get_adaptive_recommendations(
+        self,
+        evaluations: list[dict],
+        subject: Optional[str] = None,
+        module: Optional[str] = None,
+    ) -> dict:
+        return self.pipeline.get_adaptive_recommendations(
+            evaluations=evaluations,
+            subject=subject,
+            module=module,
+        )
+
+    def generate_adaptive_mock_exam(
+        self,
+        evaluations: list[dict],
+        subject: Optional[str] = None,
+        module: Optional[str] = None,
+        total_marks: int = 50,
+        num_questions: int = 5,
+        document_id: Optional[UUID] = None,
+        current_user: Optional[User] = None,
+        db: Optional[Session] = None,
+    ) -> dict:
+        user_id = getattr(current_user, "id", None)
+        if document_id and current_user and db:
+            from app.database.repositories.document_repository import is_document_accessible
+            if not is_document_accessible(db, current_user, document_id):
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail=f"Access denied to document '{document_id}'",
+                )
+
+        return self.pipeline.generate_adaptive_mock_exam(
+            evaluations=evaluations,
+            subject=subject,
+            module=module,
+            total_marks=total_marks,
+            num_questions=num_questions,
+            document_id=document_id,
+            user_id=user_id,
+        )
+
+    def generate_full_mock_exam(
+        self,
+        subject: Optional[str] = "Computer Vision",
+        modules: Optional[list[str]] = None,
+        total_marks: int = 100,
+        num_questions: int = 10,
+        difficulty: str = "medium",
+        document_id: Optional[UUID] = None,
+        current_user: Optional[User] = None,
+        db: Optional[Session] = None,
+    ) -> dict:
+        user_id = getattr(current_user, "id", None)
+        if document_id and current_user and db:
+            from app.database.repositories.document_repository import is_document_accessible
+            if not is_document_accessible(db, current_user, document_id):
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail=f"Access denied to document '{document_id}'",
+                )
+
+        return self.pipeline.generate_full_mock_exam(
+            subject=subject,
+            modules=modules,
+            total_marks=total_marks,
+            num_questions=num_questions,
+            difficulty=difficulty,
+            document_id=document_id,
+            user_id=user_id,
+        )
+
+    def evaluate_full_mock_exam(
+        self,
+        exam_paper: dict,
+        student_answers: list[dict],
+        document_id: Optional[UUID] = None,
+        current_user: Optional[User] = None,
+        db: Optional[Session] = None,
+    ) -> dict:
+        user_id = getattr(current_user, "id", None)
+        if document_id and current_user and db:
+            from app.database.repositories.document_repository import is_document_accessible
+            if not is_document_accessible(db, current_user, document_id):
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail=f"Access denied to document '{document_id}'",
+                )
+
+        return self.pipeline.evaluate_full_mock_exam(
+            exam_paper=exam_paper,
+            student_answers=student_answers,
+            document_id=document_id,
+            user_id=user_id,
+        )
+
+    def calculate_exam_readiness(
+        self,
+        evaluations: Optional[list[dict]] = None,
+        performance_summary: Optional[dict] = None,
+        document_id: Optional[UUID] = None,
+        current_user: Optional[User] = None,
+        db: Optional[Session] = None,
+    ) -> dict:
+        user_id = getattr(current_user, "id", None)
+        if document_id and current_user and db:
+            from app.database.repositories.document_repository import is_document_accessible
+            if not is_document_accessible(db, current_user, document_id):
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail=f"Access denied to document '{document_id}'",
+                )
+
+        return self.pipeline.calculate_exam_readiness(
+            evaluations=evaluations,
+            performance_summary=performance_summary,
+            document_id=document_id,
+            user_id=user_id,
+        )
+
+    def generate_final_revision_plan(
+        self,
+        evaluations: Optional[list[dict]] = None,
+        document_id: Optional[UUID] = None,
+        current_user: Optional[User] = None,
+        db: Optional[Session] = None,
+    ) -> dict:
+        user_id = getattr(current_user, "id", None)
+        if document_id and current_user and db:
+            from app.database.repositories.document_repository import is_document_accessible
+            if not is_document_accessible(db, current_user, document_id):
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail=f"Access denied to document '{document_id}'",
+                )
+
+        return self.pipeline.generate_final_revision_plan(
+            evaluations=evaluations,
             document_id=document_id,
             user_id=user_id,
         )

@@ -271,9 +271,6 @@ class MockAnswerEvaluator:
         if len(matched_kws) < len(keywords) // 2:
             improvements.append("Elaborate further on process steps and parameter definitions.")
 
-        if not strengths:
-            strengths.append("Attempted answer submission.")
-
         return EvaluationResult(
             question=question,
             maximum_marks=max_m,
@@ -298,3 +295,116 @@ class MockAnswerEvaluator:
                 "revision_topics": list(set(rev_topics)),
             },
         ).to_dict()
+
+    def evaluate_full_exam(
+        self,
+        exam_paper: Dict[str, Any],
+        student_answers: List[Dict[str, Any]],
+        retrieved_contexts: Optional[Dict[int, str]] = None,
+        scheme_analyses: Optional[Dict[int, Any]] = None,
+        retrieved_diagrams: Optional[Dict[int, List[Dict[str, Any]]]] = None,
+    ) -> Dict[str, Any]:
+        """
+        Evaluate a complete VTU mock examination submission containing multiple answers.
+        """
+        questions = exam_paper.get("questions", [])
+        ans_map: Dict[int, str] = {}
+        for ans_item in student_answers:
+            q_num = ans_item.get("question_number")
+            ans_text = ans_item.get("student_answer", "")
+            if q_num is not None:
+                ans_map[int(q_num)] = ans_text
+
+        q_evals: List[Dict[str, Any]] = []
+        module_stats: Dict[str, Dict[str, int]] = {}
+        total_obtained = 0
+        total_max = 0
+
+        missing_reqs_all: List[str] = []
+        diag_defs: List[str] = []
+        eq_defs: List[str] = []
+        scheme_cov_count = 0
+        strong_areas: List[str] = []
+        weak_areas: List[str] = []
+
+        for q in questions:
+            q_num = int(q.get("question_number", len(q_evals) + 1))
+            q_text = q.get("question", "")
+            q_max = int(q.get("marks", 10) or 10)
+            q_mod = q.get("module", "Module 5") or "Module 5"
+            ans_text = ans_map.get(q_num, "")
+
+            ctx = (retrieved_contexts or {}).get(q_num, "")
+            sch = (scheme_analyses or {}).get(q_num)
+            diag = (retrieved_diagrams or {}).get(q_num, [])
+
+            eval_res = self.evaluate_student_answer(
+                question=q_text,
+                maximum_marks=q_max,
+                student_answer=ans_text,
+                retrieved_context=ctx,
+                scheme_analysis=sch,
+                retrieved_diagrams=diag,
+            )
+            eval_res["question_number"] = q_num
+            eval_res["module"] = q_mod
+            q_evals.append(eval_res)
+
+            obt_m = eval_res["estimated_marks"]
+            total_obtained += obt_m
+            total_max += q_max
+
+            if q_mod not in module_stats:
+                module_stats[q_mod] = {"marks_obtained": 0, "maximum_marks": 0}
+            module_stats[q_mod]["marks_obtained"] += obt_m
+            module_stats[q_mod]["maximum_marks"] += q_max
+
+            eval_meta = eval_res.get("evaluation", {})
+            if eval_meta.get("scheme_available"):
+                scheme_cov_count += 1
+            if eval_meta.get("diagram_required") and not eval_meta.get("diagram_present"):
+                diag_defs.append(f"Q{q_num}: {q_text[:40]}... (Missing Diagram)")
+            if (eval_meta.get("equation_required") or eval_meta.get("numerical_required")) and not eval_meta.get("equation_present"):
+                eq_defs.append(f"Q{q_num}: {q_text[:40]}... (Missing Equation)")
+
+            missing_reqs_all.extend(eval_meta.get("missing_points", []))
+            missing_reqs_all.extend(eval_meta.get("scheme_points_missing", []))
+
+            pct = eval_res.get("score_percentage", 0.0)
+            topic_name = q.get("topic") or q_text[:30]
+            if pct >= 75.0:
+                strong_areas.append(topic_name)
+            elif pct < 50.0:
+                weak_areas.append(topic_name)
+
+        # Module wise aggregation
+        mod_wise_scores: Dict[str, Dict[str, Any]] = {}
+        for m_name, m_data in module_stats.items():
+            m_obt = m_data["marks_obtained"]
+            m_max = m_data["maximum_marks"]
+            m_pct = (m_obt / m_max) * 100.0 if m_max > 0 else 0.0
+            mod_wise_scores[m_name] = {
+                "marks_obtained": m_obt,
+                "maximum_marks": m_max,
+                "percentage": round(m_pct, 1),
+            }
+
+        overall_pct = (total_obtained / total_max) * 100.0 if total_max > 0 else 0.0
+        scheme_cov = (scheme_cov_count / len(questions)) if questions else 0.0
+
+        return {
+            "title": exam_paper.get("title", "VTU Mock Examination"),
+            "subject": exam_paper.get("subject", "Computer Vision"),
+            "total_marks_obtained": total_obtained,
+            "total_maximum_marks": total_max,
+            "overall_percentage": round(overall_pct, 1),
+            "module_wise_scores": mod_wise_scores,
+            "question_evaluations": q_evals,
+            "missing_requirements": list(dict.fromkeys(missing_reqs_all)),
+            "diagram_deficiencies": diag_defs,
+            "equation_deficiencies": eq_defs,
+            "scheme_coverage": round(scheme_cov, 2),
+            "strong_areas": list(dict.fromkeys(strong_areas)),
+            "weak_areas": list(dict.fromkeys(weak_areas)),
+        }
+

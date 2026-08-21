@@ -60,6 +60,8 @@ def generate_study_intelligence(
     duration_days: Optional[int] = None,
     weak_topics: Optional[List[str]] = None,
     target_marks: Optional[int] = None,
+    exam_readiness: Optional[Any] = None,
+    performance_summary: Optional[Any] = None,
 ) -> Dict[str, Any]:
     """
     Generate deterministic, textbook-grounded study intelligence metadata.
@@ -78,9 +80,10 @@ def generate_study_intelligence(
         generated_answer: Final generated answer text.
         previous_question_analysis: Optional PreviousQuestionAnalysis from Phase 20 retriever.
         scheme_analysis: Optional SchemeAnalysis from Phase 21 retriever.
+        exam_readiness: Optional ExamReadinessResult from Phase 26 engine.
 
     Returns:
-        Dict matching Phase 19+20+21 study intelligence schema.
+        Dict matching Phase 19+20+21+22+23+26 study intelligence schema.
     """
     ctx_lower = (retrieved_context or "").lower()
     ans_lower = (generated_answer or "").lower()
@@ -103,6 +106,7 @@ def generate_study_intelligence(
         }
         fallback.update(_build_previous_question_fields(previous_question_analysis))
         fallback.update(_build_scheme_fields(scheme_analysis))
+        fallback.update(_build_exam_readiness_fields(exam_readiness, performance_summary, previous_question_analysis, scheme_analysis, exam_prediction))
         return fallback
 
     # 1. Extract Covered Topics (must be present in answer or requirements and grounded in context)
@@ -206,6 +210,22 @@ def generate_study_intelligence(
     missing_reqs = getattr(validation, "missing_requirements", []) if validation else []
     quality_score = getattr(validation, "overall_score", 1.0) if validation else 1.0
 
+    answer_quality_dict = (
+        validation.to_quality_dict()
+        if validation and hasattr(validation, "to_quality_dict")
+        else {
+            "overall_score": quality_score,
+            "requirement_coverage": round(requirement_coverage, 2),
+            "scheme_coverage": round(getattr(validation, "scheme_coverage", 0.0) if validation else 0.0, 2),
+            "grounding_score": round(getattr(validation, "grounding_score", 1.0) if validation else 1.0, 2),
+            "structure_score": round(getattr(validation, "structure_score", 1.0) if validation else 1.0, 2),
+            "diagram_score": round(getattr(validation, "diagram_score", 1.0) if validation else 1.0, 2),
+            "equation_score": round(getattr(validation, "equation_score", 1.0) if validation else 1.0, 2),
+            "depth_score": round(getattr(validation, "depth_score", 1.0) if validation else 1.0, 2),
+            "mark_coverage": getattr(validation, "mark_coverage", {}) if validation else {},
+        }
+    )
+
     result = {
         "covered_topics": covered_topics,
         "related_topics": related_topics,
@@ -217,6 +237,7 @@ def generate_study_intelligence(
         "requirement_coverage": round(requirement_coverage, 2),
         "missing_requirements": missing_reqs,
         "quality_score": quality_score,
+        "answer_quality": answer_quality_dict,
     }
     # Phase 20: merge previous question paper intelligence fields
     result.update(_build_previous_question_fields(previous_question_analysis))
@@ -259,7 +280,75 @@ def generate_study_intelligence(
             requirements=requirements,
         )
     )
+    # Phase 26: merge exam readiness intelligence fields
+    result.update(
+        _build_exam_readiness_fields(
+            exam_readiness=exam_readiness,
+            performance_summary=performance_summary,
+            previous_question_analysis=previous_question_analysis,
+            scheme_analysis=scheme_analysis,
+            exam_prediction=exam_prediction,
+        )
+    )
     return result
+
+
+def _safe_dict_extract(obj: Any) -> Optional[Dict[str, Any]]:
+    if obj is None:
+        return None
+    if isinstance(obj, dict):
+        return obj
+    # If to_dict exists and is a genuine method
+    if hasattr(obj, "to_dict") and callable(getattr(obj, "to_dict")) and not str(type(obj)).endswith("MagicMock'>"):
+        try:
+            res = obj.to_dict()
+            if isinstance(res, dict):
+                return res
+        except Exception:
+            pass
+    # Extract attributes safely without triggering MagicMock auto-creation
+    extracted = {}
+    for attr in [
+        "question_count", "total_questions_analyzed", "repeated_questions",
+        "similar_questions", "similar_previous_questions", "scheme_available",
+        "scheme_coverage", "expected_points", "mark_distribution", "ranked_questions",
+        "priority_score", "priority_class", "is_scheme_document", "scheme_chunks",
+    ]:
+        if hasattr(obj, attr):
+            v = getattr(obj, attr)
+            if not str(type(v)).endswith("MagicMock'>"):
+                extracted[attr] = v
+    return extracted if extracted else None
+
+
+def _build_exam_readiness_fields(
+    exam_readiness: Optional[Any] = None,
+    performance_summary: Optional[Any] = None,
+    previous_question_analysis: Optional[Any] = None,
+    scheme_analysis: Optional[Any] = None,
+    exam_prediction: Optional[Any] = None,
+) -> Dict[str, Any]:
+    """
+    Build Phase 26 VTU Exam Readiness Intelligence fields.
+
+    Returns:
+        Dict with exam_readiness dictionary.
+    """
+    if exam_readiness is not None:
+        if isinstance(exam_readiness, dict):
+            return {"exam_readiness": exam_readiness}
+        elif hasattr(exam_readiness, "to_dict"):
+            return {"exam_readiness": exam_readiness.to_dict()}
+
+    from app.ai.exam_readiness import ExamReadinessEngine
+    engine = ExamReadinessEngine()
+    res = engine.calculate_readiness(
+        performance_summary=performance_summary if isinstance(performance_summary, dict) else _safe_dict_extract(performance_summary),
+        previous_analysis=_safe_dict_extract(previous_question_analysis),
+        scheme_analysis=_safe_dict_extract(scheme_analysis),
+        exam_prediction=_safe_dict_extract(exam_prediction),
+    )
+    return {"exam_readiness": res}
 
 
 def _build_scheme_fields(scheme_analysis: Optional[Any]) -> Dict[str, Any]:

@@ -266,6 +266,17 @@ class RAGPipeline:
                 "diagrams": [],
                 "document_id": document_id,
                 "study_intelligence": fallback_intel,
+                "answer_quality": fallback_intel.get("answer_quality", {
+                    "overall_score": 0.0,
+                    "requirement_coverage": 0.0,
+                    "scheme_coverage": 0.0,
+                    "grounding_score": 0.0,
+                    "structure_score": 0.0,
+                    "diagram_score": 0.0,
+                    "equation_score": 0.0,
+                    "depth_score": 0.0,
+                    "mark_coverage": {},
+                }),
             }
 
         context = "\n\n".join(
@@ -596,6 +607,7 @@ class RAGPipeline:
             "study_intelligence": study_intel,
             "exam_prediction": exam_pred.to_dict(),
             "study_plan": study_intel.get("study_plan"),
+            "answer_quality": validation.to_quality_dict() if hasattr(validation, "to_quality_dict") else study_intel.get("answer_quality", {}),
         }
 
     def _resolve_module(
@@ -926,4 +938,298 @@ class RAGPipeline:
             scheme_analysis=scheme_analysis,
             retrieved_diagrams=diagrams,
             requirements=reqs,
+        )
+
+    def track_student_performance(
+        self,
+        evaluations: List[Dict[str, Any]],
+    ) -> Dict[str, Any]:
+        """
+        Compute performance metrics, topic mastery levels, and trends from student evaluation history.
+        """
+        from app.ai.performance_tracker import StudentPerformanceTracker
+        tracker = StudentPerformanceTracker()
+        return tracker.track_performance(evaluations=evaluations)
+
+    def get_adaptive_recommendations(
+        self,
+        evaluations: List[Dict[str, Any]],
+        subject: Optional[str] = None,
+        module: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        """
+        Generate personalized adaptive recommendations from student evaluation history.
+        """
+        summary = self.track_student_performance(evaluations=evaluations)
+        from app.ai.adaptive_learning import AdaptiveLearningEngine
+        engine = AdaptiveLearningEngine()
+        return engine.generate_recommendations(
+            performance_summary=summary,
+            subject=subject,
+            module=module,
+        )
+
+    def generate_adaptive_mock_exam(
+        self,
+        evaluations: List[Dict[str, Any]],
+        subject: Optional[str] = None,
+        module: Optional[str] = None,
+        total_marks: int = 50,
+        num_questions: int = 5,
+        document_id: Optional[UUID] = None,
+        user_id: Optional[UUID] = None,
+        allowed_document_ids: Optional[list[UUID]] = None,
+    ) -> Dict[str, Any]:
+        """
+        Generate an adaptive VTU Mock Exam tailored to student strengths and weaknesses.
+        """
+        summary = self.track_student_performance(evaluations=evaluations)
+        from app.ai.adaptive_learning import AdaptiveLearningEngine
+        engine = AdaptiveLearningEngine()
+        params = engine.build_adaptive_mock_exam_params(
+            performance_summary=summary,
+            subject=subject,
+            module=module,
+            total_marks=total_marks,
+            num_questions=num_questions,
+        )
+        return self.generate_mock_exam(
+            subject=params.get("subject"),
+            module=params.get("module"),
+            total_marks=params.get("total_marks", 50),
+            num_questions=params.get("num_questions", 5),
+            marks_per_question=params.get("marks_per_question"),
+            difficulty=params.get("difficulty", "medium"),
+            document_id=document_id,
+            user_id=user_id,
+            allowed_document_ids=allowed_document_ids,
+        )
+
+    def generate_adaptive_study_plan(
+        self,
+        evaluations: List[Dict[str, Any]],
+        question: str,
+        duration_days: Optional[int] = 5,
+        document_id: Optional[UUID] = None,
+        user_id: Optional[UUID] = None,
+        allowed_document_ids: Optional[list[UUID]] = None,
+    ) -> Dict[str, Any]:
+        """
+        Generate a personalized study roadmap targeting identified weak topics.
+        """
+        summary = self.track_student_performance(evaluations=evaluations)
+        from app.ai.adaptive_learning import AdaptiveLearningEngine
+        engine = AdaptiveLearningEngine()
+        params = engine.build_adaptive_study_plan_params(
+            performance_summary=summary,
+            question=question,
+            duration_days=duration_days,
+        )
+
+        # Retrieve textbook chunks & evidence for study plan
+        search_query = question or "Computer Vision Module 5"
+        chunks = self.retriever.retrieve(
+            query=search_query,
+            document_id=document_id,
+            user_id=user_id,
+            allowed_document_ids=allowed_document_ids,
+        )
+        context = "\n\n".join([c.get("page_content", "") for c in chunks if c.get("page_content")])
+
+        from app.ai.study_planner import StudyPlanner
+        planner = StudyPlanner()
+        return planner.generate_study_plan(
+            question=params["question"],
+            duration_days=params["duration_days"],
+            weak_topics=params.get("weak_topics"),
+            priority_topics=params.get("priority_topics"),
+            target_marks=params.get("target_marks"),
+            retrieved_context=context,
+        )
+
+    def generate_full_mock_exam(
+        self,
+        subject: Optional[str] = "Computer Vision",
+        modules: Optional[List[str]] = None,
+        total_marks: int = 100,
+        num_questions: Optional[int] = 10,
+        difficulty: Optional[str] = "medium",
+        document_id: Optional[UUID] = None,
+        user_id: Optional[UUID] = None,
+        allowed_document_ids: Optional[list[UUID]] = None,
+    ) -> Dict[str, Any]:
+        """
+        Generate a comprehensive multi-module VTU mock exam paper (50 or 100 marks).
+        """
+        mod_list = modules or ["Module 1", "Module 2", "Module 3", "Module 4", "Module 5"]
+        primary_module = mod_list[0] if mod_list else "Module 5"
+
+        # Delegate to MockExamGenerator
+        return self.generate_mock_exam(
+            subject=subject or "Computer Vision",
+            module=primary_module,
+            total_marks=total_marks,
+            num_questions=num_questions or (10 if total_marks >= 100 else 5),
+            difficulty=difficulty or "medium",
+            document_id=document_id,
+            user_id=user_id,
+            allowed_document_ids=allowed_document_ids,
+        )
+
+    def evaluate_full_mock_exam(
+        self,
+        exam_paper: Dict[str, Any],
+        student_answers: List[Dict[str, Any]],
+        document_id: Optional[UUID] = None,
+        user_id: Optional[UUID] = None,
+        allowed_document_ids: Optional[list[UUID]] = None,
+    ) -> Dict[str, Any]:
+        """
+        Evaluate an entire submitted mock examination paper with module-wise and question-wise scores.
+        """
+        from app.ai.mock_answer_evaluator import MockAnswerEvaluator
+        evaluator = MockAnswerEvaluator()
+
+        # Retrieve relevant contexts for each question in the paper
+        contexts: Dict[int, str] = {}
+        schemes: Dict[int, Any] = {}
+        diagrams_map: Dict[int, List[Dict[str, Any]]] = {}
+
+        from app.ai.scheme_retriever import SchemeRetriever
+        from app.ai.diagram_retriever import DiagramRetriever
+        scheme_retriever = SchemeRetriever(retriever=self.retriever)
+        dr = DiagramRetriever()
+
+        for q in exam_paper.get("questions", []):
+            q_num = int(q.get("question_number", 1))
+            q_text = q.get("question", "")
+            try:
+                chunks = self.retriever.retrieve(
+                    query=q_text,
+                    document_id=document_id,
+                    user_id=user_id,
+                    allowed_document_ids=allowed_document_ids,
+                )
+                contexts[q_num] = "\n\n".join([c.get("page_content", "") for c in chunks if c.get("page_content")])
+            except Exception as e:
+                logger.info("RAGPipeline.evaluate_full_mock_exam: context retrieval error: %s", e)
+                contexts[q_num] = ""
+
+            try:
+                schemes[q_num] = scheme_retriever.retrieve(
+                    query=q_text,
+                    document_id=document_id,
+                    user_id=user_id,
+                    allowed_document_ids=allowed_document_ids,
+                )
+            except Exception:
+                schemes[q_num] = None
+
+            try:
+                diagrams_map[q_num] = dr.retrieve(
+                    question=q_text,
+                    user_id=user_id,
+                    allowed_document_ids=allowed_document_ids,
+                )
+            except Exception:
+                diagrams_map[q_num] = []
+
+        return evaluator.evaluate_full_exam(
+            exam_paper=exam_paper,
+            student_answers=student_answers,
+            retrieved_contexts=contexts,
+            scheme_analyses=schemes,
+            retrieved_diagrams=diagrams_map,
+        )
+
+    def calculate_exam_readiness(
+        self,
+        evaluations: Optional[List[Dict[str, Any]]] = None,
+        performance_summary: Optional[Dict[str, Any]] = None,
+        module_scores: Optional[Dict[str, Dict[str, Any]]] = None,
+        document_id: Optional[UUID] = None,
+        user_id: Optional[UUID] = None,
+        allowed_document_ids: Optional[list[UUID]] = None,
+    ) -> Dict[str, Any]:
+        """
+        Calculate holistic exam readiness metrics from student performance and retrieved document evidence.
+        """
+        from app.ai.previous_question_retriever import PreviousQuestionRetriever
+        from app.ai.scheme_retriever import SchemeRetriever
+
+        prev_analysis = None
+        scheme_analysis = None
+        exam_prediction = None
+
+        try:
+            pqr = PreviousQuestionRetriever(retriever=self.retriever)
+            prev_analysis = pqr.retrieve(
+                query="Computer Vision VTU Questions",
+                document_id=document_id,
+                user_id=user_id,
+                allowed_document_ids=allowed_document_ids,
+            )
+        except Exception:
+            pass
+
+        try:
+            sr = SchemeRetriever(retriever=self.retriever)
+            scheme_analysis = sr.retrieve(
+                query="Computer Vision VTU Scheme of Evaluation",
+                document_id=document_id,
+                user_id=user_id,
+                allowed_document_ids=allowed_document_ids,
+            )
+        except Exception:
+            pass
+
+        try:
+            from app.ai.exam_predictor import ExamPredictionEngine
+            ep = ExamPredictionEngine()
+            exam_prediction = ep.predict_priorities(
+                subject="Computer Vision",
+                previous_question_analysis=prev_analysis,
+                scheme_analysis=scheme_analysis,
+            )
+        except Exception:
+            pass
+
+        from app.ai.exam_readiness import ExamReadinessEngine
+        engine = ExamReadinessEngine()
+        return engine.calculate_readiness(
+            performance_summary=performance_summary,
+            evaluations=evaluations,
+            previous_analysis=prev_analysis.to_dict() if prev_analysis and hasattr(prev_analysis, "to_dict") else prev_analysis,
+            scheme_analysis=scheme_analysis.to_dict() if scheme_analysis and hasattr(scheme_analysis, "to_dict") else scheme_analysis,
+            exam_prediction=exam_prediction.to_dict() if exam_prediction and hasattr(exam_prediction, "to_dict") else exam_prediction,
+            module_scores=module_scores,
+        )
+
+    def generate_final_revision_plan(
+        self,
+        evaluations: Optional[List[Dict[str, Any]]] = None,
+        document_id: Optional[UUID] = None,
+        user_id: Optional[UUID] = None,
+        allowed_document_ids: Optional[list[UUID]] = None,
+    ) -> Dict[str, Any]:
+        """
+        Generate an evidence-based final revision plan targeting readiness gaps and weak topics.
+        """
+        readiness = self.calculate_exam_readiness(
+            evaluations=evaluations,
+            document_id=document_id,
+            user_id=user_id,
+            allowed_document_ids=allowed_document_ids,
+        )
+        final_days = readiness.get("recommended_final_revision_days", 3)
+        must_revise = readiness.get("must_revise", [])
+
+        # Generate a personalized study plan for final days
+        return self.generate_adaptive_study_plan(
+            evaluations=evaluations or [],
+            question="Final VTU Exam Revision",
+            duration_days=final_days,
+            document_id=document_id,
+            user_id=user_id,
+            allowed_document_ids=allowed_document_ids,
         )

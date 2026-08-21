@@ -1,0 +1,262 @@
+{
+  "scenarios": [
+    {
+      "id": 1,
+      "name": "empty_performance_history",
+      "evaluations": []
+    },
+    {
+      "id": 2,
+      "name": "first_single_attempt",
+      "evaluations": [
+        {
+          "question": "Explain morphological erosion.",
+          "maximum_marks": 10,
+          "estimated_marks": 4,
+          "evaluation": {
+            "diagram_required": true,
+            "diagram_present": false,
+            "missing_points": ["Diagram", "Structuring element definition"]
+          }
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "name": "improving_performance_trend",
+      "evaluations": [
+        {"question": "Explain erosion.", "maximum_marks": 10, "estimated_marks": 4},
+        {"question": "Explain dilation.", "maximum_marks": 10, "estimated_marks": 6},
+        {"question": "Explain structuring element.", "maximum_marks": 10, "estimated_marks": 8},
+        {"question": "Explain hole filling.", "maximum_marks": 10, "estimated_marks": 9}
+      ]
+    },
+    {
+      "id": 4,
+      "name": "declining_performance_trend",
+      "evaluations": [
+        {"question": "Explain erosion.", "maximum_marks": 10, "estimated_marks": 9},
+        {"question": "Explain dilation.", "maximum_marks": 10, "estimated_marks": 8},
+        {"question": "Explain structuring element.", "maximum_marks": 10, "estimated_marks": 4},
+        {"question": "Explain hole filling.", "maximum_marks": 10, "estimated_marks": 3}
+      ]
+    },
+    {
+      "id": 5,
+      "name": "stable_performance_trend",
+      "evaluations": [
+        {"question": "Explain erosion.", "maximum_marks": 10, "estimated_marks": 7},
+        {"question": "Explain dilation.", "maximum_marks": 10, "estimated_marks": 7},
+        {"question": "Explain structuring element.", "maximum_marks": 10, "estimated_marks": 7}
+      ]
+    },
+    {
+      "id": 6,
+      "name": "weak_topic_detection",
+      "evaluations": [
+        {"question": "Explain morphological erosion.", "maximum_marks": 10, "estimated_marks": 3},
+        {"question": "Explain morphological erosion with example.", "maximum_marks": 10, "estimated_marks": 4}
+      ],
+      "expected_weak_topic": "Erosion"
+    },
+    {
+      "id": 7,
+      "name": "strong_topic_detection",
+      "evaluations": [
+        {"question": "Explain Canny edge detector.", "maximum_marks": 10, "estimated_marks": 9},
+        {"question": "Draw block diagram of Canny edge detector.", "maximum_marks": 10, "estimated_marks": 10}
+      ],
+      "expected_strong_topic": "Canny Edge Detector"
+    },
+    {
+      "id": 8,
+      "name": "moderate_topic_detection",
+      "evaluations": [
+        {"question": "Explain structuring element.", "maximum_marks": 10, "estimated_marks": 6}
+      ],
+      "expected_moderate_topic": "Structuring Element"
+    },
+    {
+      "id": 9,
+      "name": "diagram_weakness_detection",
+      "evaluations": [
+        {
+          "question": "Explain erosion with diagram.",
+          "maximum_marks": 10,
+          "estimated_marks": 5,
+          "evaluation": {"diagram_required": true, "diagram_present": false}
+        },
+        {
+          "question": "Explain dilation with diagram.",
+          "maximum_marks": 10,
+          "estimated_marks": 5,
+          "evaluation": {"diagram_required": true, "diagram_present": false}
+        }
+      ],
+      "expected_diagram_weakness": true
+    },
+    {
+      "id": 10,
+      "name": "equation_weakness_detection",
+      "evaluations": [
+        {
+          "question": "State formula for histogram equalization.",
+          "maximum_marks": 6,
+          "estimated_marks": 2,
+          "evaluation": {"equation_required": true, "equation_present": false}
+        },
+        {
+          "question": "State formula for histogram equalization transformation.",
+          "maximum_marks": 6,
+          "estimated_marks": 2,
+          "evaluation": {"equation_required": true, "equation_present": false}
+        }
+      ],
+      "expected_equation_weakness": true
+    },
+    {
+      "id": 11,
+      "name": "repeated_missing_requirements",
+      "evaluations": [
+        {
+          "question": "Explain erosion.",
+          "maximum_marks": 10,
+          "estimated_marks": 6,
+          "evaluation": {"missing_points": ["Structuring element definition"]}
+        },
+        {
+          "question": "Explain dilation.",
+          "maximum_marks": 10,
+          "estimated_marks": 6,
+          "evaluation": {"missing_points": ["Structuring element definition"]}
+        }
+      ],
+      "expected_repeated_missing": "Structuring element definition"
+    },
+    {
+      "id": 12,
+      "name": "low_mastery_mark_level_recommendation",
+      "average_percentage": 40.0,
+      "expected_mark_levels": [5, 6]
+    },
+    {
+      "id": 13,
+      "name": "moderate_mastery_mark_level_recommendation",
+      "average_percentage": 65.0,
+      "expected_mark_levels": [6, 7, 8]
+    },
+    {
+      "id": 14,
+      "name": "high_mastery_mark_level_recommendation",
+      "average_percentage": 85.0,
+      "expected_mark_levels": [8, 10]
+    },
+    {
+      "id": 15,
+      "name": "study_planner_weak_topic_integration",
+      "weak_topics": ["Erosion"]
+    },
+    {
+      "id": 16,
+      "name": "mock_exam_adaptive_difficulty_easy",
+      "average_percentage": 40.0,
+      "expected_difficulty": "easy"
+    },
+    {
+      "id": 17,
+      "name": "mock_exam_adaptive_difficulty_hard",
+      "average_percentage": 85.0,
+      "expected_difficulty": "hard"
+    },
+    {
+      "id": 18,
+      "name": "module1_performance_tracking",
+      "module": "Module 1"
+    },
+    {
+      "id": 19,
+      "name": "module2_performance_tracking",
+      "module": "Module 2"
+    },
+    {
+      "id": 20,
+      "name": "module3_performance_tracking",
+      "module": "Module 3"
+    },
+    {
+      "id": 21,
+      "name": "module4_performance_tracking",
+      "module": "Module 4"
+    },
+    {
+      "id": 22,
+      "name": "module5_performance_tracking",
+      "module": "Module 5"
+    },
+    {
+      "id": 23,
+      "name": "no_fabricated_topics_check",
+      "evidence_based": true
+    },
+    {
+      "id": 24,
+      "name": "no_fabricated_questions_check",
+      "evidence_based": true
+    },
+    {
+      "id": 25,
+      "name": "system_textbook_fallback_check",
+      "document_id": null
+    },
+    {
+      "id": 26,
+      "name": "security_unauthorized_document_check",
+      "authorized": false
+    },
+    {
+      "id": 27,
+      "name": "allowed_document_ids_check",
+      "allowed_document_ids": ["00000000-0000-0000-0000-000000000001"]
+    },
+    {
+      "id": 28,
+      "name": "api_response_contract_check",
+      "contract_valid": true
+    },
+    {
+      "id": 29,
+      "name": "backward_compatibility_check",
+      "legacy_compatible": true
+    },
+    {
+      "id": 30,
+      "name": "phase22_regression_check",
+      "phase22_valid": true
+    },
+    {
+      "id": 31,
+      "name": "phase23_regression_check",
+      "phase23_valid": true
+    },
+    {
+      "id": 32,
+      "name": "phase24_mock_exam_regression_check",
+      "phase24_valid": true
+    },
+    {
+      "id": 33,
+      "name": "phase24_evaluation_regression_check",
+      "phase24_valid": true
+    },
+    {
+      "id": 34,
+      "name": "longitudinal_evaluation_history",
+      "attempts_count": 8
+    },
+    {
+      "id": 35,
+      "name": "closed_loop_workflow_verification",
+      "closed_loop": true
+    }
+  ]
+}

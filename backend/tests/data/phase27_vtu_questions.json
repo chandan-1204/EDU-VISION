@@ -1,0 +1,303 @@
+{
+  "scenarios": [
+    {
+      "id": 1,
+      "name": "5_mark_definition",
+      "marks": 5,
+      "question_type": "definition",
+      "question": "Define morphological dilation and state its primary effect on binary images."
+    },
+    {
+      "id": 2,
+      "name": "5_mark_concise_explanation",
+      "marks": 5,
+      "question_type": "explanation",
+      "question": "Briefly explain the role of a structuring element in morphological operations."
+    },
+    {
+      "id": 3,
+      "name": "6_mark_working_with_diagram",
+      "marks": 6,
+      "question_type": "working",
+      "question": "Explain the working principle of morphological erosion with a neat diagram.",
+      "diagram_required": true
+    },
+    {
+      "id": 4,
+      "name": "6_mark_step_by_step_working",
+      "marks": 6,
+      "question_type": "working",
+      "question": "Describe step-by-step how morphological opening is performed."
+    },
+    {
+      "id": 5,
+      "name": "7_mark_comparison_and_applications",
+      "marks": 7,
+      "question_type": "comparison",
+      "question": "Compare morphological opening and closing operations and discuss their applications.",
+      "comparison_required": true,
+      "applications_required": true
+    },
+    {
+      "id": 6,
+      "name": "7_mark_explanation_with_example",
+      "marks": 7,
+      "question_type": "explanation",
+      "question": "Explain the hit-or-miss transformation with a suitable example."
+    },
+    {
+      "id": 7,
+      "name": "8_mark_explanation_with_scheme",
+      "marks": 8,
+      "question_type": "explanation",
+      "question": "Explain hole filling using morphological operations with appropriate structuring elements.",
+      "scheme": {
+        "is_scheme_document": true,
+        "scheme_available": true,
+        "expected_points": ["Definition", "Process Explanation", "Structuring Element"],
+        "mark_distribution": {
+          "Definition": 2,
+          "Process Explanation": 4,
+          "Structuring Element": 2
+        }
+      }
+    },
+    {
+      "id": 8,
+      "name": "8_mark_algorithm_working",
+      "marks": 8,
+      "question_type": "algorithm",
+      "question": "Explain the boundary extraction algorithm in morphological image processing."
+    },
+    {
+      "id": 9,
+      "name": "10_mark_comprehensive_scheme_aligned",
+      "marks": 10,
+      "question_type": "explanation",
+      "question": "Explain erosion and dilation in detail with mathematical formulation and diagrams.",
+      "scheme": {
+        "is_scheme_document": true,
+        "scheme_available": true,
+        "expected_points": ["Definition", "Process Explanation", "Diagram", "Mathematical Formula"],
+        "mark_distribution": {
+          "Definition": 2,
+          "Process Explanation": 4,
+          "Diagram": 2,
+          "Mathematical Formula": 2
+        }
+      }
+    },
+    {
+      "id": 10,
+      "name": "10_mark_multi_requirement_complex",
+      "marks": 10,
+      "question_type": "explanation",
+      "question": "Explain erosion and dilation, describe the structuring element, compare both operations, and discuss applications with suitable diagrams.",
+      "requirements": ["Erosion", "Dilation", "Structuring Element", "Comparison", "Applications", "Diagram"]
+    },
+    {
+      "id": 11,
+      "name": "10_mark_architecture_algorithm",
+      "marks": 10,
+      "question_type": "architecture",
+      "question": "Explain the Canny edge detector architecture step by step with non-maximum suppression."
+    },
+    {
+      "id": 12,
+      "name": "numerical_question_pixel_calculation",
+      "marks": 8,
+      "question_type": "numerical",
+      "question": "Calculate the median filtered output for a given 3x3 pixel neighborhood matrix.",
+      "numerical_required": true
+    },
+    {
+      "id": 13,
+      "name": "equation_required_with_context",
+      "marks": 8,
+      "question_type": "explanation",
+      "question": "State and derive the mathematical equation for histogram equalization transformation.",
+      "equation_required": true
+    },
+    {
+      "id": 14,
+      "name": "equation_required_missing_context",
+      "marks": 6,
+      "question_type": "explanation",
+      "question": "State the Fourier transform formula for digital images.",
+      "equation_required": true,
+      "context_available": false
+    },
+    {
+      "id": 15,
+      "name": "diagram_required_with_retrieved_figure",
+      "marks": 10,
+      "question_type": "diagram",
+      "question": "Explain morphological erosion using Figure 9.5.",
+      "retrieved_figure": "9.5"
+    },
+    {
+      "id": 16,
+      "name": "diagram_required_unretrieved_figure_prevention",
+      "marks": 10,
+      "question_type": "diagram",
+      "question": "Explain structuring element with Figure 9.99.",
+      "hallucinated_figure": "9.99"
+    },
+    {
+      "id": 17,
+      "name": "scheme_with_ocr_noise_filtering",
+      "marks": 10,
+      "question_type": "explanation",
+      "question": "Explain dilation operation with marks breakdown.",
+      "raw_ocr_scheme_points": [
+        "= ; Mark",
+        "Definition - 2 Marks",
+        "Process Explanation - 6Marks",
+        "Diagram - 2 Marks",
+        ":; 10M"
+      ]
+    },
+    {
+      "id": 18,
+      "name": "scheme_unavailable_graceful_fallback",
+      "marks": 10,
+      "question_type": "explanation",
+      "question": "Explain convex hull algorithm in mathematical morphology.",
+      "scheme_available": false
+    },
+    {
+      "id": 19,
+      "name": "missing_single_scheme_point_repair",
+      "marks": 10,
+      "question_type": "explanation",
+      "question": "Explain erosion and dilation with structuring element.",
+      "missing_scheme_point": "Structuring Element"
+    },
+    {
+      "id": 20,
+      "name": "unsupported_requirement_no_hallucination",
+      "marks": 8,
+      "question_type": "explanation",
+      "question": "Explain quantum morphological operations and its hardware implementation in FPGA.",
+      "supported_in_context": false
+    },
+    {
+      "id": 21,
+      "name": "no_retrieval_empty_context_fallback",
+      "marks": 5,
+      "question_type": "explanation",
+      "question": "Explain unrelated blockchain cryptography concept in image textbook.",
+      "retrieval_empty": true
+    },
+    {
+      "id": 22,
+      "name": "system_textbook_fallback_access",
+      "marks": 10,
+      "question_type": "explanation",
+      "question": "Explain morphological opening and closing with diagrams.",
+      "document_id": null
+    },
+    {
+      "id": 23,
+      "name": "security_unauthorized_document_access",
+      "marks": 10,
+      "question_type": "explanation",
+      "question": "Explain confidential document contents.",
+      "authorized": false
+    },
+    {
+      "id": 24,
+      "name": "allowed_document_ids_filtering",
+      "marks": 8,
+      "question_type": "explanation",
+      "question": "Explain Otsu thresholding method.",
+      "allowed_document_ids": ["00000000-0000-0000-0000-000000000001"]
+    },
+    {
+      "id": 25,
+      "name": "5_mark_depth_bounds",
+      "marks": 5,
+      "min_words": 25,
+      "max_words": 120
+    },
+    {
+      "id": 26,
+      "name": "10_mark_depth_bounds",
+      "marks": 10,
+      "min_words": 80,
+      "max_words": 500
+    },
+    {
+      "id": 27,
+      "name": "comparison_table_validation",
+      "marks": 7,
+      "question_type": "comparison",
+      "requires_markdown_table": true
+    },
+    {
+      "id": 28,
+      "name": "applications_section_validation",
+      "marks": 7,
+      "question_type": "applications",
+      "requires_applications_section": true
+    },
+    {
+      "id": 29,
+      "name": "grounding_score_factual_consistency",
+      "grounding_target": 0.85
+    },
+    {
+      "id": 30,
+      "name": "structure_score_multi_section",
+      "structure_target": 0.85
+    },
+    {
+      "id": 31,
+      "name": "answer_quality_schema_compliance",
+      "expected_keys": [
+        "overall_score",
+        "requirement_coverage",
+        "scheme_coverage",
+        "grounding_score",
+        "structure_score",
+        "diagram_score",
+        "equation_score",
+        "depth_score",
+        "mark_coverage"
+      ]
+    },
+    {
+      "id": 32,
+      "name": "backward_compatibility_study_intelligence",
+      "required_study_intel_keys": [
+        "covered_topics",
+        "related_topics",
+        "revision_topics",
+        "recommended_questions",
+        "exam_focus",
+        "difficulty",
+        "recommended_mark_level",
+        "requirement_coverage",
+        "missing_requirements",
+        "quality_score",
+        "answer_quality",
+        "exam_readiness"
+      ]
+    },
+    {
+      "id": 33,
+      "name": "phase26_regression_readiness_compatibility",
+      "phase26_compatible": true
+    },
+    {
+      "id": 34,
+      "name": "phase24_regression_evaluation_compatibility",
+      "phase24_compatible": true
+    },
+    {
+      "id": 35,
+      "name": "full_closed_loop_quality_workflow",
+      "workflow_verified": true
+    }
+  ]
+}

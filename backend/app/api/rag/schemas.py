@@ -179,6 +179,10 @@ class AskResponse(BaseModel):
         default=None,
         description="Phase 23 personalized day-by-day study plan roadmap",
     )
+    answer_quality: dict = Field(
+        default_factory=dict,
+        description="Phase 27 deterministic answer quality and scheme alignment metadata",
+    )
     subject: Optional[str] = Field(
         default=None,
         description="Identified subject area.",
@@ -247,3 +251,125 @@ class MockEvaluateResponse(BaseModel):
     score_percentage: float
     evaluation: dict
     feedback: dict
+
+
+# ---------------------------------------------------------------------------
+# Phase 25 — Performance Tracking & Adaptive Learning Schemas
+# ---------------------------------------------------------------------------
+
+class TrackPerformanceRequest(BaseModel):
+    """Request schema for tracking student performance across evaluation attempts."""
+    evaluations: list[dict] = Field(..., description="List of previous mock answer evaluation results")
+
+
+class TrackPerformanceResponse(BaseModel):
+    """Response schema for student performance tracking metrics."""
+    total_attempts: int
+    total_questions: int
+    total_marks_obtained: int
+    total_maximum_marks: int
+    average_percentage: float
+    topic_performance: list[dict]
+    strong_topics: list[str]
+    moderate_topics: list[str]
+    weak_topics: list[str]
+    repeated_missing_requirements: list[str]
+    diagram_performance: dict
+    equation_performance: dict
+    improvement_trend: str
+
+
+class AdaptiveRecommendationsRequest(BaseModel):
+    """Request schema for generating adaptive learning recommendations."""
+    evaluations: list[dict] = Field(..., description="List of previous mock answer evaluation results")
+    subject: Optional[str] = Field(default="Computer Vision", description="Subject name")
+    module: Optional[str] = Field(default="Module 5", description="Module name")
+
+
+class AdaptiveRecommendationsResponse(BaseModel):
+    """Response schema for adaptive learning recommendations."""
+    priority_topics: list[str]
+    revision_topics: list[str]
+    recommended_questions: list[str]
+    recommended_mark_levels: list[int]
+    focus_areas: list[str]
+    improvement_actions: list[str]
+
+
+class AdaptiveMockExamRequest(BaseModel):
+    """Request schema for generating an adaptive mock exam tailored to student performance."""
+    evaluations: list[dict] = Field(..., description="List of previous mock answer evaluation results")
+    subject: Optional[str] = Field(default="Computer Vision", description="Subject name")
+    module: Optional[str] = Field(default="Module 5", description="Module name")
+    total_marks: Optional[int] = Field(default=50, description="Total marks")
+    num_questions: Optional[int] = Field(default=5, description="Number of questions")
+    document_id: Optional[UUID] = Field(default=None, description="Optional document ID filter")
+
+
+# ---------------------------------------------------------------------------
+# Phase 26 — Full Exam Simulation & Readiness Schemas
+# ---------------------------------------------------------------------------
+
+class FullMockExamRequest(BaseModel):
+    """Request schema for generating full 50-mark or 100-mark VTU mock examination papers."""
+    subject: Optional[str] = Field(default="Computer Vision", description="Subject name")
+    modules: Optional[list[str]] = Field(default=None, description="List of modules to cover")
+    total_marks: Optional[int] = Field(default=100, description="Total examination marks (50 or 100)")
+    num_questions: Optional[int] = Field(default=10, description="Number of questions")
+    difficulty: Optional[str] = Field(default="medium", description="Difficulty level")
+    document_id: Optional[UUID] = Field(default=None, description="Optional document ID filter")
+
+
+class FullMockEvaluateRequest(BaseModel):
+    """Request schema for evaluating complete mock examination submissions."""
+    exam_paper: dict = Field(..., description="The mock exam question paper dict")
+    student_answers: list[dict] = Field(..., description="List of student answers containing question_number and student_answer")
+    document_id: Optional[UUID] = Field(default=None, description="Optional document ID filter")
+
+
+class FullMockEvaluateResponse(BaseModel):
+    """Response schema for full mock examination evaluation."""
+    title: str
+    subject: str
+    total_marks_obtained: int
+    total_maximum_marks: int
+    overall_percentage: float
+    module_wise_scores: dict
+    question_evaluations: list[dict]
+    missing_requirements: list[str]
+    diagram_deficiencies: list[str]
+    equation_deficiencies: list[str]
+    scheme_coverage: float
+    strong_areas: list[str]
+    weak_areas: list[str]
+
+
+class ExamReadinessRequest(BaseModel):
+    """Request schema for evaluating student exam readiness."""
+    evaluations: Optional[list[dict]] = Field(default=None, description="List of evaluation results")
+    performance_summary: Optional[dict] = Field(default=None, description="Optional precomputed performance summary")
+    document_id: Optional[UUID] = Field(default=None, description="Optional document ID filter")
+
+
+class ExamReadinessResponse(BaseModel):
+    """Response schema for VTU exam readiness metrics."""
+    readiness_score: float
+    readiness_percentage: int
+    readiness_level: str
+    overall_percentage: float
+    module_readiness: list[dict]
+    strong_topics: list[str]
+    weak_topics: list[str]
+    must_revise: list[str]
+    must_practice_questions: list[str]
+    must_practice_diagrams: list[str]
+    scheme_coverage: float
+    previous_question_preparation: float
+    recommended_final_revision_days: int
+    improvement_priorities: list[str]
+
+
+class FinalRevisionRequest(BaseModel):
+    """Request schema for generating final revision roadmap."""
+    evaluations: Optional[list[dict]] = Field(default=None, description="List of evaluation results")
+    document_id: Optional[UUID] = Field(default=None, description="Optional document ID filter")

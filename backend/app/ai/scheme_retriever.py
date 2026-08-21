@@ -193,6 +193,12 @@ def clean_evaluation_label(label: str) -> str:
         cleaned,
         flags=re.IGNORECASE,
     )
+    cleaned = re.sub(
+        r"[\s\:\-\—\–]+\d+\s*marks?.*$",
+        "",
+        cleaned,
+        flags=re.IGNORECASE,
+    )
     cleaned = re.sub(r"^[=\;\:\|\-\_\.\, \t\*\•]+", "", cleaned)
     cleaned = re.sub(r"[=\;\:\|\-\_\.\, \t]+$", "", cleaned)
     cleaned = re.sub(r"\s+", " ", cleaned).strip()

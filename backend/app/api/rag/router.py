@@ -21,6 +21,17 @@ from app.api.rag.schemas import (
     MockExamResponse,
     MockEvaluateRequest,
     MockEvaluateResponse,
+    TrackPerformanceRequest,
+    TrackPerformanceResponse,
+    AdaptiveRecommendationsRequest,
+    AdaptiveRecommendationsResponse,
+    AdaptiveMockExamRequest,
+    FullMockExamRequest,
+    FullMockEvaluateRequest,
+    FullMockEvaluateResponse,
+    ExamReadinessRequest,
+    ExamReadinessResponse,
+    FinalRevisionRequest,
 )
 from app.api.rag.service import RAGService
 from app.database.database import get_db
@@ -127,3 +138,150 @@ def evaluate_mock_answer(
         db=db,
     )
     return MockEvaluateResponse(**res)
+
+
+@router.post(
+    "/performance/track",
+    response_model=TrackPerformanceResponse,
+)
+def track_performance(
+    request: TrackPerformanceRequest,
+    current_user: User = Depends(get_current_active_user),
+) -> TrackPerformanceResponse:
+    """
+    Track and summarize student performance across mock examination evaluation attempts.
+    """
+    res = service.track_student_performance(evaluations=request.evaluations)
+    return TrackPerformanceResponse(**res)
+
+
+@router.post(
+    "/adaptive/recommendations",
+    response_model=AdaptiveRecommendationsResponse,
+)
+def get_adaptive_recommendations(
+    request: AdaptiveRecommendationsRequest,
+    current_user: User = Depends(get_current_active_user),
+) -> AdaptiveRecommendationsResponse:
+    """
+    Generate adaptive study and revision recommendations based on student performance history.
+    """
+    res = service.get_adaptive_recommendations(
+        evaluations=request.evaluations,
+        subject=request.subject,
+        module=request.module,
+    )
+    return AdaptiveRecommendationsResponse(**res)
+
+
+@router.post(
+    "/adaptive/mock-exam",
+    response_model=MockExamResponse,
+)
+def generate_adaptive_mock_exam(
+    request: AdaptiveMockExamRequest,
+    current_user: User = Depends(get_current_active_user),
+    db: Session = Depends(get_db),
+) -> MockExamResponse:
+    """
+    Generate an adaptive VTU Mock Question Paper targeted to the student's mastery profile.
+    """
+    res = service.generate_adaptive_mock_exam(
+        evaluations=request.evaluations,
+        subject=request.subject,
+        module=request.module,
+        total_marks=request.total_marks or 50,
+        num_questions=request.num_questions or 5,
+        document_id=request.document_id,
+        current_user=current_user,
+        db=db,
+    )
+    return MockExamResponse(**res)
+
+
+@router.post(
+    "/mock-exam/full",
+    response_model=MockExamResponse,
+)
+def generate_full_mock_exam(
+    request: FullMockExamRequest,
+    current_user: User = Depends(get_current_active_user),
+    db: Session = Depends(get_db),
+) -> MockExamResponse:
+    """
+    Generate a full 50-mark or 100-mark VTU mock examination paper covering multiple modules.
+    """
+    res = service.generate_full_mock_exam(
+        subject=request.subject or "Computer Vision",
+        modules=request.modules,
+        total_marks=request.total_marks or 100,
+        num_questions=request.num_questions or 10,
+        difficulty=request.difficulty or "medium",
+        document_id=request.document_id,
+        current_user=current_user,
+        db=db,
+    )
+    return MockExamResponse(**res)
+
+
+@router.post(
+    "/mock-exam/full/evaluate",
+    response_model=FullMockEvaluateResponse,
+)
+def evaluate_full_mock_exam(
+    request: FullMockEvaluateRequest,
+    current_user: User = Depends(get_current_active_user),
+    db: Session = Depends(get_db),
+) -> FullMockEvaluateResponse:
+    """
+    Evaluate a complete student submission for a full VTU mock examination.
+    """
+    res = service.evaluate_full_mock_exam(
+        exam_paper=request.exam_paper,
+        student_answers=request.student_answers,
+        document_id=request.document_id,
+        current_user=current_user,
+        db=db,
+    )
+    return FullMockEvaluateResponse(**res)
+
+
+@router.post(
+    "/exam/readiness",
+    response_model=ExamReadinessResponse,
+)
+def calculate_exam_readiness(
+    request: ExamReadinessRequest,
+    current_user: User = Depends(get_current_active_user),
+    db: Session = Depends(get_db),
+) -> ExamReadinessResponse:
+    """
+    Calculate deterministic VTU exam readiness metrics and improvement priorities.
+    """
+    res = service.calculate_exam_readiness(
+        evaluations=request.evaluations,
+        performance_summary=request.performance_summary,
+        document_id=request.document_id,
+        current_user=current_user,
+        db=db,
+    )
+    return ExamReadinessResponse(**res)
+
+
+@router.post(
+    "/exam/final-revision",
+)
+def generate_final_revision(
+    request: FinalRevisionRequest,
+    current_user: User = Depends(get_current_active_user),
+    db: Session = Depends(get_db),
+) -> dict:
+    """
+    Generate an evidence-grounded final revision study roadmap.
+    """
+    return service.generate_final_revision_plan(
+        evaluations=request.evaluations,
+        document_id=request.document_id,
+        current_user=current_user,
+        db=db,
+    )
