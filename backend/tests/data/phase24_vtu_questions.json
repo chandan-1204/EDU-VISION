@@ -1,0 +1,228 @@
+{
+  "scenarios": [
+    {
+      "id": 1,
+      "name": "5_mark_mock_question",
+      "subject": "Computer Vision",
+      "module": "Module 5",
+      "total_marks": 5,
+      "num_questions": 1,
+      "marks_per_question": 5,
+      "difficulty": "medium"
+    },
+    {
+      "id": 2,
+      "name": "10_mark_module5_paper",
+      "subject": "Computer Vision",
+      "module": "Module 5",
+      "total_marks": 10,
+      "num_questions": 1,
+      "marks_per_question": 10,
+      "difficulty": "hard"
+    },
+    {
+      "id": 3,
+      "name": "multi_question_mock_paper",
+      "subject": "Computer Vision",
+      "module": "Module 5",
+      "total_marks": 50,
+      "num_questions": 5,
+      "difficulty": "medium"
+    },
+    {
+      "id": 4,
+      "name": "full_answer_evaluation",
+      "question": "Explain morphological erosion and dilation with suitable diagrams.",
+      "maximum_marks": 10,
+      "student_answer": "Erosion is a morphological operation that shrinks objects by removing pixels on object boundaries using a structuring element. Dilation expands objects by adding pixels. Figure shows erosion and dilation process.",
+      "expected_min_marks": 8
+    },
+    {
+      "id": 5,
+      "name": "partial_answer_no_diagram",
+      "question": "Explain morphological erosion and dilation with suitable diagrams.",
+      "maximum_marks": 10,
+      "student_answer": "Erosion removes pixels on object boundaries. Dilation adds pixels to boundaries.",
+      "expected_max_marks": 8
+    },
+    {
+      "id": 6,
+      "name": "diagram_required_evaluation",
+      "question": "Draw and explain the block diagram of Canny edge detector.",
+      "maximum_marks": 10,
+      "student_answer": "Canny edge detection uses Gaussian smoothing, gradient computation, non-maximum suppression, and hysteresis thresholding.",
+      "diagram_missing": true
+    },
+    {
+      "id": 7,
+      "name": "equation_required_evaluation",
+      "question": "State and explain the formula for histogram equalization.",
+      "maximum_marks": 6,
+      "student_answer": "Histogram equalization transforms gray levels using s_k = T(r_k) = sum(p_r(r_j)) for j=0 to k.",
+      "equation_present": true
+    },
+    {
+      "id": 8,
+      "name": "numerical_question_evaluation",
+      "question": "Calculate the output pixel value after 3x3 median filtering.",
+      "maximum_marks": 8,
+      "student_answer": "Given data: 3x3 neighborhood values = [10, 20, 30, 40, 50, 60, 70, 80, 90]. Formula: Median of sorted list. Substitution: sorted array element at index 4. Calculation: 50. Final answer = 50.",
+      "expected_min_marks": 7
+    },
+    {
+      "id": 9,
+      "name": "6_mark_question_paper",
+      "module": "Module 2",
+      "marks_per_question": 6,
+      "num_questions": 2
+    },
+    {
+      "id": 10,
+      "name": "7_mark_question_paper",
+      "module": "Module 3",
+      "marks_per_question": 7,
+      "num_questions": 2
+    },
+    {
+      "id": 11,
+      "name": "8_mark_question_paper",
+      "module": "Module 4",
+      "marks_per_question": 8,
+      "num_questions": 2
+    },
+    {
+      "id": 12,
+      "name": "module1_paper",
+      "module": "Module 1",
+      "total_marks": 20
+    },
+    {
+      "id": 13,
+      "name": "module2_paper",
+      "module": "Module 2",
+      "total_marks": 20
+    },
+    {
+      "id": 14,
+      "name": "module3_paper",
+      "module": "Module 3",
+      "total_marks": 20
+    },
+    {
+      "id": 15,
+      "name": "module4_paper",
+      "module": "Module 4",
+      "total_marks": 20
+    },
+    {
+      "id": 16,
+      "name": "module5_paper",
+      "module": "Module 5",
+      "total_marks": 20
+    },
+    {
+      "id": 17,
+      "name": "empty_student_answer",
+      "question": "Explain SIFT feature detector.",
+      "maximum_marks": 10,
+      "student_answer": "",
+      "expected_marks": 0
+    },
+    {
+      "id": 18,
+      "name": "short_garbage_student_answer",
+      "question": "Explain SIFT feature detector.",
+      "maximum_marks": 10,
+      "student_answer": "abc",
+      "expected_marks": 0
+    },
+    {
+      "id": 19,
+      "name": "scheme_available_scoring",
+      "scheme_available": true,
+      "scheme_dist": {"Definition": 2, "Process Explanation": 6, "Diagram": 2}
+    },
+    {
+      "id": 20,
+      "name": "scheme_unavailable_fallback",
+      "scheme_available": false
+    },
+    {
+      "id": 21,
+      "name": "repeated_previous_questions",
+      "has_previous_evidence": true
+    },
+    {
+      "id": 22,
+      "name": "priority_topic_selection",
+      "priority": "Very High"
+    },
+    {
+      "id": 23,
+      "name": "marks_never_exceed_max",
+      "maximum_marks": 10,
+      "student_answer": "Erosion shrinks objects. Dilation expands objects. Structuring element defines neighborhood. Opening removes small objects. Closing fills small holes.",
+      "expected_max_marks": 10
+    },
+    {
+      "id": 24,
+      "name": "no_fabricated_evidence_check",
+      "evidence_based": true
+    },
+    {
+      "id": 25,
+      "name": "no_context_fallback",
+      "retrieved_context": ""
+    },
+    {
+      "id": 26,
+      "name": "system_textbook_fallback",
+      "document_id": null
+    },
+    {
+      "id": 27,
+      "name": "unauthorized_document_access",
+      "is_authorized": false
+    },
+    {
+      "id": 28,
+      "name": "allowed_document_ids_check",
+      "allowed_document_ids": ["00000000-0000-0000-0000-000000000001"]
+    },
+    {
+      "id": 29,
+      "name": "study_intelligence_integration",
+      "has_study_intel": true
+    },
+    {
+      "id": 30,
+      "name": "study_planner_integration",
+      "has_study_plan": true
+    },
+    {
+      "id": 31,
+      "name": "api_response_contract_check",
+      "contract_valid": true
+    },
+    {
+      "id": 32,
+      "name": "backward_compatibility_check",
+      "legacy_compatible": true
+    },
+    {
+      "id": 33,
+      "name": "phase22_regression_check",
+      "phase22_valid": true
+    },
+    {
+      "id": 34,
+      "name": "phase23_regression_check",
+      "phase23_valid": true
+    },
+    {
+      "id": 35,
+      "name": "real_document_grounding",
+      "real_document": "BAI151A-module-5-textbook.pdf"
+    }
+  ]
+}

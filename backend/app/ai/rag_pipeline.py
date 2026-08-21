@@ -29,7 +29,7 @@ from __future__ import annotations
 
 import logging
 import re
-from typing import TYPE_CHECKING, Optional
+from typing import TYPE_CHECKING, Optional, Any, Dict, List
 from uuid import UUID
 
 from app.ai.generator import Generator
@@ -804,3 +804,126 @@ class RAGPipeline:
 
         lines.append("[END SCHEME GUIDANCE — state factual content using textbook context]")
         return "\n".join(lines)
+
+    def generate_mock_exam(
+        self,
+        subject: Optional[str] = None,
+        module: Optional[str] = None,
+        total_marks: int = 50,
+        num_questions: int = 5,
+        marks_per_question: Optional[int] = None,
+        difficulty: str = "medium",
+        document_id: Optional[UUID] = None,
+        user_id: Optional[UUID] = None,
+        allowed_document_ids: Optional[list[UUID]] = None,
+    ) -> dict[str, Any]:
+        """
+        Generate a VTU Mock Examination paper using evidence from authorized documents.
+        """
+        search_query = f"{subject or ''} {module or ''}".strip() or "Computer Vision"
+        chunks = self.retriever.retrieve(
+            query=search_query,
+            document_id=document_id,
+            user_id=user_id,
+            allowed_document_ids=allowed_document_ids,
+        )
+
+        from app.ai.previous_question_retriever import PreviousQuestionRetriever
+        pq_retriever = PreviousQuestionRetriever(retriever=self.retriever)
+        prev_analysis = None
+        try:
+            prev_analysis = pq_retriever.retrieve(
+                query=search_query,
+                document_id=document_id,
+                user_id=user_id,
+                allowed_document_ids=allowed_document_ids,
+            )
+        except Exception as e:
+            logger.info("RAGPipeline.generate_mock_exam: Previous question retrieval skipped: %s", e)
+
+        from app.ai.scheme_retriever import SchemeRetriever
+        scheme_retriever = SchemeRetriever(retriever=self.retriever)
+        scheme_analysis = None
+        try:
+            scheme_analysis = scheme_retriever.retrieve(
+                query=search_query,
+                document_id=document_id,
+                user_id=user_id,
+                allowed_document_ids=allowed_document_ids,
+            )
+        except Exception as e:
+            logger.info("RAGPipeline.generate_mock_exam: Scheme retrieval skipped: %s", e)
+
+        from app.ai.mock_exam_generator import MockExamGenerator
+        generator = MockExamGenerator()
+        return generator.generate_mock_paper(
+            subject=subject,
+            module=module,
+            total_marks=total_marks,
+            num_questions=num_questions,
+            marks_per_question=marks_per_question,
+            difficulty=difficulty,
+            retrieved_chunks=chunks,
+            previous_question_analysis=prev_analysis,
+            scheme_analysis=scheme_analysis,
+        )
+
+    def evaluate_mock_answer(
+        self,
+        question: str,
+        maximum_marks: int,
+        student_answer: str,
+        document_id: Optional[UUID] = None,
+        user_id: Optional[UUID] = None,
+        allowed_document_ids: Optional[list[UUID]] = None,
+    ) -> dict[str, Any]:
+        """
+        Evaluate a student submitted answer against retrieved textbook ground truth & scheme allocation.
+        """
+        chunks = self.retriever.retrieve(
+            query=question,
+            document_id=document_id,
+            user_id=user_id,
+            allowed_document_ids=allowed_document_ids,
+        )
+        context = "\n\n".join([c.get("page_content", "") for c in chunks if c.get("page_content")])
+
+        from app.ai.scheme_retriever import SchemeRetriever
+        scheme_retriever = SchemeRetriever(retriever=self.retriever)
+        scheme_analysis = None
+        try:
+            scheme_analysis = scheme_retriever.retrieve(
+                query=question,
+                document_id=document_id,
+                user_id=user_id,
+                allowed_document_ids=allowed_document_ids,
+            )
+        except Exception as e:
+            logger.info("RAGPipeline.evaluate_mock_answer: Scheme retrieval skipped: %s", e)
+
+        from app.ai.diagram_retriever import DiagramRetriever
+        diagrams = []
+        try:
+            dr = DiagramRetriever()
+            diagrams = dr.retrieve(
+                question=question,
+                user_id=user_id,
+                allowed_document_ids=allowed_document_ids,
+            )
+        except Exception as e:
+            logger.info("RAGPipeline.evaluate_mock_answer: Diagram retrieval skipped: %s", e)
+
+        from app.ai.question_requirements import extract_requirements
+        reqs = extract_requirements(question=question, marks=maximum_marks)
+
+        from app.ai.mock_answer_evaluator import MockAnswerEvaluator
+        evaluator = MockAnswerEvaluator()
+        return evaluator.evaluate_student_answer(
+            question=question,
+            maximum_marks=maximum_marks,
+            student_answer=student_answer,
+            retrieved_context=context,
+            scheme_analysis=scheme_analysis,
+            retrieved_diagrams=diagrams,
+            requirements=reqs,
+        )

@@ -17,6 +17,10 @@ from app.api.rag.schemas import (
     AskResponse,
     ChatRequest,
     ChatResponse,
+    MockExamRequest,
+    MockExamResponse,
+    MockEvaluateRequest,
+    MockEvaluateResponse,
 )
 from app.api.rag.service import RAGService
 from app.database.database import get_db
@@ -62,22 +66,6 @@ def ask(
 ) -> AskResponse:
     """
     Ask a VTU exam question to the EDU VISION AI system.
-
-    Returns a structured exam-ready answer generated strictly from
-    documents accessible to the user.
-
-    Phase 14: Supports optional 'marks' field (5, 6, 7, 8, or 10).
-    If marks is omitted, the appropriate level is estimated from the question.
-
-    Response includes:
-    - answer: Structured VTU exam answer
-    - marks: Marks level used
-    - subject: Identified subject area
-    - topic: Identified topic
-    - question_type: Classified question type
-    - important_keywords: Key exam terms
-    - sources: Retrieved textbook pages with scores
-    - diagrams: Relevant textbook figures (if any)
     """
 
     return service.ask(
@@ -88,3 +76,54 @@ def ask(
         current_user=current_user,
         db=db,
     )
+
+
+@router.post(
+    "/mock-exam",
+    response_model=MockExamResponse,
+)
+def generate_mock_exam(
+    request: MockExamRequest,
+    current_user: User = Depends(get_current_active_user),
+    db: Session = Depends(get_db),
+) -> MockExamResponse:
+    """
+    Generate a VTU Mock Question Paper based on evidence from authorized documents.
+    """
+
+    res = service.generate_mock_exam(
+        subject=request.subject,
+        module=request.module,
+        total_marks=request.total_marks or 50,
+        num_questions=request.num_questions or 5,
+        marks_per_question=request.marks,
+        difficulty=request.difficulty or "medium",
+        document_id=request.document_id,
+        current_user=current_user,
+        db=db,
+    )
+    return MockExamResponse(**res)
+
+
+@router.post(
+    "/mock-exam/evaluate",
+    response_model=MockEvaluateResponse,
+)
+def evaluate_mock_answer(
+    request: MockEvaluateRequest,
+    current_user: User = Depends(get_current_active_user),
+    db: Session = Depends(get_db),
+) -> MockEvaluateResponse:
+    """
+    Evaluate student submitted answer against retrieved textbook context & scheme allocation.
+    """
+
+    res = service.evaluate_mock_answer(
+        question=request.question,
+        maximum_marks=request.maximum_marks,
+        student_answer=request.student_answer,
+        document_id=request.document_id,
+        current_user=current_user,
+        db=db,
+    )
+    return MockEvaluateResponse(**res)

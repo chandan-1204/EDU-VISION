@@ -166,6 +166,19 @@ class AskResponse(BaseModel):
         default=None,
         description="Marks level used for this answer (5/6/7/8/10).",
     )
+    # Phase 22 & Phase 23 Study Intelligence extensions
+    study_intelligence: dict = Field(
+        default_factory=dict,
+        description="Comprehensive exam study intelligence metadata",
+    )
+    exam_prediction: dict = Field(
+        default_factory=dict,
+        description="Phase 22 evidence-based exam priority prediction",
+    )
+    study_plan: dict | None = Field(
+        default=None,
+        description="Phase 23 personalized day-by-day study plan roadmap",
+    )
     subject: Optional[str] = Field(
         default=None,
         description="Identified subject area.",
@@ -190,3 +203,47 @@ class AskResponse(BaseModel):
         default_factory=list,
         description="Relevant textbook figures retrieved from uploaded study material.",
     )
+
+
+# ---------------------------------------------------------------------------
+# Phase 24 — Mock Exam & Evaluation Schemas
+# ---------------------------------------------------------------------------
+
+class MockExamRequest(BaseModel):
+    """Request schema for generating VTU Mock Question Papers."""
+    subject: Optional[str] = Field(default="Computer Vision", description="Subject name")
+    module: Optional[str] = Field(default="Module 5", description="Module identifier (e.g. Module 5)")
+    total_marks: Optional[int] = Field(default=50, description="Total paper marks")
+    num_questions: Optional[int] = Field(default=5, description="Number of questions to generate")
+    marks: Optional[int] = Field(default=None, description="Specific marks per question (5, 6, 7, 8, 10)")
+    difficulty: Optional[str] = Field(default="medium", description="Difficulty level")
+    document_id: Optional[UUID] = Field(default=None, description="Optional document ID filter")
+
+
+class MockExamResponse(BaseModel):
+    """Response schema for VTU Mock Question Papers."""
+    title: str
+    subject: str
+    module: str
+    total_marks: int
+    number_of_questions: int
+    questions: list[dict]
+    evidence_summary: dict
+
+
+class MockEvaluateRequest(BaseModel):
+    """Request schema for evaluating student submitted answers."""
+    question: str = Field(..., min_length=3, description="VTU question text")
+    maximum_marks: int = Field(default=10, ge=1, le=10, description="Maximum question marks (5, 6, 7, 8, 10)")
+    student_answer: str = Field(..., min_length=1, description="Student submitted answer text")
+    document_id: Optional[UUID] = Field(default=None, description="Optional document ID filter")
+
+
+class MockEvaluateResponse(BaseModel):
+    """Response schema for VTU student answer evaluations."""
+    question: str
+    maximum_marks: int
+    estimated_marks: int
+    score_percentage: float
+    evaluation: dict
+    feedback: dict
