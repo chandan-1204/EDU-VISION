@@ -16,11 +16,13 @@ Phase 14 upgrade:
       ↓
     Retriever          → secure text retrieval (unchanged)
       ↓
+    PreviousQuestionRetriever → secure previous question paper retrieval (Phase 20)
+      ↓
     DiagramRetriever   → secure diagram retrieval (same access rules)
       ↓
     Generator          → VTU exam-oriented answer generation
       ↓
-    Structured Response (answer + keywords + sources + diagrams)
+    Structured Response (answer + keywords + sources + diagrams + study intelligence)
 """
 
 from __future__ import annotations
@@ -74,6 +76,8 @@ class RAGPipeline:
 
         self.retriever = retriever or Retriever()
         self.generator = generator or Generator()
+        from app.ai.scheme_retriever import SchemeRetriever
+        self.scheme_retriever = SchemeRetriever(retriever=self.retriever)
 
     # ------------------------------------------------------------------
     # Original ask() — UNCHANGED (backwards compatible)
@@ -236,6 +240,17 @@ class RAGPipeline:
 
         if not retrieved_chunks:
             logger.info("RAGPipeline: Empty retrieval result. Returning fallback answer.")
+            from app.ai.study_intelligence import generate_study_intelligence
+            fallback_intel = generate_study_intelligence(
+                question=question,
+                question_type=analysis.question_type,
+                marks=resolved_marks,
+                module=analysis.module,
+                topic=analysis.topic,
+                retrieved_context="",
+                important_keywords=analysis.important_concepts,
+                requirement_coverage=0.0,
+            )
             return {
                 "answer": (
                     "This topic could not be found in the retrieved study material.\n"
@@ -250,6 +265,7 @@ class RAGPipeline:
                 "sources": [],
                 "diagrams": [],
                 "document_id": document_id,
+                "study_intelligence": fallback_intel,
             }
 
         context = "\n\n".join(
@@ -258,10 +274,102 @@ class RAGPipeline:
         )
 
         # ------------------------------------------------------------------
+        # Step 3b: Retrieve relevant previous question paper chunks (Phase 20)
+        # ------------------------------------------------------------------
+        previous_question_analysis = None
+        prev_questions_info = ""
+        try:
+            from app.ai.previous_question_retriever import (
+                PreviousQuestionRetriever,
+                analyze_previous_questions,
+            )
+            pq_retriever = PreviousQuestionRetriever()
+            pq_chunks = pq_retriever.retrieve(
+                query=question,
+                topic=analysis.topic,
+                important_keywords=analysis.important_concepts,
+                marks=resolved_marks,
+                module=analysis.module,
+                document_id=document_id,
+                user_id=user_id,
+                db=db,
+                allowed_document_ids=allowed_document_ids,
+                top_k=6,
+            )
+            if pq_chunks:
+                previous_question_analysis = analyze_previous_questions(
+                    chunks=pq_chunks,
+                    query=question,
+                    topic_keywords=analysis.important_concepts,
+                )
+                prev_questions_info = self._format_prev_questions_info(previous_question_analysis)
+                logger.info(
+                    "RAGPipeline: Previous question retrieval returned %d chunk(s), %d similar questions.",
+                    previous_question_analysis.question_count,
+                    len(previous_question_analysis.similar_questions),
+                )
+        except (PermissionError, ValueError):
+            raise
+        except Exception as exc:
+            logger.warning("RAGPipeline: Previous question retrieval error (non-critical): %s", exc)
+            previous_question_analysis = None
+            prev_questions_info = ""
+
+        # ------------------------------------------------------------------
+        # Step 3c: Secure Scheme Retrieval (Phase 21)
+        # ------------------------------------------------------------------
+        scheme_analysis = None
+        scheme_info = ""
+        try:
+            from app.ai.scheme_retriever import (
+                SchemeRetriever,
+                analyze_scheme_chunks,
+            )
+            scheme_retriever = SchemeRetriever()
+            scheme_chunks = scheme_retriever.retrieve(
+                query=question,
+                topic=analysis.topic,
+                important_keywords=analysis.important_concepts,
+                marks=resolved_marks,
+                module=analysis.module,
+                document_id=document_id,
+                user_id=user_id,
+                db=db,
+                allowed_document_ids=allowed_document_ids,
+                top_k=5,
+            )
+            if scheme_chunks:
+                scheme_analysis = analyze_scheme_chunks(
+                    chunks=scheme_chunks,
+                    query=question,
+                )
+                scheme_info = self._format_scheme_info(scheme_analysis)
+                logger.info(
+                    "RAGPipeline: Scheme retrieval returned %d chunk(s), %d expected points.",
+                    scheme_analysis.retrieved_chunks_count,
+                    len(scheme_analysis.expected_points),
+                )
+                # Re-plan answer structure with Scheme evaluation guidance
+                plan = plan_answer(
+                    marks=resolved_marks,
+                    question_type=analysis.question_type,
+                    topic=analysis.topic,
+                    diagram_likely=analysis.diagram_likely,
+                    scheme_analysis=scheme_analysis,
+                )
+                plan_instructions = plan.to_prompt_instructions()
+        except (PermissionError, ValueError):
+            raise
+        except Exception as exc:
+            logger.warning("RAGPipeline: Scheme retrieval error (non-critical): %s", exc)
+            scheme_analysis = None
+            scheme_info = ""
+
+        # ------------------------------------------------------------------
         # Step 4: Retrieve relevant textbook diagrams
         # ------------------------------------------------------------------
         diagrams: list[dict] = []
-        if analysis.diagram_likely and db is not None:
+        if analysis.diagram_likely:
             try:
                 diagram_retriever = DiagramRetriever()
                 diagrams = diagram_retriever.retrieve(
@@ -287,7 +395,7 @@ class RAGPipeline:
         diagram_info = self._format_diagram_info(diagrams)
 
         # ------------------------------------------------------------------
-        # Step 6: Extract requirements & Generate initial VTU answer (Phase 17)
+        # Step 6: Extract requirements & Generate initial VTU answer (Phase 17 + 20 + 21)
         # ------------------------------------------------------------------
         from app.ai.question_requirements import extract_requirements
         from app.ai.answer_validator import AnswerValidator
@@ -298,16 +406,41 @@ class RAGPipeline:
             question_type=analysis.question_type,
         )
 
-        answer = self.generator.generate_vtu_answer(
-            question=question,
-            context=context,
-            answer_plan_instructions=plan_instructions,
-            diagram_info=diagram_info,
-            diagrams=diagrams,
-        )
+        # Use Scheme-aware generation if Scheme data was found
+        if scheme_info:
+            answer = self.generator.generate_vtu_answer_with_scheme(
+                question=question,
+                context=context,
+                answer_plan_instructions=plan_instructions,
+                diagram_info=diagram_info,
+                diagrams=diagrams,
+                prev_questions_info=prev_questions_info,
+                scheme_info=scheme_info,
+            )
+        # Use prev-question-aware generation if previous question data was found
+        elif prev_questions_info:
+            answer = self.generator.generate_vtu_answer_with_prev_questions(
+                question=question,
+                context=context,
+                answer_plan_instructions=plan_instructions,
+                diagram_info=diagram_info,
+                diagrams=diagrams,
+                prev_questions_info=prev_questions_info,
+            )
+        else:
+            answer = self.generator.generate_vtu_answer(
+                question=question,
+                context=context,
+                answer_plan_instructions=plan_instructions,
+                diagram_info=diagram_info,
+                diagrams=diagrams,
+            )
+
+        if not isinstance(answer, str):
+            answer = str(answer)
 
         # ------------------------------------------------------------------
-        # Step 6b: Answer Completeness Validation & Targeted Repair (Phase 17)
+        # Step 6b: Answer Completeness Validation & Targeted Repair (Phase 17 + 21)
         # ------------------------------------------------------------------
         validator = AnswerValidator()
         validation = validator.validate(
@@ -315,6 +448,7 @@ class RAGPipeline:
             retrieved_context=context,
             generated_answer=answer,
             retrieved_diagrams=diagrams,
+            scheme_analysis=scheme_analysis,
         )
 
         if not validation.complete and getattr(validation, "repairable_missing_requirements", []):
@@ -409,15 +543,44 @@ class RAGPipeline:
             sources.append(meta)
 
         # ------------------------------------------------------------------
-        # Step 9: Build study intelligence metadata (Phase 18)
+        # Step 9: Build study intelligence & personalized study plan metadata (Phase 19-23)
         # ------------------------------------------------------------------
-        study_intel = {
-            "requirement_coverage": validation.completeness_score,
-            "missing_requirements": validation.missing_requirements,
-            "quality_score": validation.overall_score,
-            "covered_topics": reqs.requirements,
-            "recommended_revision_topics": validation.missing_requirements,
-        }
+        from app.ai.study_intelligence import generate_study_intelligence
+        from app.ai.exam_predictor import ExamPredictionEngine
+        from app.ai.study_planner import StudyPlanner
+
+        predictor = ExamPredictionEngine()
+        exam_pred = predictor.predict(
+            question=question,
+            topic=analysis.topic,
+            module=resolved_module,
+            marks=resolved_marks,
+            question_type=analysis.question_type,
+            previous_analysis=previous_question_analysis,
+            scheme_analysis=scheme_analysis,
+            retrieved_context=context,
+        )
+
+        planner = StudyPlanner()
+        extracted_days = planner.parse_duration_from_text(question)
+
+        study_intel = generate_study_intelligence(
+            question=question,
+            question_type=analysis.question_type,
+            marks=resolved_marks,
+            module=resolved_module,
+            topic=analysis.topic,
+            retrieved_context=context,
+            important_keywords=merged_keywords,
+            requirement_coverage=validation.completeness_score,
+            requirements=reqs,
+            validation=validation,
+            generated_answer=answer,
+            previous_question_analysis=previous_question_analysis,
+            scheme_analysis=scheme_analysis,
+            exam_prediction=exam_pred,
+            duration_days=extracted_days or 5,
+        )
 
         return {
             "answer": answer,
@@ -431,6 +594,8 @@ class RAGPipeline:
             "diagrams": diagrams,
             "document_id": document_id,
             "study_intelligence": study_intel,
+            "exam_prediction": exam_pred.to_dict(),
+            "study_plan": study_intel.get("study_plan"),
         }
 
     def _resolve_module(
@@ -559,3 +724,83 @@ class RAGPipeline:
             lines.append(info)
 
         return "\n\n".join(lines)
+
+    def _format_prev_questions_info(self, analysis: object) -> str:
+        """
+        Format PreviousQuestionAnalysis into a compact string for the LLM prompt.
+
+        The output clearly labels all content as EXAM EVIDENCE ONLY.
+
+        Args:
+            analysis: PreviousQuestionAnalysis object from previous_question_retriever.
+
+        Returns:
+            Formatted string or empty string if no evidence available.
+        """
+        if analysis is None:
+            return ""
+
+        question_count = getattr(analysis, "question_count", 0)
+        if question_count == 0:
+            return ""
+
+        lines = [f"[EXAM PATTERN EVIDENCE — {question_count} previous question paper chunk(s) retrieved]"]
+
+        similar = getattr(analysis, "similar_questions", [])
+        if similar:
+            lines.append("\nSimilar questions found in previous papers (evidence only):")
+            for i, sq in enumerate(similar[:3], 1):
+                snippet = sq[:150].strip()
+                if snippet:
+                    lines.append(f"  {i}. {snippet}")
+
+        freq_marks = getattr(analysis, "frequently_asked_marks", [])
+        if freq_marks:
+            lines.append(f"\nFrequently asked marks in retrieved papers: {freq_marks}")
+
+        freq_topics = getattr(analysis, "frequently_asked_topics", [])
+        if freq_topics:
+            lines.append(f"Frequently referenced topics: {', '.join(freq_topics[:5])}")
+
+        years = getattr(analysis, "exam_years", [])
+        if years:
+            lines.append(f"Exam years found in retrieved papers: {', '.join(years)}")
+
+        lines.append("\n[END EXAM PATTERN EVIDENCE — use textbook context for factual content]")
+        return "\n".join(lines)
+
+    def _format_scheme_info(self, analysis: object) -> str:
+        """
+        Format SchemeAnalysis into a clean evaluation guidance string for the LLM prompt.
+
+        Args:
+            analysis: SchemeAnalysis object from scheme_retriever.
+
+        Returns:
+            Formatted string or empty string if no scheme criteria available.
+        """
+        if analysis is None or not getattr(analysis, "scheme_available", False):
+            return ""
+
+        exp_pts = getattr(analysis, "expected_points", [])
+        if not exp_pts:
+            return ""
+
+        lines = [f"[VTU SCHEME OF EVALUATION GUIDANCE — {len(exp_pts)} expected evaluation point(s)]"]
+
+        alloc = getattr(analysis, "mark_distribution", {})
+        lines.append("Expected answer components & mark distribution:")
+        for pt in exp_pts:
+            m = alloc.get(pt)
+            if m is not None:
+                lines.append(f"  - {pt}: {m} marks")
+            else:
+                lines.append(f"  - {pt}")
+
+        if getattr(analysis, "diagram_required", False):
+            lines.append("Note: Scheme explicitly requires a diagram.")
+        if getattr(analysis, "equation_required", False):
+            lines.append("Note: Scheme explicitly requires mathematical equations.")
+
+        lines.append("[END SCHEME GUIDANCE — state factual content using textbook context]")
+        return "\n".join(lines)

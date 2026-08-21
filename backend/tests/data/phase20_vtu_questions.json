@@ -1,0 +1,242 @@
+[
+  {
+    "question": "Give previous VTU questions from Module 5.",
+    "marks": 10,
+    "module": "Module 5",
+    "question_type": "previous_paper_query",
+    "expected_behavior": "retrieve_previous_questions",
+    "notes": "Query explicitly requests previous questions from Module 5"
+  },
+  {
+    "question": "Has erosion and dilation appeared in previous VTU exams?",
+    "marks": 10,
+    "module": "Module 5",
+    "question_type": "previous_paper_query",
+    "expected_behavior": "frequency_check",
+    "notes": "Query checks if topic appeared in past exams"
+  },
+  {
+    "question": "Give frequently asked 10 mark questions from Module 5.",
+    "marks": 10,
+    "module": "Module 5",
+    "question_type": "previous_paper_query",
+    "expected_behavior": "frequency_marks_filter",
+    "notes": "Filter by marks and retrieve frequently asked questions"
+  },
+  {
+    "question": "What are important previous questions related to morphological operations?",
+    "marks": 10,
+    "module": "Module 5",
+    "question_type": "previous_paper_query",
+    "expected_behavior": "topic_previous_questions",
+    "notes": "Topic-specific previous question retrieval"
+  },
+  {
+    "question": "Show previous questions on RGB color model.",
+    "marks": 5,
+    "module": "Module 1",
+    "question_type": "previous_paper_query",
+    "expected_behavior": "topic_previous_questions",
+    "notes": "Module 1 previous question retrieval"
+  },
+  {
+    "question": "Explain morphological erosion and dilation. [10 Marks]",
+    "marks": 10,
+    "module": "Module 5",
+    "question_type": "explanation",
+    "expected_behavior": "textbook_answer_with_prev_evidence",
+    "notes": "Standard textbook question — system should use textbook context and check for previous paper patterns"
+  },
+  {
+    "question": "Differentiate between erosion and dilation with examples. [7 Marks]",
+    "marks": 7,
+    "module": "Module 5",
+    "question_type": "comparison",
+    "expected_behavior": "textbook_answer_with_prev_evidence",
+    "notes": "Comparison question from Module 5"
+  },
+  {
+    "question": "Explain the role of structuring element in morphological operations. [5 Marks]",
+    "marks": 5,
+    "module": "Module 5",
+    "question_type": "explanation",
+    "expected_behavior": "textbook_answer_with_prev_evidence",
+    "notes": "5 mark question on structuring element"
+  },
+  {
+    "question": "What is histogram equalization? Explain with example. [10 Marks]",
+    "marks": 10,
+    "module": "Module 2",
+    "question_type": "explanation",
+    "expected_behavior": "textbook_answer_with_prev_evidence",
+    "notes": "Module 2 question — check for Module 2 previous papers"
+  },
+  {
+    "question": "Explain Canny edge detector with its steps. [8 Marks]",
+    "marks": 8,
+    "module": "Module 3",
+    "question_type": "explanation",
+    "expected_behavior": "textbook_answer_with_prev_evidence",
+    "notes": "Module 3 question on Canny edge detection"
+  },
+  {
+    "question": "Give previous VTU 10 mark questions from Module 1.",
+    "marks": 10,
+    "module": "Module 1",
+    "question_type": "previous_paper_query",
+    "expected_behavior": "retrieve_previous_questions",
+    "notes": "Module 1 previous questions retrieval"
+  },
+  {
+    "question": "What are frequently asked topics in Module 3 VTU exam?",
+    "marks": 5,
+    "module": "Module 3",
+    "question_type": "previous_paper_query",
+    "expected_behavior": "frequency_topics",
+    "notes": "Module 3 topic frequency query"
+  },
+  {
+    "question": "Show me previous year VTU questions on SIFT feature detector.",
+    "marks": 10,
+    "module": "Module 4",
+    "question_type": "previous_paper_query",
+    "expected_behavior": "topic_previous_questions",
+    "notes": "Module 4 SIFT previous questions"
+  },
+  {
+    "question": "Has Otsu thresholding been asked in previous VTU SEE exam?",
+    "marks": 5,
+    "module": "Module 3",
+    "question_type": "previous_paper_query",
+    "expected_behavior": "frequency_check",
+    "notes": "Otsu thresholding previous exam query"
+  },
+  {
+    "question": "Explain pinhole camera model. [5 Marks]",
+    "marks": 5,
+    "module": "Module 1",
+    "question_type": "explanation",
+    "expected_behavior": "textbook_answer_with_prev_evidence",
+    "notes": "Module 1 basic definition question"
+  },
+  {
+    "question": "List previous VTU questions from 2024 on image processing.",
+    "marks": 10,
+    "module": "Module 2",
+    "question_type": "previous_paper_query",
+    "expected_behavior": "year_filtered_questions",
+    "notes": "Year-filtered previous question retrieval"
+  },
+  {
+    "question": "What are repeated questions in VTU exam on morphological operations?",
+    "marks": 10,
+    "module": "Module 5",
+    "question_type": "previous_paper_query",
+    "expected_behavior": "repeated_question_detection",
+    "notes": "Detect repeated morphological questions"
+  },
+  {
+    "question": "Explain watershed segmentation. [8 Marks]",
+    "marks": 8,
+    "module": "Module 3",
+    "question_type": "explanation",
+    "expected_behavior": "textbook_answer_with_prev_evidence",
+    "notes": "Module 3 watershed question"
+  },
+  {
+    "question": "Describe Harris corner detector. [6 Marks]",
+    "marks": 6,
+    "module": "Module 4",
+    "question_type": "explanation",
+    "expected_behavior": "textbook_answer_with_prev_evidence",
+    "notes": "Module 4 Harris corner detector"
+  },
+  {
+    "question": "What are frequently asked 5 mark questions from Module 2?",
+    "marks": 5,
+    "module": "Module 2",
+    "question_type": "previous_paper_query",
+    "expected_behavior": "frequency_marks_filter",
+    "notes": "5-mark frequency query for Module 2"
+  },
+  {
+    "question": "Explain hole filling in morphological image processing. [10 Marks]",
+    "marks": 10,
+    "module": "Module 5",
+    "question_type": "explanation",
+    "expected_behavior": "textbook_answer_with_prev_evidence",
+    "notes": "Module 5 hole filling question"
+  },
+  {
+    "question": "Give VTU question paper pattern for Computer Vision Module 5.",
+    "marks": 10,
+    "module": "Module 5",
+    "question_type": "previous_paper_query",
+    "expected_behavior": "pattern_analysis",
+    "notes": "Module 5 full question paper pattern analysis"
+  },
+  {
+    "question": "What are the most frequently asked topics in VTU Computer Vision?",
+    "marks": 10,
+    "module": null,
+    "question_type": "previous_paper_query",
+    "expected_behavior": "global_frequency_analysis",
+    "notes": "Global frequency analysis across all modules"
+  },
+  {
+    "question": "Show previous questions on boundary extraction. [10 Marks]",
+    "marks": 10,
+    "module": "Module 5",
+    "question_type": "previous_paper_query",
+    "expected_behavior": "topic_previous_questions",
+    "notes": "Boundary extraction previous papers"
+  },
+  {
+    "question": "Explain opening and closing in morphological operations. [10 Marks]",
+    "marks": 10,
+    "module": "Module 5",
+    "question_type": "explanation",
+    "expected_behavior": "textbook_answer_with_prev_evidence",
+    "notes": "Opening and closing question from Module 5"
+  },
+  {
+    "question": "Has Hough transform been asked in previous VTU exams?",
+    "marks": 5,
+    "module": "Module 3",
+    "question_type": "previous_paper_query",
+    "expected_behavior": "frequency_check",
+    "notes": "Hough transform previous exam query"
+  },
+  {
+    "question": "What is the role of Gaussian filter in image processing? [5 Marks]",
+    "marks": 5,
+    "module": "Module 2",
+    "question_type": "definition",
+    "expected_behavior": "textbook_answer_with_prev_evidence",
+    "notes": "Module 2 Gaussian filter definition"
+  },
+  {
+    "question": "Give previous year exam questions on spatial filtering. [10 Marks]",
+    "marks": 10,
+    "module": "Module 2",
+    "question_type": "previous_paper_query",
+    "expected_behavior": "topic_previous_questions",
+    "notes": "Module 2 spatial filtering previous papers"
+  },
+  {
+    "question": "Show all important questions from Module 4 in VTU previous exams.",
+    "marks": 10,
+    "module": "Module 4",
+    "question_type": "previous_paper_query",
+    "expected_behavior": "retrieve_previous_questions",
+    "notes": "Module 4 previous exam questions"
+  },
+  {
+    "question": "Explain perspective projection model. [7 Marks]",
+    "marks": 7,
+    "module": "Module 1",
+    "question_type": "explanation",
+    "expected_behavior": "textbook_answer_with_prev_evidence",
+    "notes": "Module 1 perspective projection question"
+  }
+]

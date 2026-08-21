@@ -536,3 +536,264 @@ Important Technical Keywords (list only):
         except Exception as exc:
             logger.error("Targeted repair LLM call failed for '%s': %s", missing_requirement, exc)
             return ""
+
+    # ------------------------------------------------------------------
+    # Phase 20 — VTU answer generation with previous question paper context
+    # ------------------------------------------------------------------
+
+    def generate_vtu_answer_with_prev_questions(
+        self,
+        question: str,
+        context: str,
+        answer_plan_instructions: str,
+        diagram_info: str = "",
+        diagrams: list[dict] | None = None,
+        prev_questions_info: str = "",
+    ) -> str:
+        """
+        Generate a VTU exam-oriented answer enriched with previous question paper context.
+
+        Previous question papers are used ONLY as exam-pattern evidence to improve
+        answer structure. They are NEVER used as factual educational sources.
+
+        Strict rules enforced:
+        - Textbook context is the sole source for educational content.
+        - Previous question papers: exam pattern evidence ONLY.
+        - No fabricated years, questions, or frequencies.
+        - No invented textbook facts from previous papers.
+
+        Args:
+            question: The student's exam question.
+            context: Retrieved textbook study material (primary educational source).
+            answer_plan_instructions: From AnswerPlan.to_prompt_instructions().
+            diagram_info: Optional diagram metadata string.
+            diagrams: Optional list of retrieved diagram dicts.
+            prev_questions_info: Formatted previous question paper patterns (exam evidence only).
+
+        Returns:
+            Structured exam answer string.
+        """
+        # If no previous questions found, fall back to standard generation
+        if not prev_questions_info or not prev_questions_info.strip():
+            return self.generate_vtu_answer(
+                question=question,
+                context=context,
+                answer_plan_instructions=answer_plan_instructions,
+                diagram_info=diagram_info,
+                diagrams=diagrams,
+            )
+
+        if not context.strip():
+            return (
+                "This topic could not be found in the retrieved study material.\n"
+                "Please ensure the relevant textbook or notes have been uploaded."
+            )
+
+        if not diagram_info.strip():
+            diagram_info = (
+                "No textbook diagram was found for this question "
+                "in the accessible study material."
+            )
+
+        # Build an extended prompt incorporating previous question patterns
+        prev_q_prompt = ChatPromptTemplate.from_template(
+            """You are EDU VISION, a VTU exam answer generation assistant.
+
+Your only purpose is to generate structured, exam-ready answers for VTU students,
+strictly based on the retrieved study material provided below.
+
+=== CRITICAL RULES ===
+1. Answer ONLY using information present in the Context below. Do NOT add unsupported facts from outside memory.
+2. Do NOT invent, assume, or fabricate any technical facts.
+3. STRICT DIAGRAM RULE: Reference ONLY diagrams explicitly listed in === DIAGRAM INFORMATION === below.
+4. DIAGRAM ACCURACY RULE: Describe retrieved diagrams strictly according to what their Caption, Topic, and Surrounding Context metadata actually state.
+5. NEVER invent figure numbers.
+6. If NO diagrams are listed in === DIAGRAM INFORMATION ===, do NOT write "Figure X" anywhere in the answer.
+7. EQUATION RULE: State mathematical equations ONLY if explicitly present in the Context below.
+8. Do NOT fabricate textbook page numbers.
+9. If information is missing from the context, state clearly: "This topic could not be found in the retrieved study material."
+10. Do NOT say "as an AI", "as a language model", or similar.
+11. Use VTU/exam-oriented language throughout.
+12. Do NOT use conversational filler.
+
+=== PREVIOUS EXAM QUESTION PATTERNS (EXAM EVIDENCE ONLY) ===
+IMPORTANT: The following are previous VTU exam question patterns for structural guidance ONLY.
+Do NOT treat these as factual textbook content. Use ONLY the Context below for educational facts.
+Do NOT claim a question appeared in a specific year unless it is explicitly listed below.
+{prev_questions_info}
+
+=== ANSWER STRUCTURE INSTRUCTIONS ===
+{answer_plan_instructions}
+
+=== RETRIEVED STUDY MATERIAL (Context) ===
+{context}
+
+=== DIAGRAM INFORMATION ===
+{diagram_info}
+
+=== STUDENT QUESTION ===
+{question}
+
+=== YOUR ANSWER ===
+Write a well-structured, exam-ready answer below.
+Use numbered points, sub-headings, and bold technical terms where appropriate.
+Start directly with the answer content — no preamble.
+"""
+        )
+
+        try:
+            chain = prev_q_prompt | self.llm
+            response = chain.invoke(
+                {
+                    "question": question,
+                    "context": context,
+                    "answer_plan_instructions": answer_plan_instructions,
+                    "diagram_info": diagram_info,
+                    "prev_questions_info": prev_questions_info,
+                }
+            )
+            raw_answer = response.content.strip()
+        except Exception as exc:
+            logger.error(
+                "VTU answer generation (with prev questions) failed: %s. Falling back.",
+                exc,
+            )
+            raw_answer = self.generate_vtu_answer(
+                question=question,
+                context=context,
+                answer_plan_instructions=answer_plan_instructions,
+                diagram_info=diagram_info,
+                diagrams=diagrams,
+            )
+            return raw_answer
+
+        validated = validate_and_clean_diagram_references(raw_answer, diagrams)
+        final_answer = _clean_generated_answer(validated)
+        return final_answer
+
+    # ------------------------------------------------------------------
+    # Phase 21 — VTU answer generation with Scheme of Evaluation context
+    # ------------------------------------------------------------------
+
+    def generate_vtu_answer_with_scheme(
+        self,
+        question: str,
+        context: str,
+        answer_plan_instructions: str,
+        diagram_info: str = "",
+        diagrams: list[dict] | None = None,
+        prev_questions_info: str = "",
+        scheme_info: str = "",
+    ) -> str:
+        """
+        Generate a VTU exam-oriented answer structured using retrieved Scheme & Solutions evaluation criteria.
+
+        SCHEME RULE:
+          - Scheme content is evaluation structure and marking guidance ONLY.
+          - Textbook content remains the sole factual knowledge source.
+          - Use Scheme information to prioritize expected answer components.
+          - Do not fabricate evaluation points or marks.
+          - Do not claim a specific mark allocation unless explicitly present in retrieved Scheme content.
+          - If Scheme information is unavailable, generate normal grounded VTU answer.
+        """
+        if not scheme_info or not scheme_info.strip():
+            if prev_questions_info and prev_questions_info.strip():
+                return self.generate_vtu_answer_with_prev_questions(
+                    question=question,
+                    context=context,
+                    answer_plan_instructions=answer_plan_instructions,
+                    diagram_info=diagram_info,
+                    diagrams=diagrams,
+                    prev_questions_info=prev_questions_info,
+                )
+            return self.generate_vtu_answer(
+                question=question,
+                context=context,
+                answer_plan_instructions=answer_plan_instructions,
+                diagram_info=diagram_info,
+                diagrams=diagrams,
+            )
+
+        if not context.strip():
+            return (
+                "This topic could not be found in the retrieved study material.\n"
+                "Please ensure the relevant textbook or notes have been uploaded."
+            )
+
+        if not diagram_info.strip():
+            diagram_info = (
+                "No textbook diagram was found for this question "
+                "in the accessible study material."
+            )
+
+        scheme_prompt = ChatPromptTemplate.from_template(
+            """You are EDU VISION, a VTU exam answer generation assistant.
+
+Your purpose is to generate structured, exam-ready answers for VTU students,
+grounded in retrieved textbook context and guided by retrieved VTU Scheme & Solutions criteria.
+
+=== CRITICAL RULES ===
+1. Textbook Context below is the SOLE factual knowledge source. Do NOT add outside memory facts.
+2. SCHEME EVALUATION RULE: Scheme & Solutions content below provides structural guidance and expected answer points. Use it to ensure all expected evaluation points are covered.
+3. Do NOT fabricate evaluation points or mark allocations.
+4. Do NOT claim a specific mark split unless explicitly present in retrieved Scheme content.
+5. STRICT DIAGRAM RULE: Reference ONLY diagrams explicitly listed in === DIAGRAM INFORMATION === below.
+6. EQUATION RULE: State mathematical equations ONLY if explicitly present in Textbook Context below.
+7. Do NOT say "as an AI" or similar. Use VTU/exam-oriented language throughout. No conversational filler.
+
+=== VTU SCHEME OF EVALUATION GUIDANCE (EXPECTED POINTS) ===
+{scheme_info}
+
+=== PREVIOUS EXAM QUESTION PATTERNS (IF ANY) ===
+{prev_questions_info}
+
+=== ANSWER STRUCTURE INSTRUCTIONS ===
+{answer_plan_instructions}
+
+=== RETRIEVED STUDY MATERIAL (Textbook Context) ===
+{context}
+
+=== DIAGRAM INFORMATION ===
+{diagram_info}
+
+=== STUDENT QUESTION ===
+{question}
+
+=== YOUR ANSWER ===
+Write a well-structured, exam-ready answer below.
+Use numbered points, sub-headings, and bold technical terms where appropriate.
+Ensure all Scheme evaluation requirements are naturally addressed.
+Start directly with the answer content — no preamble.
+"""
+        )
+
+        try:
+            chain = scheme_prompt | self.llm
+            response = chain.invoke(
+                {
+                    "question": question,
+                    "context": context,
+                    "answer_plan_instructions": answer_plan_instructions,
+                    "diagram_info": diagram_info,
+                    "prev_questions_info": prev_questions_info or "None",
+                    "scheme_info": scheme_info,
+                }
+            )
+            raw_answer = str(getattr(response, "content", response)).strip()
+        except Exception as exc:
+            logger.error(
+                "VTU answer generation (with Scheme) failed: %s. Falling back.",
+                exc,
+            )
+            return self.generate_vtu_answer_with_prev_questions(
+                question=question,
+                context=context,
+                answer_plan_instructions=answer_plan_instructions,
+                diagram_info=diagram_info,
+                diagrams=diagrams,
+                prev_questions_info=prev_questions_info,
+            )
+
+        validated = validate_and_clean_diagram_references(raw_answer, diagrams)
+        final_answer = _clean_generated_answer(validated)
+        return final_answer

@@ -1,0 +1,272 @@
+[
+  {
+    "id": 1,
+    "question": "What is morphological erosion?",
+    "marks": 5,
+    "module": "Module 5",
+    "subject": "Computer Vision",
+    "question_type": "definition",
+    "diagram_likely": false
+  },
+  {
+    "id": 2,
+    "question": "Explain morphological erosion and dilation in detail.",
+    "marks": 10,
+    "module": "Module 5",
+    "subject": "Computer Vision",
+    "question_type": "explanation",
+    "diagram_likely": true
+  },
+  {
+    "id": 3,
+    "question": "Differentiate between erosion and dilation and explain their applications.",
+    "marks": 7,
+    "module": "Module 5",
+    "subject": "Computer Vision",
+    "question_type": "comparison",
+    "diagram_likely": false
+  },
+  {
+    "id": 4,
+    "question": "Explain the working of morphological erosion with a suitable diagram.",
+    "marks": 6,
+    "module": "Module 5",
+    "subject": "Computer Vision",
+    "question_type": "working_principle",
+    "diagram_likely": true
+  },
+  {
+    "id": 5,
+    "question": "Explain erosion, dilation, structuring element, comparison, and applications with suitable diagrams.",
+    "marks": 10,
+    "module": "Module 5",
+    "subject": "Computer Vision",
+    "question_type": "comparison",
+    "diagram_likely": true
+  },
+  {
+    "id": 6,
+    "question": "Describe the role of the structuring element in binary image processing.",
+    "marks": 5,
+    "module": "Module 5",
+    "subject": "Computer Vision",
+    "question_type": "explanation",
+    "diagram_likely": false
+  },
+  {
+    "id": 7,
+    "question": "Explain morphological opening and closing with suitable diagrams.",
+    "marks": 8,
+    "module": "Module 5",
+    "subject": "Computer Vision",
+    "question_type": "explanation",
+    "diagram_likely": true
+  },
+  {
+    "id": 8,
+    "question": "Explain hole filling using morphological operations.",
+    "marks": 6,
+    "module": "Module 5",
+    "subject": "Computer Vision",
+    "question_type": "working_principle",
+    "diagram_likely": true
+  },
+  {
+    "id": 9,
+    "question": "Describe boundary extraction using morphological erosion.",
+    "marks": 6,
+    "module": "Module 5",
+    "subject": "Computer Vision",
+    "question_type": "working_principle",
+    "diagram_likely": true
+  },
+  {
+    "id": 10,
+    "question": "What is pinhole camera model in computer vision?",
+    "marks": 5,
+    "module": "Module 1",
+    "subject": "Computer Vision",
+    "question_type": "definition",
+    "diagram_likely": false
+  },
+  {
+    "id": 11,
+    "question": "Explain perspective projection geometry with a neat diagram.",
+    "marks": 8,
+    "module": "Module 1",
+    "subject": "Computer Vision",
+    "question_type": "working_principle",
+    "diagram_likely": true
+  },
+  {
+    "id": 12,
+    "question": "Differentiate between spatial resolution and gray-level resolution.",
+    "marks": 6,
+    "module": "Module 1",
+    "subject": "Computer Vision",
+    "question_type": "comparison",
+    "diagram_likely": false
+  },
+  {
+    "id": 13,
+    "question": "Explain sampling and quantization in digital image formation.",
+    "marks": 7,
+    "module": "Module 1",
+    "subject": "Computer Vision",
+    "question_type": "explanation",
+    "diagram_likely": false
+  },
+  {
+    "id": 14,
+    "question": "Explain the RGB color model and draw the RGB color cube.",
+    "marks": 10,
+    "module": "Module 1",
+    "subject": "Computer Vision",
+    "question_type": "explanation",
+    "diagram_likely": true
+  },
+  {
+    "id": 15,
+    "question": "Explain histogram equalization and state its mathematical formula.",
+    "marks": 8,
+    "module": "Module 2",
+    "subject": "Computer Vision",
+    "question_type": "working_principle",
+    "diagram_likely": false
+  },
+  {
+    "id": 16,
+    "question": "Differentiate between mean filter and median filter for image smoothing.",
+    "marks": 6,
+    "module": "Module 2",
+    "subject": "Computer Vision",
+    "question_type": "comparison",
+    "diagram_likely": false
+  },
+  {
+    "id": 17,
+    "question": "Explain spatial filtering using a 3x3 mask.",
+    "marks": 7,
+    "module": "Module 2",
+    "subject": "Computer Vision",
+    "question_type": "working_principle",
+    "diagram_likely": false
+  },
+  {
+    "id": 18,
+    "question": "Compute the convolution output for a given 3x3 image patch and filter mask.",
+    "marks": 10,
+    "module": "Module 2",
+    "subject": "Computer Vision",
+    "question_type": "numerical",
+    "diagram_likely": false
+  },
+  {
+    "id": 19,
+    "question": "Explain unsharp masking and high-boost filtering.",
+    "marks": 8,
+    "module": "Module 2",
+    "subject": "Computer Vision",
+    "question_type": "explanation",
+    "diagram_likely": false
+  },
+  {
+    "id": 20,
+    "question": "Explain Canny edge detection algorithm step by step.",
+    "marks": 10,
+    "module": "Module 3",
+    "subject": "Computer Vision",
+    "question_type": "working_principle",
+    "diagram_likely": true
+  },
+  {
+    "id": 21,
+    "question": "Differentiate between Sobel and Prewitt edge detection operators.",
+    "marks": 6,
+    "module": "Module 3",
+    "subject": "Computer Vision",
+    "question_type": "comparison",
+    "diagram_likely": false
+  },
+  {
+    "id": 22,
+    "question": "Explain Otsu thresholding method for image segmentation.",
+    "marks": 8,
+    "module": "Module 3",
+    "subject": "Computer Vision",
+    "question_type": "working_principle",
+    "diagram_likely": false
+  },
+  {
+    "id": 23,
+    "question": "Explain line detection using Hough transform.",
+    "marks": 8,
+    "module": "Module 3",
+    "subject": "Computer Vision",
+    "question_type": "working_principle",
+    "diagram_likely": true
+  },
+  {
+    "id": 24,
+    "question": "Explain active contour models (snakes) for image segmentation.",
+    "marks": 7,
+    "module": "Module 3",
+    "subject": "Computer Vision",
+    "question_type": "explanation",
+    "diagram_likely": false
+  },
+  {
+    "id": 25,
+    "question": "Explain the architecture and working of SIFT feature detector.",
+    "marks": 10,
+    "module": "Module 4",
+    "subject": "Computer Vision",
+    "question_type": "architecture",
+    "diagram_likely": true
+  },
+  {
+    "id": 26,
+    "question": "Compare SIFT, SURF, and ORB feature descriptors.",
+    "marks": 8,
+    "module": "Module 4",
+    "subject": "Computer Vision",
+    "question_type": "comparison",
+    "diagram_likely": false
+  },
+  {
+    "id": 27,
+    "question": "Explain Harris corner detector algorithm.",
+    "marks": 8,
+    "module": "Module 4",
+    "subject": "Computer Vision",
+    "question_type": "working_principle",
+    "diagram_likely": false
+  },
+  {
+    "id": 28,
+    "question": "Explain Histogram of Oriented Gradients (HOG) for object detection.",
+    "marks": 10,
+    "module": "Module 4",
+    "subject": "Computer Vision",
+    "question_type": "architecture",
+    "diagram_likely": true
+  },
+  {
+    "id": 29,
+    "question": "Explain boundary descriptors and Fourier descriptors.",
+    "marks": 7,
+    "module": "Module 4",
+    "subject": "Computer Vision",
+    "question_type": "explanation",
+    "diagram_likely": false
+  },
+  {
+    "id": 30,
+    "question": "Explain hit-or-miss transform in binary morphology with suitable diagrams.",
+    "marks": 8,
+    "module": "Module 5",
+    "subject": "Computer Vision",
+    "question_type": "working_principle",
+    "diagram_likely": true
+  }
+]

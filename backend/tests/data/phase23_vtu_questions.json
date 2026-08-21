@@ -1,0 +1,317 @@
+[
+  {
+    "id": 1,
+    "scenario": "5-day plan Module 5",
+    "question": "I have 5 days before my VTU Computer Vision exam. What should I study?",
+    "duration_days": 5,
+    "module": "Module 5",
+    "weak_topics": [],
+    "target_marks": null
+  },
+  {
+    "id": 2,
+    "scenario": "3-day revision plan",
+    "question": "Give me a 3-day revision plan for Computer Vision.",
+    "duration_days": 3,
+    "module": "Module 5",
+    "weak_topics": [],
+    "target_marks": null
+  },
+  {
+    "id": 3,
+    "scenario": "1-day last day revision",
+    "question": "Give me a last-day revision plan.",
+    "duration_days": 1,
+    "module": "Module 5",
+    "weak_topics": [],
+    "target_marks": null
+  },
+  {
+    "id": 4,
+    "scenario": "7-day plan with weak topic",
+    "question": "I have 7 days before exam and I am weak in morphological operations.",
+    "duration_days": 7,
+    "module": "Module 5",
+    "weak_topics": ["morphological operations"],
+    "target_marks": null
+  },
+  {
+    "id": 5,
+    "scenario": "14-day full module roadmap",
+    "question": "Give me a 14-day complete roadmap for Computer Vision.",
+    "duration_days": 14,
+    "module": "Module 1",
+    "weak_topics": [],
+    "target_marks": 80
+  },
+  {
+    "id": 6,
+    "scenario": "2-day plan focused on 10-mark questions",
+    "question": "Give me a 2-day study plan focused on 10-mark questions.",
+    "duration_days": 2,
+    "module": "Module 5",
+    "weak_topics": [],
+    "target_marks": 10
+  },
+  {
+    "id": 7,
+    "scenario": "Module 1 5-day plan",
+    "question": "How to prepare Module 1 in 5 days?",
+    "duration_days": 5,
+    "module": "Module 1",
+    "weak_topics": ["sampling"],
+    "target_marks": null
+  },
+  {
+    "id": 8,
+    "scenario": "Module 2 3-day plan",
+    "question": "Give me a 3-day plan for Module 2 spatial filtering.",
+    "duration_days": 3,
+    "module": "Module 2",
+    "weak_topics": ["median filter"],
+    "target_marks": null
+  },
+  {
+    "id": 9,
+    "scenario": "Module 3 5-day plan",
+    "question": "Plan my 5-day study for Module 3 segmentation.",
+    "duration_days": 5,
+    "module": "Module 3",
+    "weak_topics": ["canny edge detector"],
+    "target_marks": null
+  },
+  {
+    "id": 10,
+    "scenario": "Module 4 7-day plan",
+    "question": "7-day plan for Module 4 SIFT and descriptors.",
+    "duration_days": 7,
+    "module": "Module 4",
+    "weak_topics": ["HOG"],
+    "target_marks": null
+  },
+  {
+    "id": 11,
+    "scenario": "Previous questions available",
+    "question": "Which repeated questions should I practice first in 3 days?",
+    "duration_days": 3,
+    "module": "Module 5",
+    "weak_topics": [],
+    "target_marks": null
+  },
+  {
+    "id": 12,
+    "scenario": "Previous questions unavailable",
+    "question": "Give me a 5-day plan without previous paper history.",
+    "duration_days": 5,
+    "module": "Module 5",
+    "weak_topics": [],
+    "target_marks": null
+  },
+  {
+    "id": 13,
+    "scenario": "Scheme available",
+    "question": "Build a 5-day plan using VTU Scheme evaluation distribution.",
+    "duration_days": 5,
+    "module": "Module 5",
+    "weak_topics": [],
+    "target_marks": null
+  },
+  {
+    "id": 14,
+    "scenario": "Scheme unavailable",
+    "question": "Build a 3-day plan when Scheme is not available.",
+    "duration_days": 3,
+    "module": "Module 5",
+    "weak_topics": [],
+    "target_marks": null
+  },
+  {
+    "id": 15,
+    "scenario": "Diagram required focus",
+    "question": "Give me a 5-day study plan emphasizing diagram questions.",
+    "duration_days": 5,
+    "module": "Module 5",
+    "weak_topics": ["diagrams"],
+    "target_marks": null
+  },
+  {
+    "id": 16,
+    "scenario": "Equation required focus",
+    "question": "Give me a 3-day plan for mathematical formulas and equations.",
+    "duration_days": 3,
+    "module": "Module 2",
+    "weak_topics": ["equations"],
+    "target_marks": null
+  },
+  {
+    "id": 17,
+    "scenario": "Numerical focus",
+    "question": "Give me a 2-day plan focused on numerical problems.",
+    "duration_days": 2,
+    "module": "Module 2",
+    "weak_topics": ["numerical"],
+    "target_marks": null
+  },
+  {
+    "id": 18,
+    "scenario": "Target 80 marks",
+    "question": "I want 80 marks in Computer Vision. How should I prepare in 7 days?",
+    "duration_days": 7,
+    "module": "Module 5",
+    "weak_topics": [],
+    "target_marks": 80
+  },
+  {
+    "id": 19,
+    "scenario": "Target 100 marks",
+    "question": "I want full marks in Module 5. Give me a 5-day plan.",
+    "duration_days": 5,
+    "module": "Module 5",
+    "weak_topics": [],
+    "target_marks": 100
+  },
+  {
+    "id": 20,
+    "scenario": "Weak in erosion and dilation",
+    "question": "I am weak in erosion and dilation. What should I study in 3 days?",
+    "duration_days": 3,
+    "module": "Module 5",
+    "weak_topics": ["erosion", "dilation"],
+    "target_marks": null
+  },
+  {
+    "id": 21,
+    "scenario": "Weak in Otsu thresholding",
+    "question": "I am weak in Otsu thresholding. 5-day plan.",
+    "duration_days": 5,
+    "module": "Module 3",
+    "weak_topics": ["Otsu thresholding"],
+    "target_marks": null
+  },
+  {
+    "id": 22,
+    "scenario": "No evidence fallback",
+    "question": "Give me a 5-day plan for a topic with no prior evidence.",
+    "duration_days": 5,
+    "module": "Module 5",
+    "weak_topics": [],
+    "target_marks": null
+  },
+  {
+    "id": 23,
+    "scenario": "System textbook fallback",
+    "question": "Study plan using system textbook fallback.",
+    "duration_days": 5,
+    "module": "Module 5",
+    "weak_topics": [],
+    "target_marks": null
+  },
+  {
+    "id": 24,
+    "scenario": "Unauthorized document isolation",
+    "question": "Study plan with private document security check.",
+    "duration_days": 5,
+    "module": "Module 5",
+    "weak_topics": [],
+    "target_marks": null
+  },
+  {
+    "id": 25,
+    "scenario": "10-day plan",
+    "question": "10-day preparation plan for VTU Computer Vision.",
+    "duration_days": 10,
+    "module": "Module 5",
+    "weak_topics": [],
+    "target_marks": null
+  },
+  {
+    "id": 26,
+    "scenario": "4-day plan",
+    "question": "4-day revision roadmap.",
+    "duration_days": 4,
+    "module": "Module 5",
+    "weak_topics": [],
+    "target_marks": null
+  },
+  {
+    "id": 27,
+    "scenario": "6-day plan",
+    "question": "6-day study plan.",
+    "duration_days": 6,
+    "module": "Module 5",
+    "weak_topics": [],
+    "target_marks": null
+  },
+  {
+    "id": 28,
+    "scenario": "8-day plan",
+    "question": "8-day exam preparation schedule.",
+    "duration_days": 8,
+    "module": "Module 5",
+    "weak_topics": [],
+    "target_marks": null
+  },
+  {
+    "id": 29,
+    "scenario": "9-day plan",
+    "question": "9-day study plan for morphology.",
+    "duration_days": 9,
+    "module": "Module 5",
+    "weak_topics": [],
+    "target_marks": null
+  },
+  {
+    "id": 30,
+    "scenario": "15-day plan",
+    "question": "15-day master study plan.",
+    "duration_days": 15,
+    "module": "Module 5",
+    "weak_topics": [],
+    "target_marks": null
+  },
+  {
+    "id": 31,
+    "scenario": "20-day plan",
+    "question": "20-day exam preparation roadmap.",
+    "duration_days": 20,
+    "module": "Module 5",
+    "weak_topics": [],
+    "target_marks": null
+  },
+  {
+    "id": 32,
+    "scenario": "Weak in SIFT and SURF",
+    "question": "I am weak in SIFT and SURF. 3-day plan.",
+    "duration_days": 3,
+    "module": "Module 4",
+    "weak_topics": ["SIFT", "SURF"],
+    "target_marks": null
+  },
+  {
+    "id": 33,
+    "scenario": "Weak in Sobel operator",
+    "question": "I am weak in Sobel operator. 2-day plan.",
+    "duration_days": 2,
+    "module": "Module 2",
+    "weak_topics": ["Sobel operator"],
+    "target_marks": null
+  },
+  {
+    "id": 34,
+    "scenario": "Weak in Active Contours",
+    "question": "I am weak in active contours. 5-day plan.",
+    "duration_days": 5,
+    "module": "Module 3",
+    "weak_topics": ["active contours"],
+    "target_marks": null
+  },
+  {
+    "id": 35,
+    "scenario": "Default duration fallback",
+    "question": "What should I study for my upcoming exam?",
+    "duration_days": 5,
+    "module": "Module 5",
+    "weak_topics": [],
+    "target_marks": null
+  }
+]

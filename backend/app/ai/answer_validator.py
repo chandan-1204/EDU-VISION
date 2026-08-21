@@ -17,7 +17,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING
+from typing import Any, TYPE_CHECKING
 
 if TYPE_CHECKING:
     from app.ai.question_requirements import QuestionRequirements
@@ -39,6 +39,11 @@ class AnswerValidationResult:
     overall_score: float = 1.0
     unsupported_claims: list[str] = field(default_factory=list)
 
+    # Phase 21 — Scheme of Evaluation Validation
+    scheme_available: bool = False
+    scheme_coverage: float = 0.0
+    scheme_missing_requirements: list[str] = field(default_factory=list)
+
 
 class AnswerValidator:
     """
@@ -51,6 +56,7 @@ class AnswerValidator:
         retrieved_context: str,
         generated_answer: str,
         retrieved_diagrams: list[dict] | None = None,
+        scheme_analysis: Any | None = None,
     ) -> AnswerValidationResult:
         """
         Validate answer completeness, structure, grounding, and diagram integration.
@@ -80,7 +86,8 @@ class AnswerValidator:
                 overall_score=0.0,
             )
 
-        ans_lower = generated_answer.lower()
+        generated_answer_str = str(generated_answer) if generated_answer is not None else ""
+        ans_lower = generated_answer_str.lower()
         ctx_lower = (retrieved_context or "").lower()
 
         # ------------------------------------------------------------------
@@ -147,18 +154,18 @@ class AnswerValidator:
 
         # Special check for comparison questions: MUST contain Markdown table
         if requirements.comparison_required:
-            has_table = ("|" in generated_answer) and ("---" in generated_answer)
+            has_table = ("|" in generated_answer_str) and ("---" in generated_answer_str)
             if not has_table:
                 structure_score *= 0.7
 
         # Special check for numerical questions: MUST contain step-by-step numbers/formula
         if requirements.numerical_required:
-            has_calculation = any(c in generated_answer for c in ["=", "+", "-", "*", "/", "Result"])
+            has_calculation = any(c in generated_answer_str for c in ["=", "+", "-", "*", "/", "Result"])
             if not has_calculation:
                 structure_score *= 0.6
 
         # Minimum reasonable depth validation based on marks
-        word_count = len(generated_answer.split())
+        word_count = len(generated_answer_str.split())
         if requirements.marks >= 8 and word_count < 120:
             structure_score *= 0.8
         elif requirements.marks in {6, 7} and word_count < 80:
@@ -175,7 +182,7 @@ class AnswerValidator:
             "figure", "applications", "application", "real-world", "use", "cases",
             "conclusion", "introduction", "summary", "overview", "note", "section"
         }
-        ans_terms = [t for t in re.findall(r"\b[A-Z][a-z]+\b", generated_answer) if t.lower() not in heading_words]
+        ans_terms = [t for t in re.findall(r"\b[A-Z][a-z]+\b", generated_answer_str) if t.lower() not in heading_words]
         grounded_count = 0
         unique_terms = list(dict.fromkeys(ans_terms))
 
@@ -229,14 +236,53 @@ class AnswerValidator:
                 retrieved_fig_nums.add(f"9.{num}")  # Module 5 textbook uses chapter 9 figures like 9.5, 9.11
 
         # Find mentioned figure numbers in answer (both 9.5 and 5)
-        mentioned_figs = re.findall(r"\b(?:Figure|Fig\.?)\s*(\d+(?:\.\d+)?)\b", generated_answer, re.IGNORECASE)
+        mentioned_figs = re.findall(r"\b(?:Figure|Fig\.?)\s*(\d+(?:\.\d+)?)\b", generated_answer_str, re.IGNORECASE)
         for fig in mentioned_figs:
             if retrieved_fig_nums and (fig not in retrieved_fig_nums):
                 # Only penalize if completely unretrieved figure number
                 diagram_score *= 0.7
 
         # ------------------------------------------------------------------
-        # 5. Overall Score Calculation
+        # 5. Scheme Coverage Calculation (Phase 21)
+        # ------------------------------------------------------------------
+
+        scheme_avail = False
+        scheme_cov = 0.0
+        scheme_missing: list[str] = []
+
+        if scheme_analysis and getattr(scheme_analysis, "scheme_available", False):
+            scheme_avail = True
+            raw_exp_pts = getattr(scheme_analysis, "expected_points", [])
+            try:
+                from app.ai.scheme_retriever import is_valid_evaluation_point, clean_evaluation_label
+                exp_pts = [
+                    clean_evaluation_label(pt)
+                    for pt in raw_exp_pts
+                    if pt and is_valid_evaluation_point(pt)
+                ]
+            except Exception:
+                exp_pts = [pt for pt in raw_exp_pts if pt and len(pt.strip()) >= 3]
+
+            if exp_pts:
+                covered_pts = 0
+                for pt in exp_pts:
+                    pt_lower = pt.lower()
+                    pt_words = [w.lower() for w in re.findall(r"\b[a-zA-Z]{3,}\b", pt) if w.lower() not in stop_words]
+                    found_pt = (pt_lower in ans_lower) or (pt_words and all(w in ans_lower for w in pt_words)) or (pt_words and any(w in ans_lower for w in pt_words if len(w) > 4))
+                    if found_pt:
+                        covered_pts += 1
+                    else:
+                        scheme_missing.append(pt)
+
+                scheme_cov = round(covered_pts / len(exp_pts), 2)
+            else:
+                scheme_cov = 1.0
+
+            # Update scheme_analysis object as well
+            setattr(scheme_analysis, "scheme_coverage", scheme_cov)
+
+        # ------------------------------------------------------------------
+        # 6. Overall Score Calculation
         # ------------------------------------------------------------------
 
         overall_score = (
@@ -256,4 +302,7 @@ class AnswerValidator:
             diagram_score=round(diagram_score, 2),
             overall_score=round(overall_score, 2),
             unsupported_claims=[],
+            scheme_available=scheme_avail,
+            scheme_coverage=scheme_cov,
+            scheme_missing_requirements=scheme_missing,
         )

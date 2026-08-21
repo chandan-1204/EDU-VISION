@@ -56,6 +56,11 @@ class AnswerPlan:
     approximate_points: int = 5
     depth_level: str = "moderate"  # "brief" | "moderate" | "detailed"
 
+    # Phase 21 Scheme guidance
+    scheme_available: bool = False
+    scheme_expected_points: list[str] = field(default_factory=list)
+    scheme_mark_distribution: dict[str, int] = field(default_factory=dict)
+
     # Structured section labels for the prompt
     sections: list[str] = field(default_factory=list)
 
@@ -74,6 +79,17 @@ class AnswerPlan:
             f"Aim for approximately {self.approximate_points} well-substantiated "
             f"points/sub-sections (fewer high-quality points are better than many filler points)."
         )
+
+        if self.scheme_available and self.scheme_expected_points:
+            lines.append("SCHEME OF EVALUATION REQUIREMENTS:")
+            lines.append("The VTU scheme explicitly expects the following evaluation components:")
+            for pt in self.scheme_expected_points:
+                m_val = self.scheme_mark_distribution.get(pt)
+                if m_val is not None:
+                    lines.append(f"  - {pt} ({m_val} marks)")
+                else:
+                    lines.append(f"  - {pt}")
+            lines.append("Ensure each of these expected evaluation points is covered in detail.")
 
         if self.sections:
             lines.append("Recommended structure:")
@@ -130,6 +146,7 @@ class AnswerPlanner:
         topic: str,
         diagram_likely: bool = False,
         requirements: Optional[Any] = None,
+        scheme_analysis: Optional[Any] = None,
     ) -> AnswerPlan:
         """
         Create an answer plan for the given marks and question type.
@@ -140,6 +157,7 @@ class AnswerPlanner:
             topic: The topic/subject of the question.
             diagram_likely: Whether a diagram is expected.
             requirements: Optional QuestionRequirements with dynamic sub-requirement ordering.
+            scheme_analysis: Optional SchemeAnalysis with evaluation points & mark distribution.
 
         Returns:
             AnswerPlan with structure and depth guidance.
@@ -159,6 +177,15 @@ class AnswerPlanner:
             topic=topic,
             include_diagram_note=diagram_likely,
         )
+
+        # Apply Scheme guidance if available
+        if scheme_analysis and getattr(scheme_analysis, "scheme_available", False):
+            plan.scheme_available = True
+            pts = getattr(scheme_analysis, "expected_points", [])
+            plan.scheme_expected_points = list(pts)
+            plan.scheme_mark_distribution = dict(getattr(scheme_analysis, "mark_distribution", {}))
+            if getattr(scheme_analysis, "diagram_required", False):
+                plan.include_diagram_note = True
 
         # Apply marks-specific structure
         if marks == 5:
@@ -334,6 +361,7 @@ def plan_answer(
     question_type: str,
     topic: str,
     diagram_likely: bool = False,
+    scheme_analysis: Optional[Any] = None,
 ) -> AnswerPlan:
     """
     Module-level convenience wrapper around AnswerPlanner.
@@ -343,6 +371,7 @@ def plan_answer(
         question_type: From QuestionAnalyzer.
         topic: Main topic/subject of the question.
         diagram_likely: Whether a diagram is expected.
+        scheme_analysis: Optional SchemeAnalysis with evaluation guidance.
 
     Returns:
         AnswerPlan with structure guidance for the Generator.
@@ -352,4 +381,5 @@ def plan_answer(
         question_type=question_type,
         topic=topic,
         diagram_likely=diagram_likely,
+        scheme_analysis=scheme_analysis,
     )

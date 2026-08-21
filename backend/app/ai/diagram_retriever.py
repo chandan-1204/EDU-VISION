@@ -83,6 +83,16 @@ class DiagramRetriever:
             PermissionError: If document_id is provided but not accessible.
             ValueError: If document_id is provided but not found.
         """
+        close_db_after = False
+        if db is None:
+            try:
+                from app.database.database import SessionLocal
+                db = SessionLocal()
+                close_db_after = True
+            except Exception as exc:
+                logger.debug("DiagramRetriever: Fallback SessionLocal unavailable: %s", exc)
+                db = None
+
         if db is None:
             # Without a DB session we cannot do any retrieval
             logger.debug(
@@ -90,55 +100,81 @@ class DiagramRetriever:
             )
             return []
 
-        # Enforce maximum limit of 3 diagrams
-        top_k = min(max(1, top_k), 3)
-
-        # ------------------------------------------------------------------
-        # Step 1: Resolve allowed document IDs (security enforcement)
-        # ------------------------------------------------------------------
-        resolved_ids: list[str] = self._resolve_allowed_ids(
-            db=db,
-            document_id=document_id,
-            user_id=user_id,
-            allowed_document_ids=allowed_document_ids,
-        )
-
-        if not resolved_ids:
-            return []
-
-        # ------------------------------------------------------------------
-        # Step 2: Extract search keywords
-        # ------------------------------------------------------------------
-        search_keywords = self._extract_keywords(
-            question=question,
-            topic=topic,
-            important_keywords=important_keywords,
-        )
-
-        # ------------------------------------------------------------------
-        # Step 3: Query database for relevant diagrams
-        # ------------------------------------------------------------------
         try:
-            search_topic = self._build_search_topic(question, topic)
-            diagrams = search_diagrams_by_topic(
+            # Enforce maximum limit of 3 diagrams
+            top_k = min(max(1, top_k), 3)
+
+            # ------------------------------------------------------------------
+            # Step 1: Resolve allowed document IDs (security enforcement)
+            # ------------------------------------------------------------------
+            resolved_ids: list[str] = self._resolve_allowed_ids(
                 db=db,
-                topic=search_topic,
-                allowed_document_ids=resolved_ids,
-                limit=30,
+                document_id=document_id,
+                user_id=user_id,
+                allowed_document_ids=allowed_document_ids,
             )
-            if not diagrams and search_keywords:
-                diagrams = search_diagrams_by_keywords(
+
+            if not resolved_ids:
+                return []
+
+            # ------------------------------------------------------------------
+            # Step 2: Extract search keywords
+            # ------------------------------------------------------------------
+            search_keywords = self._extract_keywords(
+                question=question,
+                topic=topic,
+                important_keywords=important_keywords,
+            )
+
+            # ------------------------------------------------------------------
+            # Step 3: Query database for relevant diagrams
+            # ------------------------------------------------------------------
+            diagrams = []
+            try:
+                search_topic = self._build_search_topic(question, topic)
+                diagrams = search_diagrams_by_topic(
                     db=db,
-                    keywords=search_keywords,
+                    topic=search_topic,
                     allowed_document_ids=resolved_ids,
                     limit=30,
                 )
-        except Exception as exc:
-            logger.error("DiagramRetriever: Database query failed: %s", exc)
-            return []
+                if not diagrams and search_keywords:
+                    diagrams = search_diagrams_by_keywords(
+                        db=db,
+                        keywords=search_keywords,
+                        allowed_document_ids=resolved_ids,
+                        limit=30,
+                    )
 
-        if not diagrams:
-            return []
+                # Security-scoped fallback: if requested document_id has no diagrams, search all accessible documents
+                if not diagrams and document_id is not None:
+                    accessible_ids = get_accessible_document_ids(db, user_id=user_id)
+                    if accessible_ids and set(accessible_ids) != set(resolved_ids):
+                        diagrams = search_diagrams_by_topic(
+                            db=db,
+                            topic=search_topic,
+                            allowed_document_ids=accessible_ids,
+                            limit=30,
+                        )
+                        if not diagrams and search_keywords:
+                            diagrams = search_diagrams_by_keywords(
+                                db=db,
+                                keywords=search_keywords,
+                                allowed_document_ids=accessible_ids,
+                                limit=30,
+                            )
+            except Exception as exc:
+                logger.error("DiagramRetriever: Database query failed: %s", exc)
+                return []
+
+            if not diagrams:
+                return []
+        finally:
+            if close_db_after and db is not None:
+                try:
+                    db.close()
+                except Exception:
+                    pass
 
         # ------------------------------------------------------------------
         # Step 4: Score and rank results
@@ -214,6 +250,10 @@ class DiagramRetriever:
                     db,
                     user_id=user_id,
                 )
+                if not accessible_ids and user_id is None:
+                    # System fallback: when user_id is None, query all available document IDs in DB
+                    from app.database.models.document import Document
+                    accessible_ids = [str(d_id) for (d_id,) in db.query(Document.id).all()]
                 return accessible_ids
 
         # Case 3: Only document_id (no auth check — permissive)
