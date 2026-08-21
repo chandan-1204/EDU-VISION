@@ -255,3 +255,61 @@ class RAGService:
             important_keywords=keywords_val,
             diagrams=diagrams,
         )
+
+    def generate_mock_exam(
+        self,
+        subject: Optional[str] = None,
+        module: Optional[str] = None,
+        total_marks: int = 50,
+        num_questions: int = 5,
+        marks_per_question: Optional[int] = None,
+        difficulty: str = "medium",
+        document_id: Optional[UUID] = None,
+        current_user: Optional[User] = None,
+        db: Optional[Session] = None,
+    ) -> dict:
+        user_id = getattr(current_user, "id", None)
+        if document_id and current_user and db:
+            from app.database.repositories.document_repository import is_document_accessible
+            if not is_document_accessible(db, current_user, document_id):
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail=f"Access denied to document '{document_id}'",
+                )
+
+        return self.pipeline.generate_mock_exam(
+            subject=subject,
+            module=module,
+            total_marks=total_marks,
+            num_questions=num_questions,
+            marks_per_question=marks_per_question,
+            difficulty=difficulty,
+            document_id=document_id,
+            user_id=user_id,
+        )
+
+    def evaluate_mock_answer(
+        self,
+        question: str,
+        maximum_marks: int,
+        student_answer: str,
+        document_id: Optional[UUID] = None,
+        current_user: Optional[User] = None,
+        db: Optional[Session] = None,
+    ) -> dict:
+        user_id = getattr(current_user, "id", None)
+        if document_id and current_user and db:
+            from app.database.repositories.document_repository import is_document_accessible
+            if not is_document_accessible(db, current_user, document_id):
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail=f"Access denied to document '{document_id}'",
+                )
+
+        return self.pipeline.evaluate_mock_answer(
+            question=question,
+            maximum_marks=maximum_marks,
+            student_answer=student_answer,
+            document_id=document_id,
+            user_id=user_id,
+        )
