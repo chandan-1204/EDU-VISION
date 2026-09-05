@@ -1,0 +1,169 @@
+/**
+ * src/context/AuthContext.tsx
+ * ---------------------------
+ * Phase 28 — Authentication context.
+ *
+ * Provides:
+ *   - JWT token management (sessionStorage — session-only, not localStorage)
+ *   - login(email, password) → POST /api/v1/auth/login
+ *   - logout()
+ *   - currentUser (id, full_name, email, role)
+ *   - useAuth() hook
+ *
+ * Security notes:
+ *   - Token stored only in sessionStorage (not localStorage) to prevent
+ *     cross-tab persistence and reduce XSS impact.
+ *   - Internal error details from the backend are NOT forwarded to the UI.
+ *   - 401/403 responses automatically trigger logout.
+ */
+
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+} from 'react'
+
+// ---------------------------------------------------------------------------
+// Types
+// ---------------------------------------------------------------------------
+
+export interface UserProfile {
+  id: string
+  full_name: string
+  email: string
+  role: 'student' | 'teacher' | 'admin' | 'super_admin'
+  is_active: boolean
+  is_verified: boolean
+}
+
+export interface AuthState {
+  token: string | null
+  user: UserProfile | null
+  loading: boolean
+}
+
+export interface AuthContextValue extends AuthState {
+  login: (email: string, password: string) => Promise<void>
+  logout: () => void
+}
+
+// ---------------------------------------------------------------------------
+// Storage key
+// ---------------------------------------------------------------------------
+
+const TOKEN_KEY = 'edu_vision_token'
+
+// ---------------------------------------------------------------------------
+// Context
+// ---------------------------------------------------------------------------
+
+const AuthContext = createContext<AuthContextValue | null>(null)
+
+// ---------------------------------------------------------------------------
+// Provider
+// ---------------------------------------------------------------------------
+
+export function AuthProvider({
+  children,
+  onNav,
+}: {
+  children: React.ReactNode
+  onNav: (page: string) => void
+}) {
+  const [token, setToken] = useState<string | null>(
+    () => sessionStorage.getItem(TOKEN_KEY),
+  )
+  const [user, setUser] = useState<UserProfile | null>(null)
+  const [loading, setLoading] = useState<boolean>(!!sessionStorage.getItem(TOKEN_KEY))
+
+  const BASE_URL = (import.meta as any).env?.VITE_API_URL ?? 'http://localhost:8000/api/v1'
+
+  // ── Logout ────────────────────────────────────────────────────────────────
+  const logout = useCallback(() => {
+    sessionStorage.removeItem(TOKEN_KEY)
+    setToken(null)
+    setUser(null)
+    onNav('landing')
+  }, [onNav])
+
+  // ── Fetch current user ────────────────────────────────────────────────────
+  const fetchMe = useCallback(
+    async (jwt: string) => {
+      try {
+        const res = await fetch(`${BASE_URL}/auth/me`, {
+          headers: { Authorization: `Bearer ${jwt}` },
+        })
+        if (res.status === 401 || res.status === 403) {
+          logout()
+          return
+        }
+        if (!res.ok) return
+        const data: UserProfile = await res.json()
+        setUser(data)
+      } catch {
+        // Network error — keep existing state, user can retry
+      } finally {
+        setLoading(false)
+      }
+    },
+    [BASE_URL, logout],
+  )
+
+  // ── Restore session on mount ──────────────────────────────────────────────
+  useEffect(() => {
+    if (token) {
+      fetchMe(token)
+    } else {
+      setLoading(false)
+    }
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // ── Login ─────────────────────────────────────────────────────────────────
+  const login = useCallback(
+    async (email: string, password: string) => {
+      const res = await fetch(`${BASE_URL}/auth/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email, password }),
+      })
+
+      if (!res.ok) {
+        // Surface a safe message — never the raw backend error body
+        if (res.status === 401) throw new Error('Invalid email or password.')
+        if (res.status === 403) throw new Error('Account is disabled. Contact support.')
+        throw new Error('Login failed. Please try again.')
+      }
+
+      const data: { access_token: string; token_type: string } = await res.json()
+      const jwt = data.access_token
+
+      sessionStorage.setItem(TOKEN_KEY, jwt)
+      setToken(jwt)
+
+      // Fetch profile immediately so user is available before navigation
+      await fetchMe(jwt)
+    },
+    [BASE_URL, fetchMe],
+  )
+
+  // ── Context value ─────────────────────────────────────────────────────────
+  const value = useMemo<AuthContextValue>(
+    () => ({ token, user, loading, login, logout }),
+    [token, user, loading, login, logout],
+  )
+
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
+}
+
+// ---------------------------------------------------------------------------
+// Hook
+// ---------------------------------------------------------------------------
+
+export function useAuth(): AuthContextValue {
+  const ctx = useContext(AuthContext)
+  if (!ctx) throw new Error('useAuth must be used inside <AuthProvider>')
+  return ctx
+}

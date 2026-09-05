@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Logo } from './Shared'
+import { useAuth } from '../context/AuthContext'
 
 type NavFn = (p: string) => void
 
@@ -23,6 +24,7 @@ export function AppShell({ children, active, onNav, title }: {
 }) {
   const [collapsed, setCollapsed] = useState(false)
   const [notifOpen, setNotifOpen] = useState(false)
+  const { user, logout } = useAuth()
 
   return (
     <div style={{ display: 'flex', height: '100vh', fontFamily: 'Inter,sans-serif', background: '#f0f4ff', overflow: 'hidden' }}>
@@ -61,17 +63,30 @@ export function AppShell({ children, active, onNav, title }: {
           })}
         </nav>
 
-        {/* User */}
-        <div style={{ padding: collapsed ? '12px 0' : '12px 10px', borderTop: '1px solid rgba(226,232,240,.6)', flexShrink: 0, display: 'flex', justifyContent: collapsed ? 'center' : 'flex-start' }}>
+        {/* User + Logout */}
+        <div style={{ padding: collapsed ? '12px 0' : '12px 10px', borderTop: '1px solid rgba(226,232,240,.6)', flexShrink: 0, display: 'flex', flexDirection: 'column', gap: 6, alignItems: collapsed ? 'center' : 'flex-start' }}>
           {collapsed ? (
-            <div style={{ width: 36, height: 36, borderRadius: '50%', background: 'linear-gradient(135deg,#06b6d4,#6366f1)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 15 }}>👤</div>
+            <button
+              onClick={logout}
+              title="Logout"
+              style={{ width: 36, height: 36, borderRadius: '50%', background: 'linear-gradient(135deg,#06b6d4,#6366f1)', border: 'none', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 15 }}
+            >👤</button>
           ) : (
-            <div style={{ display: 'flex', alignItems: 'center', gap: 9, padding: '9px 10px', borderRadius: 11, background: '#f8fafc', border: '1px solid #e2e8f0', width: '100%', cursor: 'pointer' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 9, padding: '9px 10px', borderRadius: 11, background: '#f8fafc', border: '1px solid #e2e8f0', width: '100%' }}>
               <div style={{ width: 32, height: 32, borderRadius: '50%', background: 'linear-gradient(135deg,#06b6d4,#6366f1)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 14, flexShrink: 0 }}>👤</div>
               <div style={{ flex: 1, minWidth: 0 }}>
-                <div style={{ fontSize: 12.5, fontWeight: 600, color: '#0f172a', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>Chandan P R</div>
-                <div style={{ fontSize: 11, color: '#94a3b8' }}>Premium ✦</div>
+                <div style={{ fontSize: 12.5, fontWeight: 600, color: '#0f172a', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{user?.full_name ?? '—'}</div>
+                <div style={{ fontSize: 11, color: '#94a3b8', textTransform: 'capitalize' }}>{user?.role ?? 'guest'}</div>
               </div>
+              <button
+                onClick={logout}
+                title="Logout"
+                style={{ border: 'none', background: 'none', cursor: 'pointer', color: '#94a3b8', padding: 4, borderRadius: 7, display: 'flex', flexShrink: 0 }}
+                onMouseEnter={e => { (e.currentTarget as HTMLButtonElement).style.color = '#ef4444' }}
+                onMouseLeave={e => { (e.currentTarget as HTMLButtonElement).style.color = '#94a3b8' }}
+              >
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+              </button>
             </div>
           )}
         </div>
@@ -125,6 +140,14 @@ export function AppShell({ children, active, onNav, title }: {
               <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
               Home
             </button>
+
+            {/* Logout shortcut in topbar */}
+            {user && (
+              <button onClick={logout} title="Logout" style={{ padding: '7px 12px', borderRadius: 10, border: '1.5px solid rgba(239,68,68,.22)', background: 'rgba(239,68,68,.06)', cursor: 'pointer', fontSize: 12.5, fontWeight: 600, color: '#dc2626', fontFamily: 'Inter,sans-serif', display: 'flex', alignItems: 'center', gap: 5 }}>
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+                Logout
+              </button>
+            )}
 
             {/* Avatar */}
             <div style={{ width: 36, height: 36, borderRadius: '50%', background: 'linear-gradient(135deg,#06b6d4,#6366f1)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 15, cursor: 'pointer', boxShadow: '0 3px 10px rgba(99,102,241,.3)' }}>👤</div>

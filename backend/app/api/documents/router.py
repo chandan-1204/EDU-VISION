@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import uuid
 
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, Response, status
 from sqlalchemy.orm import Session
 
 from app.api.auth.dependencies import get_current_active_user
@@ -92,6 +92,8 @@ def get_document(
 @router.delete(
     "/{document_id}",
     status_code=status.HTTP_204_NO_CONTENT,
+    response_class=Response,
+    response_model=None,
 )
 def delete_document(
     document_id: uuid.UUID,
@@ -99,7 +101,7 @@ def delete_document(
         get_current_active_user
     ),
     db: Session = Depends(get_db),
-) -> None:
+) -> Response:
     """
     Delete a document owned by the authenticated user.
     """
@@ -109,3 +111,4 @@ def delete_document(
         document_id=document_id,
         owner_id=current_user.id,
     )
+    return Response(status_code=status.HTTP_204_NO_CONTENT)

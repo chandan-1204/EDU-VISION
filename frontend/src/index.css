@@ -26,8 +26,368 @@ textarea { resize: none; }
 @keyframes gradShift  { 0%,100% { background-position:0% 50%; }  50% { background-position:100% 50%; } }
 @keyframes blink      { 0%,100% { opacity:1; } 50% { opacity:0; } }
 @keyframes fadeIn     { from { opacity:0; transform:translateY(8px); } to { opacity:1; transform:translateY(0); } }
+@keyframes barFill    { from { width: 0; } to { width: var(--bar-w, 100%); } }
 
 .hidden-mobile { display: flex; }
 @media (max-width: 768px) {
   .hidden-mobile { display: none; }
 }
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   RAG LEARNING WORKSPACE — Phase 28.2 (wide layout)
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+/* ── Answer prose ─────────────────────────────────────────────────────────── */
+.rag-answer {
+  font-family: 'Inter', sans-serif;
+  color: #374151;
+  line-height: 1.78;
+  font-size: 15px;
+}
+
+/* ── Markdown table ──────────────────────────────────────────────────────── */
+.rag-table-wrap {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  margin: 16px 0 22px;
+  border-radius: 12px;
+  border: 1px solid rgba(226,232,240,.9);
+  box-shadow: 0 2px 8px rgba(0,0,0,.05);
+}
+
+.rag-table {
+  width: 100%;
+  min-width: 460px;
+  border-collapse: collapse;
+  font-family: 'Inter', sans-serif;
+  font-size: 14px;
+}
+
+.rag-table th {
+  background: linear-gradient(135deg, rgba(6,182,212,.09), rgba(99,102,241,.09));
+  padding: 12px 18px;
+  text-align: left;
+  font-weight: 700;
+  color: #0f172a;
+  font-size: 13.5px;
+  border-bottom: 2px solid rgba(99,102,241,.18);
+  white-space: nowrap;
+}
+
+.rag-table td {
+  padding: 11px 18px;
+  border-bottom: 1px solid rgba(226,232,240,.7);
+  color: #374151;
+  vertical-align: top;
+  line-height: 1.65;
+}
+
+.rag-table tr:last-child td  { border-bottom: none; }
+.rag-table tr:nth-child(even) td { background: rgba(248,250,252,.7); }
+.rag-table tr:hover td { background: rgba(99,102,241,.04); transition: background .12s; }
+
+/* ── Equation block ──────────────────────────────────────────────────────── */
+.rag-equation-wrap {
+  margin: 14px 0 18px;
+  padding: 14px 20px;
+  background: rgba(15,23,42,.03);
+  border: 1px solid rgba(15,23,42,.07);
+  border-left: 4px solid #6366f1;
+  border-radius: 0 12px 12px 0;
+  overflow-x: auto;
+}
+
+.rag-equation {
+  font-family: 'JetBrains Mono', 'Fira Code', 'Courier New', monospace;
+  font-size: 15px;
+  color: #1e293b;
+  letter-spacing: 0.5px;
+  line-height: 1.8;
+  white-space: pre;
+  display: block;
+}
+
+/* ── OUTER WORKSPACE — flex row ──────────────────────────────────────────── */
+.rag-workspace {
+  display: flex;
+  height: calc(100vh - 106px);
+  overflow: hidden;
+  gap: 12px;
+}
+
+/* ── Library sidebar ─────────────────────────────────────────────────────── */
+.rag-library {
+  width: 220px;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  overflow: hidden;
+  transition: width .25s ease, opacity .2s;
+}
+
+.rag-library.collapsed {
+  width: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* ── Main content ────────────────────────────────────────────────────────── */
+.rag-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.rag-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 0 10px 0;
+  flex-shrink: 0;
+}
+
+.rag-query-bar {
+  flex-shrink: 0;
+  background: rgba(255,255,255,.9);
+  backdrop-filter: blur(20px);
+  border: 1px solid rgba(255,255,255,.9);
+  border-radius: 16px;
+  padding: 16px 20px;
+  margin-bottom: 10px;
+}
+
+.rag-content-scroll {
+  flex: 1;
+  overflow-y: auto;
+  min-height: 0;
+  padding: 0 2px 32px;
+}
+
+.rag-answer-card {
+  background: rgba(255,255,255,.9);
+  backdrop-filter: blur(20px);
+  border: 1px solid rgba(255,255,255,.9);
+  border-radius: 16px;
+  padding: 28px 32px;
+  margin-bottom: 16px;
+}
+
+/* ── Sources panel ───────────────────────────────────────────────────────── */
+.rag-sources-panel {
+  width: 300px;
+  flex-shrink: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  transition: width .25s ease, opacity .2s;
+}
+
+.rag-sources-panel.collapsed {
+  width: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* ── Figure section ──────────────────────────────────────────────────────── */
+.rag-figure-section {
+  margin: 28px 0;
+  padding-top: 28px;
+  border-top: 1.5px solid rgba(226,232,240,.8);
+}
+
+.rag-figure-section-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 20px;
+}
+
+/* ── Visual learning section ─────────────────────────────────────────────── */
+.rag-visual-section {
+  margin: 32px 0;
+  padding: 28px 32px;
+  background: linear-gradient(135deg, rgba(99,102,241,.03), rgba(6,182,212,.03));
+  border: 1.5px solid rgba(99,102,241,.15);
+  border-radius: 20px;
+}
+
+.rag-visual-header {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  margin-bottom: 24px;
+}
+
+/* ── Intelligence section ────────────────────────────────────────────────── */
+.rag-intel-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+  margin-top: 28px;
+}
+
+.rag-intel-card {
+  background: rgba(255,255,255,.85);
+  border: 1px solid rgba(226,232,240,.8);
+  border-radius: 14px;
+  padding: 20px 22px;
+}
+
+/* ── Skeleton shimmer ────────────────────────────────────────────────────── */
+@keyframes shimmer {
+  0%   { background-position: -200% 0; }
+  100% { background-position:  200% 0; }
+}
+
+.skeleton {
+  background: linear-gradient(90deg, #f1f5f9 25%, #e2e8f0 50%, #f1f5f9 75%);
+  background-size: 200% 100%;
+  animation: shimmer 1.5s ease infinite;
+  border-radius: 6px;
+}
+
+/* ══════════════════════════════════════════════════════
+   RESPONSIVE
+══════════════════════════════════════════════════════ */
+
+/* Tablet: hide library by default, collapse sources */
+@media (max-width: 1100px) {
+  .rag-sources-panel { width: 270px; }
+  .rag-answer-card { padding: 22px 24px; }
+  .rag-visual-section { padding: 22px 24px; }
+  .rag-intel-grid { grid-template-columns: 1fr; }
+}
+
+@media (max-width: 900px) {
+  .rag-library { width: 0; opacity: 0; pointer-events: none; }
+  .rag-sources-panel.collapsed { display: none; }
+  .rag-workspace { gap: 8px; }
+  .rag-answer-card { padding: 18px 20px; }
+}
+
+@media (max-width: 640px) {
+  .rag-workspace { flex-direction: column; height: auto; min-height: calc(100vh - 106px); }
+  .rag-main { overflow: visible; }
+  .rag-content-scroll { overflow: visible; }
+  .rag-sources-panel { width: 100% !important; opacity: 1 !important; pointer-events: auto !important; }
+  .rag-answer-card { padding: 16px; }
+  .rag-visual-section { padding: 16px; }
+}
+
+
+.rag-answer {
+  font-family: 'Inter', sans-serif;
+  color: #374151;
+  line-height: 1.8;
+}
+
+.rag-answer > * + * {
+  margin-top: 2px;
+}
+
+/* ── Markdown table ─────────────────────────────────────────────────────────── */
+.rag-table-wrap {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  margin: 14px 0 20px;
+  border-radius: 12px;
+  border: 1px solid rgba(226,232,240,.9);
+  box-shadow: 0 2px 8px rgba(0,0,0,.04);
+}
+
+.rag-table {
+  width: 100%;
+  min-width: 440px;
+  border-collapse: collapse;
+  font-size: 13.5px;
+  font-family: 'Inter', sans-serif;
+}
+
+.rag-table th {
+  background: linear-gradient(135deg, rgba(6,182,212,.09), rgba(99,102,241,.09));
+  padding: 11px 16px;
+  text-align: left;
+  font-weight: 700;
+  color: #0f172a;
+  font-size: 13px;
+  border-bottom: 2px solid rgba(99,102,241,.18);
+  white-space: nowrap;
+  letter-spacing: -0.1px;
+}
+
+.rag-table td {
+  padding: 10px 16px;
+  border-bottom: 1px solid rgba(226,232,240,.7);
+  color: #374151;
+  vertical-align: top;
+  line-height: 1.65;
+  font-size: 13.5px;
+}
+
+.rag-table tr:last-child td { border-bottom: none; }
+.rag-table tr:nth-child(even) td { background: rgba(248,250,252,.7); }
+.rag-table tr:hover td { background: rgba(99,102,241,.04); transition: background .12s; }
+
+/* ── Equation block ─────────────────────────────────────────────────────────── */
+.rag-equation-wrap {
+  margin: 12px 0 16px;
+  padding: 12px 18px;
+  background: rgba(15,23,42,.03);
+  border: 1px solid rgba(15,23,42,.07);
+  border-left: 4px solid #6366f1;
+  border-radius: 0 10px 10px 0;
+  overflow-x: auto;
+}
+
+.rag-equation {
+  font-family: 'JetBrains Mono', 'Fira Code', 'Courier New', monospace;
+  font-size: 14px;
+  color: #1e293b;
+  letter-spacing: 0.4px;
+  line-height: 1.8;
+  white-space: pre;
+  display: block;
+}
+
+/* ── RAG page responsive grid ───────────────────────────────────────────────── */
+.rag-grid {
+  display: grid;
+  grid-template-columns: 220px 1fr 320px;
+  gap: 16px;
+  height: calc(100vh - 106px);
+  min-height: 0;
+}
+
+@media (max-width: 1200px) {
+  .rag-grid { grid-template-columns: 190px 1fr 290px; gap: 12px; }
+}
+
+@media (max-width: 960px) {
+  .rag-grid {
+    grid-template-columns: 1fr 1fr;
+    grid-template-rows: auto 1fr auto;
+    height: auto;
+    min-height: calc(100vh - 106px);
+  }
+}
+
+@media (max-width: 640px) {
+  .rag-grid { grid-template-columns: 1fr; gap: 10px; height: auto; }
+}
+
+/* ── Skeleton shimmer ────────────────────────────────────────────────────────── */
+@keyframes shimmer {
+  0%   { background-position: -200% 0; }
+  100% { background-position:  200% 0; }
+}
+
+.skeleton {
+  background: linear-gradient(90deg, #f1f5f9 25%, #e2e8f0 50%, #f1f5f9 75%);
+  background-size: 200% 100%;
+  animation: shimmer 1.5s ease infinite;
+  border-radius: 6px;
+}
+
+

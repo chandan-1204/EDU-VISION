@@ -1,0 +1,361 @@
+/**
+ * src/services/api.ts
+ * --------------------
+ * Phase 28 / 28.1 — Typed API client for EDU VISION backend.
+ *
+ * All functions:
+ *  - Inject the Bearer token automatically from sessionStorage.
+ *  - Return typed response objects matching backend Pydantic schemas.
+ *  - Throw a plain Error with a safe user-facing message on failure.
+ *  - Never surface internal prompts, embeddings, or raw backend details.
+ *
+ * Endpoints used (Phases 19–27, no new backend code required):
+ *  GET  /auth/me
+ *  POST /rag/mock-exam/evaluate          (Phase 28.1)
+ *  POST /rag/mock-exam/full/evaluate     (Phase 28.1)
+ *  POST /rag/performance/track
+ *  POST /rag/adaptive/recommendations
+ *  POST /rag/exam/readiness
+ *  POST /rag/exam/final-revision
+ *  GET  /documents
+ */
+
+// ---------------------------------------------------------------------------
+// Config
+// ---------------------------------------------------------------------------
+
+const BASE = (import.meta as any).env?.VITE_API_URL ?? 'http://localhost:8000/api/v1'
+const TOKEN_KEY = 'edu_vision_token'
+
+/**
+ * The backend server origin (scheme + host + port).
+ * Used to resolve relative /uploads/ image URLs from diagram responses.
+ * e.g. "http://localhost:8000"
+ */
+export const BACKEND_ORIGIN: string = (() => {
+  try {
+    return new URL(BASE).origin
+  } catch {
+    return 'http://localhost:8000'
+  }
+})()
+
+/**
+ * Resolve a diagram image_url from the backend into an absolute URL
+ * the browser can fetch. The backend returns paths like:
+ *   /uploads/diagrams/<doc_id>/p1_i0.png
+ * These are served as static files at BACKEND_ORIGIN/uploads/...
+ */
+export function resolveImageUrl(url: string): string {
+  if (!url) return ''
+  // Already absolute
+  if (/^https?:\/\//.test(url)) return url
+  // Relative path starting with / — prepend backend origin
+  if (url.startsWith('/')) return `${BACKEND_ORIGIN}${url}`
+  // Fallback: prepend as-is
+  return `${BACKEND_ORIGIN}/${url}`
+}
+
+
+// ---------------------------------------------------------------------------
+// Low-level fetch helper
+// ---------------------------------------------------------------------------
+
+async function apiFetch<T>(
+  path: string,
+  options: RequestInit = {},
+): Promise<T> {
+  const token = sessionStorage.getItem(TOKEN_KEY)
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+    ...(options.headers as Record<string, string> | undefined),
+  }
+  if (token) headers['Authorization'] = `Bearer ${token}`
+
+  const res = await fetch(`${BASE}${path}`, { ...options, headers })
+
+  if (res.status === 401) throw new Error('__401__')
+  if (res.status === 403) throw new Error('__403__')
+
+  if (!res.ok) {
+    // Do NOT expose backend detail message to the user
+    throw new Error(`Request failed (${res.status}).`)
+  }
+
+  // 204 No Content
+  if (res.status === 204) return undefined as T
+
+  return res.json() as Promise<T>
+}
+
+// ---------------------------------------------------------------------------
+// Response types (matching backend Pydantic schemas)
+// ---------------------------------------------------------------------------
+
+export interface UserProfile {
+  id: string
+  full_name: string
+  email: string
+  role: 'student' | 'teacher' | 'admin' | 'super_admin'
+  is_active: boolean
+  is_verified: boolean
+}
+
+export interface PerformanceSummary {
+  total_attempts: number
+  total_questions: number
+  total_marks_obtained: number
+  total_maximum_marks: number
+  average_percentage: number
+  topic_performance: Array<{
+    topic: string
+    marks_obtained: number
+    maximum_marks: number
+    percentage: number
+    attempts: number
+  }>
+  strong_topics: string[]
+  moderate_topics: string[]
+  weak_topics: string[]
+  repeated_missing_requirements: string[]
+  diagram_performance: Record<string, unknown>
+  equation_performance: Record<string, unknown>
+  improvement_trend: string
+}
+
+export interface AdaptiveRecommendations {
+  priority_topics: string[]
+  revision_topics: string[]
+  recommended_questions: string[]
+  recommended_mark_levels: number[]
+  focus_areas: string[]
+  improvement_actions: string[]
+}
+
+export interface ExamReadiness {
+  readiness_score: number
+  readiness_percentage: number
+  readiness_level: string
+  overall_percentage: number
+  module_readiness: Array<{
+    module: string
+    score: number
+    percentage: number
+  }>
+  strong_topics: string[]
+  weak_topics: string[]
+  must_revise: string[]
+  must_practice_questions: string[]
+  must_practice_diagrams: string[]
+  scheme_coverage: number
+  previous_question_preparation: number
+  recommended_final_revision_days: number
+  improvement_priorities: string[]
+}
+
+export interface FinalRevision {
+  revision_plan?: string
+  priority_topics?: string[]
+  daily_schedule?: Array<{ day: number; tasks: string[] }>
+  quick_tips?: string[]
+  [key: string]: unknown
+}
+
+/**
+ * MockEvaluateResponse — matches backend MockEvaluateResponse schema (Phase 24).
+ * This is the shape stored per-attempt in edu_vision_evaluations.
+ */
+export interface MockEvaluateResponse {
+  question: string
+  maximum_marks: number
+  estimated_marks: number
+  score_percentage: number
+  evaluation: Record<string, unknown>
+  feedback: Record<string, unknown>
+}
+
+/**
+ * FullMockEvaluateResponse — matches backend FullMockEvaluateResponse schema (Phase 26).
+ * question_evaluations contains individual MockEvaluateResponse-shaped dicts.
+ */
+export interface FullMockEvaluateResponse {
+  title: string
+  subject: string
+  total_marks_obtained: number
+  total_maximum_marks: number
+  overall_percentage: number
+  module_wise_scores: Record<string, unknown>
+  question_evaluations: MockEvaluateResponse[]
+  missing_requirements: string[]
+  diagram_deficiencies: string[]
+  equation_deficiencies: string[]
+  scheme_coverage: number
+  strong_areas: string[]
+  weak_areas: string[]
+}
+
+export interface DocumentItem {
+  id: string
+  filename: string
+  title?: string
+  subject?: string
+  created_at?: string
+  status?: string
+}
+
+export interface DocumentList {
+  documents: DocumentItem[]
+  total: number
+}
+
+export type EvaluationResult = Record<string, unknown>
+
+// ---------------------------------------------------------------------------
+// RAG Ask types (Phase 14 AskResponse schema)
+// ---------------------------------------------------------------------------
+
+export interface AskSourceItem {
+  source: string
+  page: number
+  document_id?: string | null
+  score?: number | null
+}
+
+export interface AskDiagram {
+  diagram_id: string
+  document_id: string
+  page: number
+  caption?: string | null
+  image_url: string
+  topic?: string | null
+  is_full_page: boolean
+  source_filename?: string | null
+  relevance_score: number
+}
+
+export interface AskResponse {
+  answer: string
+  sources: AskSourceItem[]
+  document_id?: string | null
+  marks?: number | null
+  subject?: string | null
+  module?: string | null
+  topic?: string | null
+  question_type?: string | null
+  important_keywords: string[]
+  diagrams: AskDiagram[]
+  study_intelligence: Record<string, unknown>
+  exam_prediction: Record<string, unknown>
+  study_plan?: Record<string, unknown> | null
+  answer_quality: Record<string, unknown>
+}
+
+// ---------------------------------------------------------------------------
+// API functions
+// ---------------------------------------------------------------------------
+
+/** GET /auth/me */
+export const getMe = (): Promise<UserProfile> =>
+  apiFetch<UserProfile>('/auth/me')
+
+/**
+ * POST /rag/ask
+ * Ask a RAG question against the student's uploaded documents.
+ * document_id narrows retrieval to one specific document (optional).
+ */
+export const ragAsk = (
+  question: string,
+  document_id?: string | null,
+  top_k = 5,
+  marks?: number | null,
+): Promise<AskResponse> =>
+  apiFetch<AskResponse>('/rag/ask', {
+    method: 'POST',
+    body: JSON.stringify({ question, document_id: document_id ?? undefined, top_k, marks: marks ?? undefined }),
+  })
+
+/**
+ * POST /rag/performance/track
+ * Summarise performance across a list of evaluation results.
+ */
+export const trackPerformance = (
+  evaluations: EvaluationResult[],
+): Promise<PerformanceSummary> =>
+  apiFetch<PerformanceSummary>('/rag/performance/track', {
+    method: 'POST',
+    body: JSON.stringify({ evaluations }),
+  })
+
+/**
+ * POST /rag/adaptive/recommendations
+ * Generate adaptive study recommendations from past evaluations.
+ */
+export const getAdaptiveRecommendations = (
+  evaluations: EvaluationResult[],
+  subject = 'Computer Vision',
+  module = 'Module 5',
+): Promise<AdaptiveRecommendations> =>
+  apiFetch<AdaptiveRecommendations>('/rag/adaptive/recommendations', {
+    method: 'POST',
+    body: JSON.stringify({ evaluations, subject, module }),
+  })
+
+/**
+ * POST /rag/exam/readiness
+ * Compute deterministic exam readiness metrics.
+ */
+export const getExamReadiness = (
+  evaluations: EvaluationResult[],
+  performance_summary?: PerformanceSummary,
+): Promise<ExamReadiness> =>
+  apiFetch<ExamReadiness>('/rag/exam/readiness', {
+    method: 'POST',
+    body: JSON.stringify({ evaluations, performance_summary }),
+  })
+
+/**
+ * POST /rag/exam/final-revision
+ * Generate evidence-grounded final revision roadmap.
+ */
+export const getFinalRevision = (
+  evaluations: EvaluationResult[],
+): Promise<FinalRevision> =>
+  apiFetch<FinalRevision>('/rag/exam/final-revision', {
+    method: 'POST',
+    body: JSON.stringify({ evaluations }),
+  })
+
+/** GET /documents — lists only the authenticated user's documents */
+export const listDocuments = (): Promise<DocumentList> =>
+  apiFetch<DocumentList>('/documents')
+
+/**
+ * POST /rag/mock-exam/evaluate
+ * Evaluate a single student answer against the RAG-grounded marking scheme.
+ * The returned object should be stored in edu_vision_evaluations via evalStore.
+ */
+export const evaluateMockAnswer = (
+  question: string,
+  maximum_marks: number,
+  student_answer: string,
+  document_id?: string,
+): Promise<MockEvaluateResponse> =>
+  apiFetch<MockEvaluateResponse>('/rag/mock-exam/evaluate', {
+    method: 'POST',
+    body: JSON.stringify({ question, maximum_marks, student_answer, document_id }),
+  })
+
+/**
+ * POST /rag/mock-exam/full/evaluate
+ * Evaluate a complete VTU mock exam submission.
+ * question_evaluations contains individual evaluation dicts storable in evalStore.
+ */
+export const evaluateFullMockExam = (
+  exam_paper: Record<string, unknown>,
+  student_answers: Array<{ question_number: number; student_answer: string }>,
+  document_id?: string,
+): Promise<FullMockEvaluateResponse> =>
+  apiFetch<FullMockEvaluateResponse>('/rag/mock-exam/full/evaluate', {
+    method: 'POST',
+    body: JSON.stringify({ exam_paper, student_answers, document_id }),
+  })
