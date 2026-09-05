@@ -9,10 +9,11 @@ from __future__ import annotations
 
 import uuid
 
-from sqlalchemy import or_
+from sqlalchemy import and_, or_
 from sqlalchemy.orm import Session
 
 from app.database.models.document import Document
+from app.database.models.user import User
 
 
 def create_document(
@@ -31,11 +32,13 @@ def create_document(
     visibility: str = "private",
     total_pages: int | None = None,
     total_chunks: int | None = None,
+    college_id: uuid.UUID | None = None,
 ) -> Document:
     """Create and persist a document record."""
 
     document = Document(
         owner_id=owner_id,
+        college_id=college_id,
         filename=filename,
         original_name=original_name,
         file_path=file_path,
@@ -95,43 +98,73 @@ def get_user_documents(
 def get_accessible_document_ids(
     db: Session,
     user_id: uuid.UUID | str | None,
+    college_id: uuid.UUID | str | None = None,
 ) -> list[str]:
     """
     Get all document IDs accessible to a user as strings.
 
     Accessible documents include:
     - User's own documents (owner_id == user_id)
-    - Shared teacher/public documents (visibility in ['shared', 'public'] or owner_type == 'teacher')
+    - Shared teacher/public documents belonging to the user's institution
+    - Legacy documents without college assignment (for backwards compatibility)
     """
 
-    if user_id is None:
-        docs = (
-            db.query(Document.id)
-            .filter(
-                or_(
-                    Document.visibility.in_(["shared", "public"]),
-                    Document.owner_type == "teacher",
-                )
-            )
-            .all()
-        )
-        return [str(doc.id) for doc in docs]
-
-    if isinstance(user_id, str):
-        try:
-            user_uuid = uuid.UUID(user_id)
-        except ValueError:
+    user_uuid = None
+    if user_id is not None:
+        if isinstance(user_id, str):
+            try:
+                user_uuid = uuid.UUID(user_id)
+            except ValueError:
+                user_uuid = None
+        else:
             user_uuid = user_id
+
+    # Resolve college_id if not provided
+    resolved_college_uuid = None
+    if college_id is not None:
+        if isinstance(college_id, str):
+            try:
+                resolved_college_uuid = uuid.UUID(college_id)
+            except ValueError:
+                resolved_college_uuid = None
+        else:
+            resolved_college_uuid = college_id
+    elif user_uuid is not None:
+        row = db.query(User.college_id).filter(User.id == user_uuid).first()
+        resolved_college_uuid = row[0] if row else None
+
+    # Condition for shared resources
+    shared_cond = or_(
+        Document.visibility.in_(["shared", "public"]),
+        Document.owner_type == "teacher",
+    )
+
+    if resolved_college_uuid is not None:
+        # Accessible if same college OR legacy unassigned document
+        college_shared_cond = and_(
+            shared_cond,
+            or_(
+                Document.college_id == resolved_college_uuid,
+                Document.college_id.is_(None),
+            ),
+        )
     else:
-        user_uuid = user_id
+        # Only legacy unassigned documents
+        college_shared_cond = and_(
+            shared_cond,
+            Document.college_id.is_(None),
+        )
+
+    if user_uuid is None:
+        docs = db.query(Document.id).filter(college_shared_cond).all()
+        return [str(doc.id) for doc in docs]
 
     docs = (
         db.query(Document.id)
         .filter(
             or_(
                 Document.owner_id == user_uuid,
-                Document.visibility.in_(["shared", "public"]),
-                Document.owner_type == "teacher",
+                college_shared_cond,
             )
         )
         .all()
@@ -144,6 +177,7 @@ def is_document_accessible(
     db: Session,
     document_id: uuid.UUID | str,
     user_id: uuid.UUID | str | None,
+    college_id: uuid.UUID | str | None = None,
 ) -> tuple[bool, Document | None]:
     """
     Check if a document exists and is accessible to a user.
@@ -156,13 +190,31 @@ def is_document_accessible(
     if doc is None:
         return False, None
 
-    if doc.visibility in ["shared", "public"] or doc.owner_type == "teacher":
-        return True, doc
-
+    # User's own document is always accessible to them
     if user_id is not None:
         user_str = str(user_id)
         owner_str = str(doc.owner_id)
         if owner_str == user_str:
+            return True, doc
+
+    # For shared/public/teacher documents:
+    if doc.visibility in ["shared", "public"] or doc.owner_type == "teacher":
+        # Legacy document with no college is accessible
+        if doc.college_id is None:
+            return True, doc
+
+        # Check college match
+        resolved_college_uuid = None
+        if college_id is not None:
+            resolved_college_uuid = (
+                uuid.UUID(college_id) if isinstance(college_id, str) else college_id
+            )
+        elif user_id is not None:
+            u_id = uuid.UUID(str(user_id)) if isinstance(user_id, str) else user_id
+            row = db.query(User.college_id).filter(User.id == u_id).first()
+            resolved_college_uuid = row[0] if row else None
+
+        if resolved_college_uuid is not None and resolved_college_uuid == doc.college_id:
             return True, doc
 
     return False, doc

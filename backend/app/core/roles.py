@@ -12,3 +12,12 @@ class UserRole(str, enum.Enum):
     ADMIN = "admin"
     TEACHER = "teacher"
     STUDENT = "student"
+
+
+class AccountStatus(str, enum.Enum):
+    PENDING = "pending"
+    INVITED = "invited"
+    OTP_VERIFIED = "otp_verified"
+    ACTIVE = "active"
+    SUSPENDED = "suspended"
+    DEACTIVATED = "deactivated"

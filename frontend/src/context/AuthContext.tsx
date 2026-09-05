@@ -37,6 +37,15 @@ export interface UserProfile {
   role: 'student' | 'teacher' | 'admin' | 'super_admin'
   is_active: boolean
   is_verified: boolean
+  college_id?: string | null
+  college_code?: string | null
+  college_name?: string | null
+  usn?: string | null
+  branch?: string | null
+  semester?: number | null
+  section?: string | null
+  teacher_id?: string | null
+  status?: string | null
 }
 
 export interface AuthState {
@@ -131,9 +140,16 @@ export function AuthProvider({
       })
 
       if (!res.ok) {
-        // Surface a safe message — never the raw backend error body
         if (res.status === 401) throw new Error('Invalid email or password.')
-        if (res.status === 403) throw new Error('Account is disabled. Contact support.')
+        if (res.status === 403) {
+          try {
+            const errData = await res.json()
+            if (errData?.detail) throw new Error(errData.detail)
+          } catch (e: any) {
+            if (e.message && e.message !== 'Failed to parse') throw e
+          }
+          throw new Error('Account is not active or awaiting administrator verification.')
+        }
         throw new Error('Login failed. Please try again.')
       }
 

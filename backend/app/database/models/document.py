@@ -13,6 +13,8 @@ from __future__ import annotations
 import uuid
 from datetime import datetime
 
+from typing import TYPE_CHECKING
+
 from sqlalchemy import (
     DateTime,
     ForeignKey,
@@ -22,9 +24,12 @@ from sqlalchemy import (
     func,
 )
 from sqlalchemy.dialects.postgresql import UUID
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database.database import Base
+
+if TYPE_CHECKING:
+    from app.database.models.institution import Institution
 
 
 class Document(Base):
@@ -66,6 +71,22 @@ class Document(Base):
         nullable=False,
         index=True,
         comment="User who uploaded the document.",
+    )
+
+    college_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey(
+            "institutions.id",
+            ondelete="SET NULL",
+        ),
+        nullable=True,
+        index=True,
+        comment="College / Institution affiliation for resource isolation.",
+    )
+
+    institution: Mapped["Institution | None"] = relationship(
+        "Institution",
+        back_populates="documents",
     )
 
     # ---------------------------------------------------------------

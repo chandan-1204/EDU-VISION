@@ -1,7 +1,13 @@
 /**
- * src/components/rag/DiagramCard.tsx — Phase 28.2 (revised)
+ * src/components/rag/DiagramCard.tsx — Phase 29
  * ----------------------------------------------------------
  * Renders a single textbook figure returned by the backend RAG pipeline.
+ *
+ * Phase 29 additions:
+ *  - Collapsible "Context from Textbook" accordion showing `context_text`
+ *    (surrounding page text extracted near the figure during ingestion).
+ *    Shown as italic blockquote below the caption, clearly labeled.
+ *    Only shown when backend provides `context_text`.
  *
  * IMAGE URL RESOLUTION:
  *  The backend returns image_url as a relative path, e.g.:
@@ -26,6 +32,60 @@ import type { AskDiagram } from '../../services/api'
 function isDisplayableUrl(url: string): boolean {
   if (!url || !url.trim()) return false
   return /^https?:\/\//.test(url.trim()) || url.trim().startsWith('/uploads/')
+}
+
+// ── Context text accordion (Phase 29) ─────────────────────────────────────────
+function ContextAccordion({ contextText }: { contextText: string }) {
+  const [open, setOpen] = useState(false)
+  return (
+    <div style={{ marginTop: 12 }}>
+      <button
+        onClick={() => setOpen(o => !o)}
+        style={{
+          display: 'inline-flex', alignItems: 'center', gap: 5,
+          padding: '4px 10px', borderRadius: 20,
+          border: '1px solid rgba(99,102,241,.25)',
+          background: open ? 'rgba(99,102,241,.07)' : 'transparent',
+          color: '#6366f1', fontSize: 10.5, fontWeight: 600,
+          fontFamily: 'Inter,sans-serif', cursor: 'pointer', transition: 'all .12s',
+        }}
+        aria-expanded={open}
+      >
+        <svg
+          width="10" height="10"
+          viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"
+          style={{ transition: 'transform .15s', transform: open ? 'rotate(90deg)' : 'rotate(0deg)' }}
+        >
+          <polyline points="9 18 15 12 9 6" />
+        </svg>
+        {open ? 'Hide surrounding context' : 'Show surrounding context'}
+      </button>
+
+      {open && (
+        <div style={{
+          marginTop: 10,
+          padding: '10px 14px',
+          borderLeft: '3px solid rgba(99,102,241,.3)',
+          background: 'rgba(99,102,241,.04)',
+          borderRadius: '0 10px 10px 0',
+          animation: 'fadeIn .15s ease',
+        }}>
+          <div style={{
+            fontSize: 9.5, fontWeight: 800, color: '#6366f1',
+            letterSpacing: '.5px', textTransform: 'uppercase', marginBottom: 6,
+          }}>
+            Surrounding page text
+          </div>
+          <p style={{
+            fontSize: 12.5, color: '#374151', lineHeight: 1.7,
+            margin: 0, fontStyle: 'italic',
+          }}>
+            {contextText}
+          </p>
+        </div>
+      )}
+    </div>
+  )
 }
 
 // ── Lightbox ──────────────────────────────────────────────────────────────────
@@ -227,7 +287,7 @@ function ImageFigureCard({ diag, index }: { diag: AskDiagram; index: number }) {
           <ImageError diag={diag} />
         )}
 
-        {/* ── Caption + source ── */}
+        {/* ── Caption + source + context ── */}
         <div style={{
           padding: '16px 20px',
           background: 'rgba(248,250,252,.6)',
@@ -259,6 +319,11 @@ function ImageFigureCard({ diag, index }: { diag: AskDiagram; index: number }) {
               </>
             )}
           </div>
+
+          {/* Phase 29: Context from textbook */}
+          {diag.context_text?.trim() && (
+            <ContextAccordion contextText={diag.context_text.trim()} />
+          )}
         </div>
       </div>
 
@@ -303,7 +368,7 @@ function MetadataFigureCard({ diag, index }: { diag: AskDiagram; index: number }
         }}>
           📐
         </div>
-        <div>
+        <div style={{ flex: 1, minWidth: 0 }}>
           <div style={{ fontSize: 13.5, fontWeight: 600, color: '#0f172a', lineHeight: 1.45, marginBottom: 5 }}>
             {caption}
           </div>
@@ -315,6 +380,11 @@ function MetadataFigureCard({ diag, index }: { diag: AskDiagram; index: number }
           <div style={{ fontSize: 11.5, color: '#94a3b8', lineHeight: 1.6, fontStyle: 'italic' }}>
             📖 Refer to page {diag.page} of your textbook for this figure.
           </div>
+
+          {/* Phase 29: Context from textbook */}
+          {diag.context_text?.trim() && (
+            <ContextAccordion contextText={diag.context_text.trim()} />
+          )}
         </div>
       </div>
     </div>

@@ -1,7 +1,14 @@
-import { useState } from 'react'
-import { Logo, GradBtn, Field, SocialBtn, DarkPanel, GoogleIcon, MsIcon, GhIcon } from '../components/Shared'
+import React, { useEffect, useState } from 'react'
+import { Logo, GradBtn, DarkPanel, GoogleIcon, MsIcon, GhIcon } from '../components/Shared'
+import { verifyOtp, resendOtp } from '../services/api'
 
 type NavFn = (p: string) => void
+
+interface InstitutionItem {
+  id: string
+  code: string
+  name: string
+}
 
 function FloatingCharts() {
   return (
@@ -56,14 +63,151 @@ function FloatingCharts() {
 }
 
 export default function RegisterPage({ onNav }: { onNav: NavFn }) {
+  // Form fields
+  const [fullName, setFullName] = useState('')
+  const [collegeId, setCollegeId] = useState('')
+  const [usn, setUsn] = useState('')
+  const [branch, setBranch] = useState('Computer Science & Engineering')
+  const [semester, setSemester] = useState(4)
+  const [section, setSection] = useState('A')
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
+  const [confirmPassword, setConfirmPassword] = useState('')
   const [agree, setAgree] = useState(false)
+
+  // Passwords toggle
   const [showPw, setShowPw] = useState(false)
   const [showCpw, setShowCpw] = useState(false)
-  const [pwFoc, setPwFoc] = useState(false)
-  const [cpwFoc, setCpwFoc] = useState(false)
+
+  // Lifecycle state
+  const [step, setStep] = useState<'register' | 'verify_otp' | 'success'>('register')
+  const [institutions, setInstitutions] = useState<InstitutionItem[]>([])
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [infoMsg, setInfoMsg] = useState<string | null>(null)
+
+  // OTP state
+  const [otpCode, setOtpCode] = useState('')
+  const [registeredEmail, setRegisteredEmail] = useState('')
+  const [otpLoading, setOtpLoading] = useState(false)
+  const [accountFinalStatus, setAccountFinalStatus] = useState<string>('')
+
+  const BASE_URL = (import.meta as any).env?.VITE_API_URL ?? 'http://localhost:8000/api/v1'
+
+  // Fetch active institutions
+  useEffect(() => {
+    fetch(`${BASE_URL}/institutions`)
+      .then(res => res.ok ? res.json() : [])
+      .then((data: InstitutionItem[]) => {
+        setInstitutions(data)
+        if (data.length > 0) {
+          setCollegeId(data[0].id)
+        }
+      })
+      .catch(() => {
+        // Fallback or offline
+      })
+  }, [BASE_URL])
+
+  const handleRegister = async (e: React.FormEvent) => {
+    e.preventDefault()
+    setError(null)
+    setInfoMsg(null)
+
+    if (!agree) {
+      setError('Please agree to the Terms & Conditions and Privacy Policy.')
+      return
+    }
+
+    if (password !== confirmPassword) {
+      setError('Passwords do not match.')
+      return
+    }
+
+    if (!collegeId) {
+      setError('Please select an institution / college.')
+      return
+    }
+
+    if (!usn.trim()) {
+      setError('Please enter your University Seat Number (USN).')
+      return
+    }
+
+    setLoading(true)
+
+    try {
+      const res = await fetch(`${BASE_URL}/auth/register`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          full_name: fullName.trim(),
+          email: email.trim().toLowerCase(),
+          password,
+          confirm_password: confirmPassword,
+          college_id: collegeId,
+          usn: usn.trim().toUpperCase(),
+          branch: branch.trim(),
+          semester: Number(semester),
+          section: section.trim().toUpperCase(),
+        }),
+      })
+
+      const data = await res.json()
+
+      if (!res.ok) {
+        throw new Error(data.detail || 'Registration failed. Please check your information.')
+      }
+
+      // Success -> move to OTP verification step
+      setRegisteredEmail(email.trim().toLowerCase())
+      setStep('verify_otp')
+      setInfoMsg('Account registered! A 6-digit verification code has been generated. Please verify to continue.')
+    } catch (err: any) {
+      setError(err.message || 'An unexpected error occurred during registration.')
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  const handleVerifyOtp = async (e: React.FormEvent) => {
+    e.preventDefault()
+    setError(null)
+    setInfoMsg(null)
+
+    if (!otpCode.trim() || otpCode.trim().length !== 6) {
+      setError('Please enter the valid 6-digit OTP code.')
+      return
+    }
+
+    setOtpLoading(true)
+    try {
+      const res = await verifyOtp(registeredEmail, otpCode.trim())
+      setAccountFinalStatus(res.status)
+      setStep('success')
+    } catch (err: any) {
+      setError(err.message || 'Invalid or expired OTP code.')
+    } finally {
+      setOtpLoading(false)
+    }
+  }
+
+  const handleResendOtp = async () => {
+    setError(null)
+    setInfoMsg(null)
+    setOtpLoading(true)
+    try {
+      await resendOtp(registeredEmail)
+      setInfoMsg('A fresh verification OTP has been generated.')
+    } catch (err: any) {
+      setError(err.message || 'Failed to resend OTP.')
+    } finally {
+      setOtpLoading(false)
+    }
+  }
 
   const eye = (show: boolean, toggle: () => void) => (
-    <button onClick={toggle} style={{ border: 'none', background: 'none', cursor: 'pointer', color: '#94a3b8', display: 'flex', padding: 0 }}>
+    <button type="button" onClick={toggle} style={{ border: 'none', background: 'none', cursor: 'pointer', color: '#94a3b8', display: 'flex', padding: 0 }}>
       {show
         ? <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>
         : <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
@@ -71,28 +215,15 @@ export default function RegisterPage({ onNav }: { onNav: NavFn }) {
     </button>
   )
 
-  const PwField = ({ label, show, toggle, foc, setFoc }: any) => (
-    <div style={{ marginBottom: 14 }}>
-      <label style={{ display: 'block', fontSize: 13, fontWeight: 600, color: '#374151', marginBottom: 6 }}>{label}</label>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '0 13px', borderRadius: 12, background: foc ? '#fff' : '#f8fafc', border: `1.5px solid ${foc ? '#6366f1' : '#e2e8f0'}`, boxShadow: foc ? '0 0 0 3px rgba(99,102,241,.11)' : 'none', transition: 'all .2s' }}>
-        <span style={{ color: foc ? '#6366f1' : '#94a3b8', display: 'flex', flexShrink: 0 }}>
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
-        </span>
-        <input type={show ? 'text' : 'password'} placeholder="••••••••••" onFocus={() => setFoc(true)} onBlur={() => setFoc(false)} style={{ flex: 1, border: 'none', outline: 'none', background: 'transparent', fontSize: 14, color: '#0f172a', padding: '12px 0', fontFamily: 'Inter,sans-serif' }} />
-        {eye(show, toggle)}
-      </div>
-    </div>
-  )
-
   return (
     <div style={{ display: 'flex', minHeight: '100vh', fontFamily: 'Inter,sans-serif' }}>
-      {/* ── LEFT ── */}
-      <div style={{ flex: '0 0 50%', display: 'flex', flexDirection: 'column', justifyContent: 'center', alignItems: 'center', background: '#fff', padding: '36px 36px', position: 'relative', overflow: 'hidden' }}>
+      {/* ── LEFT FORM AREA ── */}
+      <div style={{ flex: '0 0 52%', display: 'flex', flexDirection: 'column', justifyContent: 'center', alignItems: 'center', background: '#fff', padding: '36px 42px', position: 'relative', overflowY: 'auto' }}>
         <div style={{ position: 'absolute', top: -90, right: -90, width: 320, height: 320, background: 'radial-gradient(circle,rgba(99,102,241,.055),transparent)', borderRadius: '50%', pointerEvents: 'none' }} />
         <div style={{ position: 'absolute', bottom: -60, left: -60, width: 240, height: 240, background: 'radial-gradient(circle,rgba(6,182,212,.045),transparent)', borderRadius: '50%', pointerEvents: 'none' }} />
 
-        <div style={{ width: '100%', maxWidth: 420, position: 'relative' }}>
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 26 }}>
+        <div style={{ width: '100%', maxWidth: 460, position: 'relative' }}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 24 }}>
             <Logo />
             <button onClick={() => onNav('landing')} style={{ fontSize: 13, color: '#64748b', background: 'none', border: 'none', cursor: 'pointer', fontFamily: 'Inter,sans-serif', display: 'flex', alignItems: 'center', gap: 5 }}>
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M19 12H5M12 5l-7 7 7 7"/></svg>
@@ -100,55 +231,295 @@ export default function RegisterPage({ onNav }: { onNav: NavFn }) {
             </button>
           </div>
 
-          <h1 style={{ fontSize: 26, fontWeight: 800, color: '#0f172a', letterSpacing: '-0.5px', marginBottom: 4 }}>Create Your Account</h1>
-          <p style={{ fontSize: 14, color: '#64748b', marginBottom: 24, lineHeight: 1.6 }}>Start your intelligent learning journey</p>
+          {/* ────────── STEP 1: REGISTRATION FORM ────────── */}
+          {step === 'register' && (
+            <>
+              <h1 style={{ fontSize: 26, fontWeight: 800, color: '#0f172a', letterSpacing: '-0.5px', marginBottom: 4 }}>Create Student Account</h1>
+              <p style={{ fontSize: 13, color: '#64748b', marginBottom: 20, lineHeight: 1.5 }}>
+                Institution-verified academic registration for VTU students.
+              </p>
 
-          <Field label="Full Name" placeholder="Chandan P R"
-            icon={<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>} />
-          <Field label="USN" placeholder="1XX22XX123"
-            icon={<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg>} />
-          <Field label="Email" type="email" placeholder="chandanpr@vtustudent.in"
-            icon={<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></svg>} />
-          <PwField label="Password" show={showPw} toggle={() => setShowPw(!showPw)} foc={pwFoc} setFoc={setPwFoc} />
-          <PwField label="Confirm Password" show={showCpw} toggle={() => setShowCpw(!showCpw)} foc={cpwFoc} setFoc={setCpwFoc} />
+              {error && (
+                <div style={{ padding: '12px 14px', borderRadius: 10, background: '#fef2f2', border: '1px solid #fecaca', color: '#b91c1c', fontSize: 13, marginBottom: 16, display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+                  <span>{error}</span>
+                </div>
+              )}
 
-          <div style={{ display: 'flex', alignItems: 'flex-start', gap: 10, marginBottom: 20 }}>
-            <div onClick={() => setAgree(!agree)} style={{ width: 18, height: 18, borderRadius: 5, marginTop: 2, background: agree ? 'linear-gradient(135deg,#06b6d4,#6366f1)' : '#fff', border: `1.5px solid ${agree ? 'transparent' : '#cbd5e1'}`, display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', flexShrink: 0, transition: 'all .2s', boxShadow: agree ? '0 2px 8px rgba(99,102,241,.3)' : 'none' }}>
-              {agree && <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="3"><path d="M5 13l4 4L19 7"/></svg>}
+              <form onSubmit={handleRegister}>
+                {/* Full Name */}
+                <div style={{ marginBottom: 12 }}>
+                  <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: '#374151', marginBottom: 5 }}>Full Name</label>
+                  <input
+                    type="text"
+                    required
+                    value={fullName}
+                    onChange={e => setFullName(e.target.value)}
+                    placeholder="e.g. Ramesh Kumar"
+                    style={{ width: '100%', boxSizing: 'border-box', padding: '10px 12px', borderRadius: 10, border: '1.5px solid #e2e8f0', background: '#f8fafc', fontSize: 13, color: '#0f172a', outline: 'none' }}
+                  />
+                </div>
+
+                {/* College / Institution */}
+                <div style={{ marginBottom: 12 }}>
+                  <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: '#374151', marginBottom: 5 }}>Institution / College</label>
+                  <select
+                    required
+                    value={collegeId}
+                    onChange={e => setCollegeId(e.target.value)}
+                    style={{ width: '100%', boxSizing: 'border-box', padding: '10px 12px', borderRadius: 10, border: '1.5px solid #e2e8f0', background: '#f8fafc', fontSize: 13, color: '#0f172a', outline: 'none' }}
+                  >
+                    {institutions.map(inst => (
+                      <option key={inst.id} value={inst.id}>
+                        {inst.name} ({inst.code})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                {/* USN & Branch */}
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, marginBottom: 12 }}>
+                  <div>
+                    <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: '#374151', marginBottom: 5 }}>USN</label>
+                    <input
+                      type="text"
+                      required
+                      value={usn}
+                      onChange={e => setUsn(e.target.value)}
+                      placeholder="1SZ23CI002"
+                      style={{ width: '100%', boxSizing: 'border-box', padding: '10px 12px', borderRadius: 10, border: '1.5px solid #e2e8f0', background: '#f8fafc', fontSize: 13, color: '#0f172a', outline: 'none' }}
+                    />
+                  </div>
+                  <div>
+                    <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: '#374151', marginBottom: 5 }}>Branch</label>
+                    <input
+                      type="text"
+                      value={branch}
+                      onChange={e => setBranch(e.target.value)}
+                      placeholder="CSE / ECE / ISE"
+                      style={{ width: '100%', boxSizing: 'border-box', padding: '10px 12px', borderRadius: 10, border: '1.5px solid #e2e8f0', background: '#f8fafc', fontSize: 13, color: '#0f172a', outline: 'none' }}
+                    />
+                  </div>
+                </div>
+
+                {/* Semester & Section */}
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, marginBottom: 12 }}>
+                  <div>
+                    <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: '#374151', marginBottom: 5 }}>Semester</label>
+                    <select
+                      value={semester}
+                      onChange={e => setSemester(Number(e.target.value))}
+                      style={{ width: '100%', boxSizing: 'border-box', padding: '10px 12px', borderRadius: 10, border: '1.5px solid #e2e8f0', background: '#f8fafc', fontSize: 13, color: '#0f172a', outline: 'none' }}
+                    >
+                      {[1, 2, 3, 4, 5, 6, 7, 8].map(s => (
+                        <option key={s} value={s}>Semester {s}</option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: '#374151', marginBottom: 5 }}>Section</label>
+                    <input
+                      type="text"
+                      value={section}
+                      onChange={e => setSection(e.target.value)}
+                      placeholder="A"
+                      maxLength={5}
+                      style={{ width: '100%', boxSizing: 'border-box', padding: '10px 12px', borderRadius: 10, border: '1.5px solid #e2e8f0', background: '#f8fafc', fontSize: 13, color: '#0f172a', outline: 'none' }}
+                    />
+                  </div>
+                </div>
+
+                {/* Email */}
+                <div style={{ marginBottom: 12 }}>
+                  <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: '#374151', marginBottom: 5 }}>Email Address</label>
+                  <input
+                    type="email"
+                    required
+                    value={email}
+                    onChange={e => setEmail(e.target.value)}
+                    placeholder="student@example.edu"
+                    style={{ width: '100%', boxSizing: 'border-box', padding: '10px 12px', borderRadius: 10, border: '1.5px solid #e2e8f0', background: '#f8fafc', fontSize: 13, color: '#0f172a', outline: 'none' }}
+                  />
+                </div>
+
+                {/* Password */}
+                <div style={{ marginBottom: 12 }}>
+                  <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: '#374151', marginBottom: 5 }}>Password (min 8 chars)</label>
+                  <div style={{ display: 'flex', alignItems: 'center', padding: '0 12px', borderRadius: 10, background: '#f8fafc', border: '1.5px solid #e2e8f0' }}>
+                    <input
+                      type={showPw ? 'text' : 'password'}
+                      required
+                      minLength={8}
+                      value={password}
+                      onChange={e => setPassword(e.target.value)}
+                      placeholder="••••••••••"
+                      style={{ flex: 1, border: 'none', outline: 'none', background: 'transparent', fontSize: 13, color: '#0f172a', padding: '10px 0' }}
+                    />
+                    {eye(showPw, () => setShowPw(!showPw))}
+                  </div>
+                </div>
+
+                {/* Confirm Password */}
+                <div style={{ marginBottom: 16 }}>
+                  <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: '#374151', marginBottom: 5 }}>Confirm Password</label>
+                  <div style={{ display: 'flex', alignItems: 'center', padding: '0 12px', borderRadius: 10, background: '#f8fafc', border: '1.5px solid #e2e8f0' }}>
+                    <input
+                      type={showCpw ? 'text' : 'password'}
+                      required
+                      minLength={8}
+                      value={confirmPassword}
+                      onChange={e => setConfirmPassword(e.target.value)}
+                      placeholder="••••••••••"
+                      style={{ flex: 1, border: 'none', outline: 'none', background: 'transparent', fontSize: 13, color: '#0f172a', padding: '10px 0' }}
+                    />
+                    {eye(showCpw, () => setShowCpw(!showCpw))}
+                  </div>
+                </div>
+
+                {/* Terms agreement */}
+                <div style={{ display: 'flex', alignItems: 'flex-start', gap: 8, marginBottom: 18 }}>
+                  <input
+                    type="checkbox"
+                    id="agreeCheck"
+                    checked={agree}
+                    onChange={e => setAgree(e.target.checked)}
+                    style={{ marginTop: 3, cursor: 'pointer' }}
+                  />
+                  <label htmlFor="agreeCheck" style={{ fontSize: 12, color: '#475569', lineHeight: 1.4, cursor: 'pointer' }}>
+                    I acknowledge that accounts are subject to college verification and administrator approval.
+                  </label>
+                </div>
+
+                <GradBtn type="submit">
+                  {loading ? 'Submitting Registration...' : 'Register as Student →'}
+                </GradBtn>
+              </form>
+
+              <div style={{ display: 'flex', alignItems: 'center', gap: 12, margin: '16px 0' }}>
+                <div style={{ flex: 1, height: 1, background: '#e2e8f0' }} />
+                <span style={{ fontSize: 11, color: '#94a3b8', fontWeight: 500 }}>or sign up with</span>
+                <div style={{ flex: 1, height: 1, background: '#e2e8f0' }} />
+              </div>
+
+              <div style={{ display: 'flex', gap: 8, marginBottom: 16 }}>
+                <button type="button" onClick={() => {}} style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, padding: '9px 4px', borderRadius: 10, border: '1px solid #e2e8f0', background: '#f8fafc', fontSize: 12, fontWeight: 600, color: '#475569', cursor: 'pointer' }}><GoogleIcon /> Google</button>
+                <button type="button" onClick={() => {}} style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, padding: '9px 4px', borderRadius: 10, border: '1px solid #e2e8f0', background: '#f8fafc', fontSize: 12, fontWeight: 600, color: '#475569', cursor: 'pointer' }}><MsIcon /> Microsoft</button>
+                <button type="button" onClick={() => {}} style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, padding: '9px 4px', borderRadius: 10, border: '1px solid #e2e8f0', background: '#f8fafc', fontSize: 12, fontWeight: 600, color: '#475569', cursor: 'pointer' }}><GhIcon /> GitHub</button>
+              </div>
+
+              <p style={{ textAlign: 'center', fontSize: 13, color: '#64748b', marginTop: 10 }}>
+                Already have an account?{' '}
+                <a href="#" onClick={e => { e.preventDefault(); onNav('login') }} style={{ fontWeight: 700, textDecoration: 'none', background: 'linear-gradient(135deg,#06b6d4,#6366f1)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent', backgroundClip: 'text' }}>Login</a>
+              </p>
+            </>
+          )}
+
+          {/* ────────── STEP 2: OTP VERIFICATION ────────── */}
+          {step === 'verify_otp' && (
+            <div>
+              <div style={{ width: 50, height: 50, borderRadius: 12, background: 'linear-gradient(135deg,#06b6d4,#6366f1)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#fff', marginBottom: 16 }}>
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+              </div>
+
+              <h2 style={{ fontSize: 24, fontWeight: 800, color: '#0f172a', marginBottom: 6 }}>Verify Your Identity</h2>
+              <p style={{ fontSize: 13, color: '#64748b', lineHeight: 1.5, marginBottom: 18 }}>
+                We sent a 6-digit verification OTP code to <strong>{registeredEmail}</strong>. Please enter it below to confirm your application.
+              </p>
+
+              {infoMsg && (
+                <div style={{ padding: '12px 14px', borderRadius: 10, background: '#f0fdf4', border: '1px solid #bbf7d0', color: '#15803d', fontSize: 13, marginBottom: 16 }}>
+                  {infoMsg}
+                </div>
+              )}
+
+              {error && (
+                <div style={{ padding: '12px 14px', borderRadius: 10, background: '#fef2f2', border: '1px solid #fecaca', color: '#b91c1c', fontSize: 13, marginBottom: 16 }}>
+                  {error}
+                </div>
+              )}
+
+              <form onSubmit={handleVerifyOtp}>
+                <div style={{ marginBottom: 18 }}>
+                  <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: '#374151', marginBottom: 6 }}>6-Digit Verification Code</label>
+                  <input
+                    type="text"
+                    required
+                    maxLength={6}
+                    value={otpCode}
+                    onChange={e => setOtpCode(e.target.value.replace(/\D/g, ''))}
+                    placeholder="123456"
+                    style={{
+                      width: '100%',
+                      boxSizing: 'border-box',
+                      padding: '14px 16px',
+                      borderRadius: 12,
+                      border: '2px solid #6366f1',
+                      background: '#f8fafc',
+                      fontSize: 22,
+                      fontWeight: 700,
+                      color: '#0f172a',
+                      textAlign: 'center',
+                      letterSpacing: '8px',
+                      outline: 'none',
+                    }}
+                  />
+                </div>
+
+                <GradBtn type="submit">
+                  {otpLoading ? 'Verifying OTP...' : 'Confirm & Verify OTP →'}
+                </GradBtn>
+              </form>
+
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 18 }}>
+                <button
+                  type="button"
+                  onClick={handleResendOtp}
+                  disabled={otpLoading}
+                  style={{ background: 'none', border: 'none', color: '#4f46e5', fontSize: 13, fontWeight: 600, cursor: 'pointer', padding: 0 }}
+                >
+                  Resend OTP Code
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setStep('register')}
+                  style={{ background: 'none', border: 'none', color: '#64748b', fontSize: 13, cursor: 'pointer', padding: 0 }}
+                >
+                  ← Edit details
+                </button>
+              </div>
             </div>
-            <span style={{ fontSize: 13, color: '#374151', lineHeight: 1.6 }}>
-              I agree to the{' '}
-              <a href="#" style={{ fontWeight: 600, background: 'linear-gradient(135deg,#06b6d4,#6366f1)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent', backgroundClip: 'text', textDecoration: 'none' }}>Terms & Conditions</a>
-              {' '}and{' '}
-              <a href="#" style={{ fontWeight: 600, background: 'linear-gradient(135deg,#06b6d4,#6366f1)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent', backgroundClip: 'text', textDecoration: 'none' }}>Privacy Policy</a>
-            </span>
-          </div>
+          )}
 
-          <GradBtn onClick={() => onNav('login')}>Register →</GradBtn>
+          {/* ────────── STEP 3: SUCCESS CONFIRMATION ────────── */}
+          {step === 'success' && (
+            <div style={{ textAlign: 'center', padding: '20px 0' }}>
+              <div style={{ width: 64, height: 64, borderRadius: '50%', background: '#dcfce7', color: '#16a34a', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 16px auto' }}>
+                <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3"><polyline points="20 6 9 17 4 12"/></svg>
+              </div>
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: 12, margin: '18px 0' }}>
-            <div style={{ flex: 1, height: 1, background: '#e2e8f0' }} />
-            <span style={{ fontSize: 12, color: '#94a3b8', fontWeight: 500 }}>or sign up with</span>
-            <div style={{ flex: 1, height: 1, background: '#e2e8f0' }} />
-          </div>
+              <h2 style={{ fontSize: 24, fontWeight: 800, color: '#0f172a', marginBottom: 8 }}>
+                {accountFinalStatus === 'active' ? 'Account Activated!' : 'Application Submitted!'}
+              </h2>
 
-          <div style={{ display: 'flex', gap: 10, marginBottom: 20 }}>
-            <SocialBtn label="Google" icon={<GoogleIcon />} />
-            <SocialBtn label="Microsoft" icon={<MsIcon />} />
-            <SocialBtn label="GitHub" icon={<GhIcon />} />
-          </div>
+              <p style={{ fontSize: 14, color: '#475569', lineHeight: 1.6, marginBottom: 24 }}>
+                {accountFinalStatus === 'active' ? (
+                  'Your OTP has been verified and your account is active. You can now log in and explore EDU-VISION.'
+                ) : (
+                  'Your email has been verified successfully. Your student profile is linked to your institution and is awaiting college administrator approval before you can log in.'
+                )}
+              </p>
 
-          <p style={{ textAlign: 'center', fontSize: 13, color: '#64748b' }}>
-            Already have an account?{' '}
-            <a href="#" onClick={e => { e.preventDefault(); onNav('login') }} style={{ fontWeight: 700, textDecoration: 'none', background: 'linear-gradient(135deg,#06b6d4,#6366f1)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent', backgroundClip: 'text' }}>Login</a>
-          </p>
+              <GradBtn onClick={() => onNav('login')}>
+                Proceed to Login →
+              </GradBtn>
+            </div>
+          )}
         </div>
       </div>
 
-      {/* ── RIGHT ── */}
+      {/* ── RIGHT VISUAL PANEL ── */}
       <DarkPanel>
         <div style={{ position: 'relative', display: 'inline-block' }}>
-          {/* Inline brain (smaller) */}
           <div style={{ position: 'relative', display: 'flex', alignItems: 'center', justifyContent: 'center', width: 300, height: 300 }}>
             <div style={{ position: 'absolute', inset: 0, borderRadius: '50%', background: 'radial-gradient(circle,rgba(99,102,241,.16) 0%,rgba(6,182,212,.09) 52%,transparent 72%)', animation: 'pulseG 3s ease-in-out infinite' }} />
             <div style={{ position: 'absolute', width: 270, height: 270, borderRadius: '50%', border: '1.5px solid transparent', borderTopColor: 'rgba(99,102,241,.8)', borderRightColor: 'rgba(6,182,212,.5)', borderBottomColor: 'rgba(99,102,241,.15)', borderLeftColor: 'rgba(6,182,212,.15)', animation: 'spinSlow 18s linear infinite' }} />
@@ -170,20 +541,17 @@ export default function RegisterPage({ onNav }: { onNav: NavFn }) {
                 </svg>
               </div>
             </div>
-            {[0,72,144,216,288].map((deg,i)=>(
-              <div key={i} style={{ position:'absolute', width:7, height:7, background:i%2===0?'linear-gradient(135deg,#06b6d4,#3b82f6)':'linear-gradient(135deg,#6366f1,#8b5cf6)', borderRadius:'50%', boxShadow:'0 0 7px rgba(99,102,241,.65)', left:`calc(50% + ${Math.cos(deg*Math.PI/180)*141}px)`, top:`calc(50% + ${Math.sin(deg*Math.PI/180)*141}px)`, transform:'translate(-50%,-50%)' }}/>
-            ))}
           </div>
           <FloatingCharts />
         </div>
 
         <h2 style={{ marginTop: 28, fontSize: 23, fontWeight: 800, color: '#fff', letterSpacing: '-0.4px', lineHeight: 1.28 }}>
-          AI is Analyzing Your<br />
-          <span style={{ background: 'linear-gradient(135deg,#06b6d4,#3b82f6,#a78bfa)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent', backgroundClip: 'text' }}>Academic Potential</span>
+          Institution-Verified<br />
+          <span style={{ background: 'linear-gradient(135deg,#06b6d4,#3b82f6,#a78bfa)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent', backgroundClip: 'text' }}>Identity & Security</span>
         </h2>
 
         <div style={{ display: 'flex', gap: 8, justifyContent: 'center', marginTop: 18, flexWrap: 'wrap' }}>
-          {[['Collecting Data','#06b6d4'],['Analyzing Patterns','#6366f1'],['Generating Insights','#8b5cf6']].map(([l,c])=>(
+          {[['Institution Boundaries','#06b6d4'],['OTP Verified','#6366f1'],['Multi-College RBAC','#8b5cf6']].map(([l,c])=>(
             <div key={l} style={{ padding: '5px 12px', borderRadius: 20, background: 'rgba(255,255,255,.08)', border: '1px solid rgba(255,255,255,.14)', display: 'flex', alignItems: 'center', gap: 5 }}>
               <div style={{ width: 6, height: 6, borderRadius: '50%', background: c, boxShadow: `0 0 5px ${c}` }} />
               <span style={{ fontSize: 11, color: 'rgba(255,255,255,.8)', fontWeight: 500 }}>{l}</span>

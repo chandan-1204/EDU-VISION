@@ -36,6 +36,8 @@ def create_access_token(
     user_id: uuid.UUID,
     role: UserRole,
     expires_delta: timedelta | None = None,
+    college_id: uuid.UUID | None = None,
+    status: str | None = None,
 ) -> str:
     """
     Create a signed JWT access token.
@@ -54,6 +56,12 @@ def create_access_token(
         "iat": now,
         "exp": now + expires_delta,
     }
+
+    if college_id is not None:
+        payload["college_id"] = str(college_id)
+
+    if status is not None:
+        payload["status"] = status
 
     return jwt.encode(
         payload,

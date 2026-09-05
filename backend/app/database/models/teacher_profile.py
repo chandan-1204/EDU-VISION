@@ -12,7 +12,10 @@ from sqlalchemy import (
     ForeignKey,
     String,
     Text,
+    UniqueConstraint,
 )
+
+from typing import TYPE_CHECKING
 
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import (
@@ -23,6 +26,9 @@ from sqlalchemy.orm import (
 
 from app.database.database import Base
 
+if TYPE_CHECKING:
+    from app.database.models.institution import Institution
+
 
 class ApprovalStatus(str, Enum):
     PENDING = "pending"
@@ -32,6 +38,11 @@ class ApprovalStatus(str, Enum):
 
 class TeacherProfile(Base):
     __tablename__ = "teacher_profiles"
+
+    __table_args__ = (
+        UniqueConstraint("college_id", "teacher_id", name="uq_teacher_profiles_college_teacher_id"),
+        {"extend_existing": True},
+    )
 
     id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True),
@@ -54,6 +65,21 @@ class TeacherProfile(Base):
     institution: Mapped[str] = mapped_column(
         String(200),
         nullable=False,
+    )
+
+    college_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("institutions.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+        comment="College / Institution affiliation.",
+    )
+
+    teacher_id: Mapped[str | None] = mapped_column(
+        String(50),
+        nullable=True,
+        index=True,
+        comment="VTU Teacher ID.",
     )
 
     bio: Mapped[str | None] = mapped_column(
@@ -80,4 +106,9 @@ class TeacherProfile(Base):
     user = relationship(
         "User",
         back_populates="teacher_profile",
+    )
+
+    college: Mapped["Institution | None"] = relationship(
+        "Institution",
+        back_populates="teacher_profiles",
     )

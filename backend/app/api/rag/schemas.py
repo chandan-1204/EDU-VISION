@@ -117,12 +117,20 @@ class AskRequest(BaseModel):
 class AskSourceResponse(BaseModel):
     """
     Source document metadata for RAG Ask endpoint.
+
+    Phase 29: Added optional `snippet` field — first 300 chars of the retrieved
+    chunk text, so the frontend can display an inline evidence excerpt.
+    Never fabricated — taken directly from the retrieved chunk content.
     """
 
     source: str
     page: int
     document_id: str | None = None
     score: float | None = None
+    snippet: Optional[str] = Field(
+        default=None,
+        description="First ~300 chars of the retrieved text chunk (evidence excerpt).",
+    )
 
 
 class DiagramResponse(BaseModel):
@@ -131,6 +139,10 @@ class DiagramResponse(BaseModel):
 
     Each diagram comes from an actual uploaded textbook page.
     Never fabricated.
+
+    Phase 29: Added optional `context_text` — surrounding page text stored
+    alongside each extracted figure. Shown as collapsible accordion in the
+    DiagramCard UI. Never fabricated.
     """
 
     diagram_id: str
@@ -142,6 +154,10 @@ class DiagramResponse(BaseModel):
     is_full_page: bool = False
     source_filename: Optional[str] = None
     relevance_score: float
+    context_text: Optional[str] = Field(
+        default=None,
+        description="Surrounding page text extracted near this figure.",
+    )
 
 
 class AskResponse(BaseModel):

@@ -5,7 +5,7 @@ Pydantic schemas for User responses.
 """
 
 import uuid
-from datetime import datetime
+from datetime import datetime, timezone
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field
 
@@ -51,6 +51,7 @@ class UserBase(BaseModel):
 class UserResponse(UserBase):
     """
     Public user response returned by the API.
+    Includes institution affiliation and student/teacher identity if present.
     """
 
     model_config = ConfigDict(from_attributes=True)
@@ -58,8 +59,67 @@ class UserResponse(UserBase):
     id: uuid.UUID
     is_active: bool
     is_verified: bool
-    created_at: datetime
-    updated_at: datetime
+    college_id: uuid.UUID | None = None
+    college_code: str | None = None
+    college_name: str | None = None
+    usn: str | None = None
+    branch: str | None = None
+    semester: int | None = None
+    section: str | None = None
+    teacher_id: str | None = None
+    status: str | None = None
+    created_at: datetime = Field(default_factory=datetime.utcnow)
+    updated_at: datetime = Field(default_factory=datetime.utcnow)
+
+    @classmethod
+    def from_user(cls, user: object) -> "UserResponse":
+        """Helper to construct UserResponse resolving relationships."""
+        college_id = getattr(user, "college_id", None)
+        inst = getattr(user, "institution", None)
+        college_code = getattr(inst, "code", None) if inst else None
+        college_name = getattr(inst, "name", None) if inst else None
+
+        sp = getattr(user, "student_profile", None)
+        usn = getattr(sp, "usn", None) if sp else None
+        branch = getattr(sp, "branch", None) if sp else None
+        semester = getattr(sp, "semester", None) if sp else None
+        section = getattr(sp, "section", None) if sp else None
+
+        tp = getattr(user, "teacher_profile", None)
+        teacher_id = getattr(tp, "teacher_id", None) if tp else None
+
+        user_status = getattr(user, "status", None)
+        if hasattr(user_status, "value"):
+            user_status = user_status.value
+
+        user_id = getattr(user, "id", None) or uuid.uuid4()
+        is_active = getattr(user, "is_active", True)
+        if is_active is None:
+            is_active = True
+        is_verified = getattr(user, "is_verified", False)
+        if is_verified is None:
+            is_verified = False
+
+        return cls(
+            id=user_id,
+            full_name=getattr(user, "full_name"),
+            email=getattr(user, "email"),
+            phone_number=getattr(user, "phone_number", None),
+            role=getattr(user, "role"),
+            is_active=is_active,
+            is_verified=is_verified,
+            college_id=college_id,
+            college_code=college_code,
+            college_name=college_name,
+            usn=usn,
+            branch=branch,
+            semester=semester,
+            section=section,
+            teacher_id=teacher_id,
+            status=user_status,
+            created_at=getattr(user, "created_at", None) or datetime.now(timezone.utc),
+            updated_at=getattr(user, "updated_at", None) or datetime.now(timezone.utc),
+        )
 
 
 # ---------------------------------------------------------------------

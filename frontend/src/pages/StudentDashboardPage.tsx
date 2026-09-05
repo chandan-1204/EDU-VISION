@@ -163,8 +163,24 @@ function WelcomeHero({ onNav, docCount }: { onNav: NavFn; docCount: number }) {
       <div style={{ position: 'absolute', bottom: -30, left: '40%', width: 160, height: 160, background: 'radial-gradient(circle,rgba(6,182,212,.2),transparent)', borderRadius: '50%', pointerEvents: 'none' }} />
       <div style={{ position: 'relative', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
         <div>
+          {/* College and Academic affiliation banner */}
+          {(user?.college_name || user?.college_code) && (
+            <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '3px 10px', borderRadius: 20, background: 'rgba(6,182,212,.15)', border: '1px solid rgba(6,182,212,.3)', color: '#38bdf8', fontSize: 11, fontWeight: 600, marginBottom: 8 }}>
+              <span>🏛️</span>
+              <span>{user.college_name || user.college_code}</span>
+              {user.branch && <span>• {user.branch}</span>}
+              {user.semester && <span>• Sem {user.semester}</span>}
+            </div>
+          )}
           <p style={{ fontSize: 13, color: 'rgba(148,163,184,.8)', marginBottom: 4 }}>{greeting}</p>
-          <h2 style={{ fontSize: 22, fontWeight: 800, color: '#fff', letterSpacing: '-0.4px', marginBottom: 6 }}>{firstName}!</h2>
+          <div style={{ display: 'flex', alignItems: 'baseline', gap: 10, marginBottom: 6 }}>
+            <h2 style={{ fontSize: 22, fontWeight: 800, color: '#fff', letterSpacing: '-0.4px', margin: 0 }}>{firstName}!</h2>
+            {user?.usn && (
+              <span style={{ fontSize: 12, fontWeight: 600, color: '#34d399', background: 'rgba(52,211,153,.12)', border: '1px solid rgba(52,211,153,.25)', padding: '2px 8px', borderRadius: 8, letterSpacing: '.5px' }}>
+                USN: {user.usn}
+              </span>
+            )}
+          </div>
           <p style={{ fontSize: 13.5, color: 'rgba(148,163,184,.85)', marginBottom: 16, lineHeight: 1.6, maxWidth: 340 }}>
             Your AI-powered study hub is ready. {docCount > 0
               ? <><strong style={{ color: '#06b6d4' }}>{docCount} document{docCount > 1 ? 's' : ''}</strong> loaded for RAG queries.</>
@@ -175,14 +191,15 @@ function WelcomeHero({ onNav, docCount }: { onNav: NavFn; docCount: number }) {
             <button onClick={() => onNav('testgen')} style={{ padding: '9px 18px', borderRadius: 11, border: '1.5px solid rgba(255,255,255,.2)', cursor: 'pointer', background: 'rgba(255,255,255,.08)', color: 'white', fontSize: 13, fontWeight: 600, fontFamily: 'Inter,sans-serif' }}>Generate Test</button>
           </div>
         </div>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 10, flexShrink: 0 }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 8, flexShrink: 0 }}>
           {[
+            ...(user?.college_code ? [{ label: 'College', value: user.college_code, color: '#38bdf8' }] : []),
             { label: 'Role', value: user?.role ?? '—', color: '#06b6d4' },
             { label: 'Docs', value: String(docCount), color: '#a78bfa' },
           ].map(s => (
-            <div key={s.label} style={{ padding: '8px 16px', borderRadius: 11, background: 'rgba(255,255,255,.09)', border: '1px solid rgba(255,255,255,.14)', textAlign: 'center' }}>
-              <div style={{ fontSize: 17, fontWeight: 800, color: s.color, textTransform: 'capitalize' }}>{s.value}</div>
-              <div style={{ fontSize: 10, color: 'rgba(148,163,184,.7)', marginTop: 1 }}>{s.label}</div>
+            <div key={s.label} style={{ padding: '7px 16px', borderRadius: 11, background: 'rgba(255,255,255,.09)', border: '1px solid rgba(255,255,255,.14)', textAlign: 'center' }}>
+              <div style={{ fontSize: 15, fontWeight: 800, color: s.color, textTransform: 'capitalize' }}>{s.value}</div>
+              <div style={{ fontSize: 9.5, color: 'rgba(148,163,184,.7)', marginTop: 1 }}>{s.label}</div>
             </div>
           ))}
         </div>

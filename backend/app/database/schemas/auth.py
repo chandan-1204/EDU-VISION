@@ -4,6 +4,8 @@ app/database/schemas/auth.py
 Authentication request and response schemas.
 """
 
+import uuid
+
 from pydantic import (
     BaseModel,
     ConfigDict,
@@ -46,6 +48,12 @@ class RegisterRequest(BaseModel):
         ...,
         min_length=8,
     )
+
+    college_id: uuid.UUID | None = None
+    usn: str | None = None
+    branch: str | None = None
+    semester: int | None = None
+    section: str | None = None
 
     @model_validator(mode="after")
     def validate_password(self):
@@ -120,10 +128,35 @@ class TokenPayload(BaseModel):
     """JWT payload."""
 
     sub: str
-
     role: UserRole
-
     exp: int
+    college_id: str | None = None
+    status: str | None = None
+
+
+# ---------------------------------------------------------------------
+# OTP Schemas
+# ---------------------------------------------------------------------
+
+
+class VerifyOTPRequest(BaseModel):
+    """Schema for email OTP verification."""
+    email: EmailStr
+    otp: str = Field(..., min_length=6, max_length=6, description="6-digit verification code")
+
+
+class ResendOTPRequest(BaseModel):
+    """Schema for requesting a new OTP."""
+    email: EmailStr
+
+
+class OTPResponse(BaseModel):
+    """Response returned after OTP operations."""
+    success: bool
+    message: str
+    status: str | None = None
+    account_status: str | None = None
+    is_verified: bool = False
 
 
 # ---------------------------------------------------------------------

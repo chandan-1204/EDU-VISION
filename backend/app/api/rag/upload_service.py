@@ -167,6 +167,7 @@ class UploadService:
             visibility=visibility,
             total_pages=total_pages,
             total_chunks=len(chunks),
+            college_id=getattr(current_user, "college_id", None),
         )
 
         # -------------------------------------------------------------

@@ -219,6 +219,8 @@ export interface AskSourceItem {
   page: number
   document_id?: string | null
   score?: number | null
+  /** Phase 29: First ~300 chars of the retrieved chunk — evidence excerpt. */
+  snippet?: string | null
 }
 
 export interface AskDiagram {
@@ -231,6 +233,8 @@ export interface AskDiagram {
   is_full_page: boolean
   source_filename?: string | null
   relevance_score: number
+  /** Phase 29: Surrounding page text extracted near this figure. */
+  context_text?: string | null
 }
 
 export interface AskResponse {
@@ -358,4 +362,77 @@ export const evaluateFullMockExam = (
   apiFetch<FullMockEvaluateResponse>('/rag/mock-exam/full/evaluate', {
     method: 'POST',
     body: JSON.stringify({ exam_paper, student_answers, document_id }),
+  })
+
+// ---------------------------------------------------------------------------
+// Phase 31: Identity, OTP & Provisioning APIs
+// ---------------------------------------------------------------------------
+
+export interface OTPResponse {
+  success: boolean
+  message: string
+  status: string
+}
+
+export interface StudentProvisionData {
+  full_name: string
+  email: string
+  usn: string
+  phone_number?: string
+  branch?: string
+  semester?: number
+  section?: string
+  college_id?: string
+}
+
+export interface TeacherProvisionData {
+  full_name: string
+  email: string
+  teacher_id: string
+  phone_number?: string
+  department?: string
+  designation?: string
+  college_id?: string
+}
+
+export interface AdminProvisionData {
+  full_name: string
+  email: string
+  college_id: string
+  phone_number?: string
+}
+
+/** POST /auth/verify-otp — verify OTP for invited or pending accounts */
+export const verifyOtp = (email: string, otp: string): Promise<OTPResponse> =>
+  apiFetch<OTPResponse>('/auth/verify-otp', {
+    method: 'POST',
+    body: JSON.stringify({ email, otp }),
+  })
+
+/** POST /auth/resend-otp — resend verification OTP */
+export const resendOtp = (email: string): Promise<OTPResponse> =>
+  apiFetch<OTPResponse>('/auth/resend-otp', {
+    method: 'POST',
+    body: JSON.stringify({ email }),
+  })
+
+/** POST /admin/provision/student — provision student account */
+export const provisionStudent = (data: StudentProvisionData): Promise<UserProfile> =>
+  apiFetch<UserProfile>('/admin/provision/student', {
+    method: 'POST',
+    body: JSON.stringify(data),
+  })
+
+/** POST /admin/provision/teacher — provision teacher account */
+export const provisionTeacher = (data: TeacherProvisionData): Promise<UserProfile> =>
+  apiFetch<UserProfile>('/admin/provision/teacher', {
+    method: 'POST',
+    body: JSON.stringify(data),
+  })
+
+/** PATCH /admin/users/:userId/status — update user status */
+export const updateUserStatus = (userId: string, status: string): Promise<UserProfile> =>
+  apiFetch<UserProfile>(`/admin/users/${userId}/status`, {
+    method: 'PATCH',
+    body: JSON.stringify({ status }),
   })

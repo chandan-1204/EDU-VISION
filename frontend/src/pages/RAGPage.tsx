@@ -111,6 +111,7 @@ export default function RAGPage({ onNav }: { onNav: NavFn }) {
 
   // ── Query + Answer ─────────────────────────────────────────────────────────
   const [query, setQuery]           = useState('')
+  const [marks, setMarks]           = useState<number | null>(null)
   const [searching, setSearching]   = useState(false)
   const [answer, setAnswer]         = useState<AskResponse | null>(null)
   const [queryError, setQueryError] = useState<string | null>(null)
@@ -118,6 +119,7 @@ export default function RAGPage({ onNav }: { onNav: NavFn }) {
   const [lastQuery, setLastQuery]   = useState('')
   const textareaRef                 = useRef<HTMLTextAreaElement>(null)
 
+  const MARKS_OPTIONS = [5, 6, 7, 8, 10]
   const FILTERS = ['All', 'Notes', 'PDFs', 'Question Papers', 'Books']
 
   useEffect(() => {
@@ -144,7 +146,7 @@ export default function RAGPage({ onNav }: { onNav: NavFn }) {
 
     const doc = activeDocIdx !== null ? docs[activeDocIdx] : null
     try {
-      const res = await ragAsk(q, doc?.id ?? null, 5, null)
+      const res = await ragAsk(q, doc?.id ?? null, 5, marks)
       setAnswer(res)
     } catch (err: unknown) {
       const msg = (err as Error)?.message
@@ -333,27 +335,50 @@ export default function RAGPage({ onNav }: { onNav: NavFn }) {
                 />
               </div>
 
-              <button
-                onClick={handleSearch}
-                disabled={searching || !query.trim()}
-                style={searchBtnStyle(searching || !query.trim())}
-              >
-                {searching ? (
-                  <>
-                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2" style={{ animation: 'spinSlow 1s linear infinite' }}>
-                      <circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>
-                    </svg>
-                    Searching…
-                  </>
-                ) : (
-                  <>
-                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2.5">
-                      <line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/>
-                    </svg>
-                    Search
-                  </>
-                )}
-              </button>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8, alignSelf: 'stretch' }}>
+                {/* Marks selector */}
+                <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+                  <button
+                    onClick={() => setMarks(null)}
+                    style={marksBtnStyle(marks === null, null)}
+                    title="Auto-detect marks level"
+                  >
+                    Auto
+                  </button>
+                  {MARKS_OPTIONS.map(m => (
+                    <button
+                      key={m}
+                      onClick={() => setMarks(prev => prev === m ? null : m)}
+                      style={marksBtnStyle(marks === m, m)}
+                      title={`Set ${m}-mark answer mode`}
+                    >
+                      {m}M
+                    </button>
+                  ))}
+                </div>
+
+                <button
+                  onClick={handleSearch}
+                  disabled={searching || !query.trim()}
+                  style={searchBtnStyle(searching || !query.trim())}
+                >
+                  {searching ? (
+                    <>
+                      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2" style={{ animation: 'spinSlow 1s linear infinite' }}>
+                        <circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>
+                      </svg>
+                      Searching…
+                    </>
+                  ) : (
+                    <>
+                      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2.5">
+                        <line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/>
+                      </svg>
+                      Search
+                    </>
+                  )}
+                </button>
+              </div>
             </div>
           </div>
 
@@ -406,28 +431,39 @@ export default function RAGPage({ onNav }: { onNav: NavFn }) {
                 <h2 style={{ fontSize: 20, fontWeight: 800, color: '#0f172a', marginBottom: 8, letterSpacing: '-0.3px' }}>
                   AI Tutor & VTU Exam Assistant
                 </h2>
-                <p style={{ fontSize: 14.5, color: '#64748b', maxWidth: 520, margin: '0 auto 24px', lineHeight: 1.7 }}>
+                <p style={{ fontSize: 14.5, color: '#64748b', maxWidth: 520, margin: '0 auto 10px', lineHeight: 1.7 }}>
                   Ask questions to get comprehensive, scheme-aligned answers backed by your actual uploaded textbooks, notes, and exam papers.
                 </p>
+                <p style={{ fontSize: 12.5, color: '#94a3b8', maxWidth: 480, margin: '0 auto 24px', lineHeight: 1.6 }}>
+                  Use the <strong style={{ color: '#6366f1' }}>Auto / 5M / 6M / 8M / 10M</strong> selector to control answer depth.
+                  Sources, textbook figures, and study intelligence are shown automatically.
+                </p>
 
-                <div style={{ display: 'flex', gap: 10, justifyContent: 'center', flexWrap: 'wrap', maxWidth: 640, margin: '0 auto' }}>
+                <div style={{ display: 'flex', gap: 10, justifyContent: 'center', flexWrap: 'wrap', maxWidth: 680, margin: '0 auto' }}>
                   {[
-                    'Explain morphological erosion and dilation with diagrams',
-                    'Differentiate between opening and closing operations',
-                    'What is a structuring element in binary image processing?',
-                  ].map((example, i) => (
+                    { q: 'Explain morphological erosion and dilation with diagrams', cat: 'Morphology' },
+                    { q: 'What is a structuring element in binary image processing?', cat: 'Theory' },
+                    { q: 'Differentiate between image opening and closing operations', cat: 'Compare' },
+                    { q: 'Explain edge detection using Sobel operator with example', cat: 'Edge Detection' },
+                    { q: 'What is the hit-or-miss transformation in morphology?', cat: 'Advanced' },
+                  ].map((item, i) => (
                     <button
                       key={i}
-                      onClick={() => { setQuery(example); textareaRef.current?.focus() }}
+                      onClick={() => { setQuery(item.q); textareaRef.current?.focus() }}
                       style={{
                         padding: '8px 14px', borderRadius: 10, border: '1px solid rgba(99,102,241,.25)',
                         background: 'rgba(99,102,241,.04)', color: '#4f46e5', fontSize: 12.5, fontWeight: 500,
                         cursor: 'pointer', fontFamily: 'Inter,sans-serif', transition: 'all .15s',
+                        textAlign: 'left',
                       }}
-                      onMouseEnter={e => { e.currentTarget.style.background = 'rgba(99,102,241,.08)' }}
+                      onMouseEnter={e => { e.currentTarget.style.background = 'rgba(99,102,241,.09)' }}
                       onMouseLeave={e => { e.currentTarget.style.background = 'rgba(99,102,241,.04)' }}
                     >
-                      💡 {example}
+                      <span style={{
+                        fontSize: 9.5, fontWeight: 700, color: '#94a3b8',
+                        letterSpacing: '.3px', textTransform: 'uppercase', display: 'block', marginBottom: 2,
+                      }}>{item.cat}</span>
+                      {item.q}
                     </button>
                   ))}
                 </div>
@@ -445,6 +481,7 @@ export default function RAGPage({ onNav }: { onNav: NavFn }) {
 
                   {/* Header & Metadata Badges */}
                   <div style={{ marginBottom: 20 }}>
+                    {/* VTU context chips row */}
                     <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginBottom: 12 }}>
                       <span style={{
                         fontSize: 12, fontWeight: 800, color: '#6366f1',
@@ -460,12 +497,13 @@ export default function RAGPage({ onNav }: { onNav: NavFn }) {
                       {answer.question_type && <Chip color="#10b981">{answer.question_type}</Chip>}
                     </div>
 
-                    {/* Full Question Banner */}
+                    {/* Question Banner */}
                     {lastQuery && (
                       <div style={{
                         padding: '14px 18px', borderRadius: 12,
                         background: 'rgba(248,250,252,.9)', border: '1.5px solid rgba(226,232,240,.9)',
                         borderLeft: '4px solid #6366f1',
+                        marginBottom: 12,
                       }}>
                         <div style={{ fontSize: 11, fontWeight: 800, color: '#94a3b8', textTransform: 'uppercase', letterSpacing: '.5px', marginBottom: 4 }}>
                           Question
@@ -475,6 +513,54 @@ export default function RAGPage({ onNav }: { onNav: NavFn }) {
                         </h1>
                       </div>
                     )}
+
+                    {/* VTU Exam Context Banner */}
+                    <div style={{
+                      display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center',
+                      padding: '10px 14px', borderRadius: 10,
+                      background: 'linear-gradient(135deg, rgba(6,182,212,.05), rgba(99,102,241,.05))',
+                      border: '1px solid rgba(99,102,241,.12)',
+                    }}>
+                      <span style={{ fontSize: 10.5, fontWeight: 700, color: '#64748b', textTransform: 'uppercase', letterSpacing: '.4px' }}>
+                        Exam context:
+                      </span>
+                      {answer.marks && (
+                        <span style={{
+                          fontSize: 12, fontWeight: 700, color: '#f59e0b',
+                          background: 'rgba(245,158,11,.12)', border: '1px solid rgba(245,158,11,.3)',
+                          padding: '2px 10px', borderRadius: 20,
+                        }}>
+                          ★ {answer.marks}-mark answer
+                        </span>
+                      )}
+                      {answer.question_type && (
+                        <span style={{
+                          fontSize: 12, fontWeight: 600, color: '#10b981',
+                          background: 'rgba(16,185,129,.1)', border: '1px solid rgba(16,185,129,.25)',
+                          padding: '2px 10px', borderRadius: 20,
+                        }}>
+                          {answer.question_type}
+                        </span>
+                      )}
+                      {answer.module && (
+                        <span style={{
+                          fontSize: 12, fontWeight: 600, color: '#8b5cf6',
+                          background: 'rgba(139,92,246,.1)', border: '1px solid rgba(139,92,246,.25)',
+                          padding: '2px 10px', borderRadius: 20,
+                        }}>
+                          {answer.module}
+                        </span>
+                      )}
+                      {answer.sources?.length > 0 && (
+                        <span style={{
+                          fontSize: 12, fontWeight: 600, color: '#3b82f6',
+                          background: 'rgba(59,130,246,.1)', border: '1px solid rgba(59,130,246,.25)',
+                          padding: '2px 10px', borderRadius: 20,
+                        }}>
+                          {answer.sources.length} source{answer.sources.length !== 1 ? 's' : ''} retrieved
+                        </span>
+                      )}
+                    </div>
                   </div>
 
                   {/* ── Structured Answer Content ── */}
@@ -781,3 +867,23 @@ const uploadBtnStyle: React.CSSProperties = {
   justifyContent: 'center',
   gap: 6,
 }
+
+/** Phase 29: Marks selector toggle buttons */
+const marksBtnStyle = (active: boolean, marks: number | null): React.CSSProperties => ({
+  padding: '4px 10px',
+  borderRadius: 20,
+  border: active
+    ? '1.5px solid rgba(99,102,241,.6)'
+    : '1.5px solid rgba(226,232,240,.9)',
+  background: active
+    ? 'linear-gradient(135deg, rgba(99,102,241,.16), rgba(6,182,212,.12))'
+    : 'rgba(248,250,252,.8)',
+  color: active ? '#4f46e5' : '#64748b',
+  fontSize: 11.5,
+  fontWeight: active ? 700 : 500,
+  fontFamily: 'Inter,sans-serif',
+  cursor: 'pointer',
+  transition: 'all .15s',
+  boxShadow: active ? '0 1px 6px rgba(99,102,241,.18)' : 'none',
+  whiteSpace: 'nowrap' as const,
+})

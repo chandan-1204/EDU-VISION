@@ -12,13 +12,18 @@ from app.api.auth.dependencies import get_current_active_user
 from app.api.auth.service import (
     login_user,
     register_user,
+    resend_account_otp,
+    verify_account_otp,
 )
 from app.database.database import get_db
 from app.database.models.user import User
 from app.database.schemas.auth import (
     LoginRequest,
+    OTPResponse,
     RegisterRequest,
+    ResendOTPRequest,
     TokenResponse,
+    VerifyOTPRequest,
 )
 from app.database.schemas.user import UserResponse
 
@@ -46,6 +51,49 @@ def register(
     """
 
     return register_user(
+        db,
+        payload,
+    )
+
+
+# ---------------------------------------------------------------------
+# OTP Verification & Resend
+# ---------------------------------------------------------------------
+
+
+@router.post(
+    "/verify-otp",
+    response_model=OTPResponse,
+    summary="Verify registration / invitation OTP",
+)
+def verify_otp(
+    payload: VerifyOTPRequest,
+    db: Session = Depends(get_db),
+):
+    """
+    Verify OTP code for an invited or pending account.
+    """
+
+    return verify_account_otp(
+        db,
+        payload,
+    )
+
+
+@router.post(
+    "/resend-otp",
+    response_model=OTPResponse,
+    summary="Resend verification OTP",
+)
+def resend_otp(
+    payload: ResendOTPRequest,
+    db: Session = Depends(get_db),
+):
+    """
+    Resend verification OTP code to the user's email.
+    """
+
+    return resend_account_otp(
         db,
         payload,
     )
@@ -121,6 +169,6 @@ def get_current_profile(
     Return the authenticated user's profile.
     """
 
-    return UserResponse.model_validate(
+    return UserResponse.from_user(
         current_user
     )

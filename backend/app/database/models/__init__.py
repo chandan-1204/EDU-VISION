@@ -3,6 +3,8 @@ from .email_otp import EmailOTP
 from .teacher_profile import TeacherProfile
 from .document import Document
 from .diagram import Diagram
+from .institution import Institution
+from .student_profile import StudentProfile
 
 __all__ = [
     "User",
@@ -11,4 +13,6 @@ __all__ = [
     "TeacherProfile",
     "Document",
     "Diagram",
+    "Institution",
+    "StudentProfile",
 ]

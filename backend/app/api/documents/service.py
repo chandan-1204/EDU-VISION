@@ -49,6 +49,7 @@ class DocumentService:
         visibility: str = "private",
         total_pages: int | None = None,
         total_chunks: int | None = None,
+        college_id: uuid.UUID | None = None,
     ) -> Document:
         """
         Create a document record.
@@ -69,6 +70,7 @@ class DocumentService:
             visibility=visibility,
             total_pages=total_pages,
             total_chunks=total_chunks,
+            college_id=college_id,
         )
 
     # -----------------------------------------------------------------

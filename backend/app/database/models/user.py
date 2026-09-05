@@ -10,15 +10,17 @@ from __future__ import annotations
 import uuid
 from typing import TYPE_CHECKING
 
-from sqlalchemy import Boolean, DateTime, Enum as PgEnum, String, func
+from sqlalchemy import Boolean, DateTime, Enum as PgEnum, ForeignKey, String, func
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from app.core.roles import UserRole
+from app.core.roles import AccountStatus, UserRole
 from app.database.database import Base
 
 
 if TYPE_CHECKING:
+    from app.database.models.institution import Institution
+    from app.database.models.student_profile import StudentProfile
     from app.database.models.teacher_profile import TeacherProfile
 
 
@@ -107,6 +109,23 @@ class User(Base):
         server_default="false",
     )
 
+    status: Mapped[AccountStatus] = mapped_column(
+        String(20),
+        default=AccountStatus.ACTIVE,
+        server_default=AccountStatus.ACTIVE.value,
+        nullable=False,
+        index=True,
+        comment="Lifecycle state of the user account.",
+    )
+
+    college_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("institutions.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+        comment="College / Institution affiliation.",
+    )
+
     # -----------------------------------------------------------------
     # Timestamps
     # -----------------------------------------------------------------
@@ -127,6 +146,18 @@ class User(Base):
     # -----------------------------------------------------------------
     # Relationships
     # -----------------------------------------------------------------
+
+    institution: Mapped["Institution | None"] = relationship(
+        "Institution",
+        back_populates="users",
+    )
+
+    student_profile: Mapped["StudentProfile | None"] = relationship(
+        "StudentProfile",
+        back_populates="user",
+        uselist=False,
+        cascade="all, delete-orphan",
+    )
 
     teacher_profile: Mapped["TeacherProfile | None"] = relationship(
         "TeacherProfile",

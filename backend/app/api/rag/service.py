@@ -178,12 +178,28 @@ class RAGService:
             doc_id_val = item.get("document_id")
             score_val = item.get("score")
 
+            # Phase 29: Include the first ~300 chars of the chunk text as an evidence
+            # snippet so the frontend can display inline textbook excerpts.
+            raw_content = item.get("content", "") or ""
+            snippet_val: str | None = None
+            if isinstance(raw_content, str) and raw_content.strip():
+                # Truncate at a sentence boundary where possible
+                trimmed = raw_content.strip()[:350]
+                last_period = max(trimmed.rfind(".", 0, 300), trimmed.rfind("\n", 0, 300))
+                if last_period > 80:
+                    snippet_val = trimmed[:last_period + 1].strip()
+                else:
+                    snippet_val = trimmed[:300].strip()
+                if len(raw_content.strip()) > len(snippet_val):
+                    snippet_val = snippet_val + "…"
+
             sources.append(
                 AskSourceResponse(
                     source=str(source_name),
                     page=page_num,
                     document_id=str(doc_id_val) if doc_id_val else None,
                     score=float(score_val) if score_val is not None else None,
+                    snippet=snippet_val,
                 )
             )
 
@@ -204,6 +220,8 @@ class RAGService:
                         is_full_page=bool(d.get("is_full_page", False)),
                         source_filename=d.get("source_filename"),
                         relevance_score=float(d.get("relevance_score", 0.0)),
+                        # Phase 29: expose surrounding page text for DiagramCard
+                        context_text=d.get("context_text") or None,
                     )
                 )
             except Exception:
