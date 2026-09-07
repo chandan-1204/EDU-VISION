@@ -513,3 +513,74 @@ export const updateUserStatus = (userId: string, status: string): Promise<UserPr
     method: 'PATCH',
     body: JSON.stringify({ status }),
   })
+
+// ---------------------------------------------------------------------------
+// Phase 33: Student Performance Intelligence Profile
+// ---------------------------------------------------------------------------
+
+export interface TopicPerformanceMetric {
+  topic: string
+  attempts: number
+  questions_attempted: number
+  average_score: number | null
+  accuracy_percentage: number | null
+  /** 'strong' | 'moderate' | 'weak' | 'insufficient_data' */
+  strength_indicator: string
+  trend: string | null
+}
+
+/**
+ * StudentPerformanceProfile — matches backend Phase 33 Pydantic schema.
+ *
+ * All core metric fields are nullable: null means no data exists,
+ * not that the student scored zero.
+ *
+ * The improvement_trend_explanation field always contains a human-readable
+ * sentence explaining how the trend was calculated and its data basis.
+ */
+export interface StudentPerformanceProfile {
+  // Identity
+  student_id: string
+  full_name: string
+  usn: string | null
+  branch: string | null
+  semester: number | null
+  college_id: string | null
+  college_name: string | null
+
+  // Activity
+  total_attempts: number
+  total_questions_attempted: number
+  /** 'none' | 'limited' | 'sufficient' */
+  data_availability: string
+
+  // Core Metrics (null = no data)
+  overall_performance_score: number | null
+  average_mock_score: number | null
+  recent_performance_score: number | null
+  scheme_alignment_score: number | null
+  answer_quality_average: number | null
+  consistency_score: number | null
+
+  // Trend
+  /** 'improving' | 'stable' | 'declining' | 'insufficient_data' */
+  improvement_trend: string
+  improvement_trend_explanation: string
+
+  // Breakdowns
+  topic_performance: TopicPerformanceMetric[]
+  strong_areas: string[]
+  areas_needing_attention: string[]
+
+  // Meta
+  profile_generated_at: string
+  most_recent_attempt_at: string | null
+}
+
+/**
+ * GET /students/me/performance-profile
+ * Fetch the authenticated student's Performance Intelligence Profile.
+ * Returns null metrics when no evaluation attempts exist.
+ */
+export const getPerformanceProfile = (): Promise<StudentPerformanceProfile> =>
+  apiFetch<StudentPerformanceProfile>('/students/me/performance-profile')

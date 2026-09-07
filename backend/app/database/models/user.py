@@ -22,6 +22,7 @@ if TYPE_CHECKING:
     from app.database.models.institution import Institution
     from app.database.models.student_profile import StudentProfile
     from app.database.models.teacher_profile import TeacherProfile
+    from app.database.models.evaluation_attempt import EvaluationAttempt
 
 
 __all__ = ["User"]
@@ -164,6 +165,14 @@ class User(Base):
         back_populates="user",
         uselist=False,
         cascade="all, delete-orphan",
+    )
+
+    evaluation_attempts: Mapped[list["EvaluationAttempt"]] = relationship(
+        "EvaluationAttempt",
+        foreign_keys="EvaluationAttempt.student_id",
+        back_populates="student",
+        cascade="all, delete-orphan",
+        order_by="EvaluationAttempt.submitted_at.desc()",
     )
 
     # -----------------------------------------------------------------

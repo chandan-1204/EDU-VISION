@@ -5,6 +5,7 @@ from .document import Document
 from .diagram import Diagram
 from .institution import Institution
 from .student_profile import StudentProfile
+from .evaluation_attempt import EvaluationAttempt
 
 __all__ = [
     "User",
@@ -15,4 +16,5 @@ __all__ = [
     "Diagram",
     "Institution",
     "StudentProfile",
+    "EvaluationAttempt",
 ]

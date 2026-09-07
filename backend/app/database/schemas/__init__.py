@@ -10,6 +10,7 @@ from .provisioning import (
     AdminProvisionRequest,
     UpdateUserStatusRequest,
 )
+from .performance_profile import StudentPerformanceProfile, TopicPerformanceMetric
 
 __all__ = [
     "DocumentResponse",
@@ -22,4 +23,6 @@ __all__ = [
     "TeacherProvisionRequest",
     "AdminProvisionRequest",
     "UpdateUserStatusRequest",
-]
+    "StudentPerformanceProfile",
+    "TopicPerformanceMetric",
+]

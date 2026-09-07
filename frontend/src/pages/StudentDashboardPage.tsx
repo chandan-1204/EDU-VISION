@@ -29,11 +29,13 @@ import {
   getExamReadiness,
   getFinalRevision,
   listDocuments,
+  getPerformanceProfile,
   type PerformanceSummary,
   type AdaptiveRecommendations,
   type ExamReadiness,
   type FinalRevision,
   type DocumentList,
+  type StudentPerformanceProfile,
 } from '../services/api'
 
 type NavFn = (p: string) => void
@@ -548,8 +550,217 @@ function NextActions({ perf, ready, onNav }: { perf: AsyncState<PerformanceSumma
 }
 
 // ---------------------------------------------------------------------------
-// Main StudentDashboardPage
+// Phase 33 — Performance Intelligence Section
 // ---------------------------------------------------------------------------
+
+function TrendBadge({ trend }: { trend: string }) {
+  const cfg: Record<string, { bg: string; color: string; icon: string; label: string }> = {
+    improving:          { bg: '#dcfce7', color: '#15803d', icon: '📈', label: 'Improving' },
+    stable:             { bg: '#f1f5f9', color: '#475569', icon: '➡️', label: 'Stable' },
+    declining:          { bg: '#fee2e2', color: '#b91c1c', icon: '📉', label: 'Needs attention' },
+    insufficient_data:  { bg: '#fef9c3', color: '#854d0e', icon: '⏳', label: 'Insufficient data' },
+  }
+  const c = cfg[trend] ?? cfg['stable']
+  return (
+    <span style={{ display:'inline-flex', alignItems:'center', gap:4, padding:'2px 10px', borderRadius:20, background:c.bg, color:c.color, fontSize:12, fontWeight:700 }}>
+      {c.icon} {c.label}
+    </span>
+  )
+}
+
+function MetricTile({ label, value, note, color = '#6366f1' }: { label: string; value: string; note?: string; color?: string }) {
+  return (
+    <div style={{ background:'#f8fafc', borderRadius:12, padding:'14px 16px', border:'1px solid #e2e8f0' }}>
+      <div style={{ fontSize:11, fontWeight:700, color:'#94a3b8', textTransform:'uppercase', letterSpacing:'.4px', marginBottom:4 }}>{label}</div>
+      <div style={{ fontSize:22, fontWeight:800, color, letterSpacing:'-0.5px' }}>{value}</div>
+      {note && <div style={{ fontSize:11, color:'#94a3b8', marginTop:3 }}>{note}</div>}
+    </div>
+  )
+}
+
+function StrengthChip({ label, kind }: { label: string; kind: 'strong' | 'weak' }) {
+  const strong = kind === 'strong'
+  return (
+    <span style={{
+      display:'inline-block', padding:'3px 10px', borderRadius:20, fontSize:11, fontWeight:700,
+      background: strong ? '#dcfce7' : '#fee2e2',
+      color:      strong ? '#15803d' : '#b91c1c',
+      border:     strong ? '1px solid #bbf7d0' : '1px solid #fecaca',
+    }}>
+      {strong ? '✓' : '⚠'} {label}
+    </span>
+  )
+}
+
+function PerformanceIntelligenceSection({
+  state,
+  onRetry,
+}: {
+  state: AsyncState<StudentPerformanceProfile>
+  onRetry: () => void
+}) {
+  if (state.status === 'idle') return null
+
+  if (state.status === 'loading') {
+    return (
+      <GCard style={{ gridColumn: 'span 12', padding: 28 }}>
+        <CardTitle emoji="🧠">Performance Intelligence Profile</CardTitle>
+        <SkeletonCard />
+      </GCard>
+    )
+  }
+
+  if (state.status === 'error') {
+    return (
+      <GCard style={{ gridColumn: 'span 12', padding: 28 }}>
+        <CardTitle emoji="🧠">Performance Intelligence Profile</CardTitle>
+        <div style={{ color: '#ef4444', fontSize: 13 }}>
+          Could not load performance profile.
+          <button onClick={onRetry} style={{ marginLeft: 10, fontSize: 12, color: '#6366f1', background: 'none', border: 'none', cursor: 'pointer', textDecoration: 'underline' }}>Retry</button>
+        </div>
+      </GCard>
+    )
+  }
+
+  const p = state.data
+
+  const fmt = (v: number | null, suffix = '%') =>
+    v === null ? <span style={{ color: '#94a3b8', fontSize: 14 }}>—</span> : `${v.toFixed(1)}${suffix}`
+
+  return (
+    <GCard style={{ gridColumn: 'span 12', padding: 28 }}>
+      {/* Header row */}
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 20, flexWrap: 'wrap', gap: 10 }}>
+        <div>
+          <CardTitle emoji="🧠">Performance Intelligence Profile</CardTitle>
+          <div style={{ fontSize: 12, color: '#64748b', marginTop: -8 }}>
+            {p.data_availability === 'none'
+              ? 'No evaluation attempts found. Complete a mock exam to see your profile.'
+              : p.data_availability === 'limited'
+              ? `Based on ${p.total_attempts} evaluation attempt${p.total_attempts !== 1 ? 's' : ''} — limited data.`
+              : `Based on ${p.total_attempts} evaluation attempts.`}
+          </div>
+        </div>
+        <TrendBadge trend={p.improvement_trend} />
+      </div>
+
+      {p.data_availability === 'none' ? (
+        <div style={{ padding: '32px 0', textAlign: 'center', color: '#94a3b8' }}>
+          <div style={{ fontSize: 36, marginBottom: 10 }}>📝</div>
+          <div style={{ fontSize: 14, fontWeight: 600 }}>No performance data yet</div>
+          <div style={{ fontSize: 12, marginTop: 6 }}>Take a mock exam and submit an answer evaluation to start building your profile.</div>
+        </div>
+      ) : (
+        <>
+          {/* Metric tiles */}
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))', gap: 12, marginBottom: 20 }}>
+            <MetricTile
+              label="Overall Score"
+              value={p.overall_performance_score !== null ? `${p.overall_performance_score.toFixed(1)}%` : '—'}
+              note={p.overall_performance_score !== null ? 'All-time marks obtained / total' : 'No data'}
+              color="#6366f1"
+            />
+            <MetricTile
+              label="Recent Score"
+              value={p.recent_performance_score !== null ? `${p.recent_performance_score.toFixed(1)}%` : '—'}
+              note={`Last ${Math.min(3, p.total_attempts)} attempt${p.total_attempts !== 1 ? 's' : ''}`}
+              color="#06b6d4"
+            />
+            <MetricTile
+              label="Avg Mock Score"
+              value={p.average_mock_score !== null ? `${p.average_mock_score.toFixed(1)}%` : '—'}
+              note="Mean of per-attempt scores"
+              color="#8b5cf6"
+            />
+            <MetricTile
+              label="Consistency"
+              value={p.consistency_score !== null ? `${p.consistency_score.toFixed(1)}%` : '—'}
+              note={p.consistency_score !== null ? '100 − score std deviation' : '≥2 attempts needed'}
+              color="#10b981"
+            />
+            {p.scheme_alignment_score !== null && (
+              <MetricTile
+                label="Scheme Alignment"
+                value={`${p.scheme_alignment_score.toFixed(1)}%`}
+                note="Avg evaluation coverage"
+                color="#f59e0b"
+              />
+            )}
+          </div>
+
+          {/* Trend explanation */}
+          <div style={{ background: '#f8fafc', borderRadius: 10, padding: '10px 14px', fontSize: 12, color: '#475569', marginBottom: 20, borderLeft: '3px solid #6366f1' }}>
+            {p.improvement_trend_explanation}
+          </div>
+
+          {/* Strong/Weak areas */}
+          {(p.strong_areas.length > 0 || p.areas_needing_attention.length > 0) && (
+            <div style={{ display: 'flex', gap: 24, flexWrap: 'wrap', marginBottom: 16 }}>
+              {p.strong_areas.length > 0 && (
+                <div>
+                  <div style={{ fontSize: 11, fontWeight: 700, color: '#15803d', textTransform: 'uppercase', letterSpacing: '.3px', marginBottom: 6 }}>Strong Areas</div>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                    {p.strong_areas.slice(0, 5).map(t => <StrengthChip key={t} label={t} kind="strong" />)}
+                  </div>
+                </div>
+              )}
+              {p.areas_needing_attention.length > 0 && (
+                <div>
+                  <div style={{ fontSize: 11, fontWeight: 700, color: '#b91c1c', textTransform: 'uppercase', letterSpacing: '.3px', marginBottom: 6 }}>Areas Needing Attention</div>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                    {p.areas_needing_attention.slice(0, 5).map(t => <StrengthChip key={t} label={t} kind="weak" />)}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Topic performance table */}
+          {p.topic_performance.length > 0 && (
+            <div>
+              <div style={{ fontSize: 11, fontWeight: 700, color: '#64748b', textTransform: 'uppercase', letterSpacing: '.3px', marginBottom: 8 }}>Topic Breakdown</div>
+              <div style={{ overflowX: 'auto' }}>
+                <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
+                  <thead>
+                    <tr style={{ background: '#f1f5f9' }}>
+                      {['Topic', 'Attempts', 'Accuracy', 'Strength', 'Trend'].map(h => (
+                        <th key={h} style={{ padding: '8px 12px', textAlign: 'left', fontWeight: 700, color: '#475569', fontSize: 11, letterSpacing: '.2px' }}>{h}</th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {p.topic_performance.slice(0, 10).map((t, i) => (
+                      <tr key={t.topic} style={{ background: i % 2 === 0 ? '#fff' : '#f8fafc', borderBottom: '1px solid #e2e8f0' }}>
+                        <td style={{ padding: '8px 12px', fontWeight: 600, color: '#0f172a' }}>{t.topic}</td>
+                        <td style={{ padding: '8px 12px', color: '#64748b' }}>{t.attempts}</td>
+                        <td style={{ padding: '8px 12px', fontWeight: 700, color: t.accuracy_percentage !== null ? (t.accuracy_percentage >= 75 ? '#15803d' : t.accuracy_percentage >= 50 ? '#d97706' : '#b91c1c') : '#94a3b8' }}>
+                          {t.accuracy_percentage !== null ? `${t.accuracy_percentage.toFixed(1)}%` : '—'}
+                        </td>
+                        <td style={{ padding: '8px 12px' }}>
+                          <span style={{
+                            display:'inline-block', padding:'2px 8px', borderRadius:10, fontSize:10, fontWeight:700,
+                            background: t.strength_indicator === 'strong' ? '#dcfce7' : t.strength_indicator === 'moderate' ? '#fef9c3' : t.strength_indicator === 'weak' ? '#fee2e2' : '#f1f5f9',
+                            color:      t.strength_indicator === 'strong' ? '#15803d' : t.strength_indicator === 'moderate' ? '#854d0e' : t.strength_indicator === 'weak' ? '#b91c1c' : '#475569',
+                          }}>
+                            {t.strength_indicator.replace('_', ' ')}
+                          </span>
+                        </td>
+                        <td style={{ padding: '8px 12px', color: '#64748b', fontSize: 11 }}>
+                          {t.trend ? { improving: '📈', stable: '➡️', declining: '📉' }[t.trend] ?? '—' : '—'}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+        </>
+      )}
+    </GCard>
+  )
+}
+
 
 export default function StudentDashboardPage({ onNav }: { onNav: NavFn }) {
   const { user } = useAuth()
@@ -561,6 +772,7 @@ export default function StudentDashboardPage({ onNav }: { onNav: NavFn }) {
   const [revState,    setRevState]    = useState<AsyncState<FinalRevision>>({ status: 'idle' })
   const [docsState,   setDocsState]   = useState<AsyncState<DocumentList>>({ status: 'idle' })
   const [docCount,    setDocCount]    = useState(0)
+  const [intelState,  setIntelState]  = useState<AsyncState<StudentPerformanceProfile>>({ status: 'idle' })
 
   // ── Fetch helpers ───────────────────────────────────────────────────────────
   const fetchPerformance = useCallback(async () => {
@@ -622,6 +834,20 @@ export default function StudentDashboardPage({ onNav }: { onNav: NavFn }) {
     }
   }, [])
 
+  const fetchIntelProfile = useCallback(async () => {
+    setIntelState({ status: 'loading' })
+    try {
+      const data = await getPerformanceProfile()
+      setIntelState({ status: 'success', data })
+    } catch (e) {
+      if ((e instanceof Error) && (e.message.includes('__401__') || e.message.includes('__403__'))) {
+        setIntelState({ status: 'idle' })
+      } else {
+        setIntelState({ status: 'error', message: (e instanceof Error ? e.message : 'Failed') })
+      }
+    }
+  }, [])
+
   // ── Initial load ────────────────────────────────────────────────────────────
   useEffect(() => {
     fetchDocuments()
@@ -629,6 +855,7 @@ export default function StudentDashboardPage({ onNav }: { onNav: NavFn }) {
     fetchReadiness()
     fetchRecommendations()
     fetchRevision()
+    fetchIntelProfile()
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── Guard: only students should reach this page ─────────────────────────────
@@ -659,6 +886,9 @@ export default function StudentDashboardPage({ onNav }: { onNav: NavFn }) {
 
         {/* Documents — spans 4 cols */}
         <DocumentsSection state={docsState} onRetry={fetchDocuments} onNav={onNav} />
+
+        {/* Performance Intelligence — Phase 33, full width */}
+        <PerformanceIntelligenceSection state={intelState} onRetry={fetchIntelProfile} />
 
         {/* Performance — 6 cols */}
         <PerformanceSection state={perfState} onRetry={fetchPerformance} onNav={onNav} />

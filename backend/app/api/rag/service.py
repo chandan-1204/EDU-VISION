@@ -328,13 +328,46 @@ class RAGService:
                     detail=f"Access denied to document '{document_id}'",
                 )
 
-        return self.pipeline.evaluate_mock_answer(
+        result = self.pipeline.evaluate_mock_answer(
             question=question,
             maximum_marks=maximum_marks,
             student_answer=student_answer,
             document_id=document_id,
             user_id=user_id,
         )
+
+        # ── Phase 33: Persist attempt for authenticated students ───────────
+        if current_user is not None and db is not None:
+            from app.core.roles import UserRole
+            if getattr(current_user, "role", None) == UserRole.STUDENT:
+                try:
+                    from app.ai.question_analyzer import analyze_question
+                    from app.database.repositories.evaluation_attempt_repository import record_attempt
+                    analysis = analyze_question(question)
+                    record_attempt(
+                        db,
+                        student_id=current_user.id,
+                        college_id=getattr(current_user, "college_id", None),
+                        question=question,
+                        maximum_marks=maximum_marks,
+                        estimated_marks=int(result.get("estimated_marks", 0) or 0),
+                        score_percentage=float(result.get("score_percentage", 0.0) or 0.0),
+                        subject=analysis.subject,
+                        module=analysis.module,
+                        topic=analysis.topic,
+                        question_type=analysis.question_type,
+                        evaluation=result.get("evaluation") or {},
+                        feedback=result.get("feedback") or {},
+                        attempt_source="mock_single",
+                    )
+                except Exception as _e:
+                    # Silently ignore persistence errors — never break evaluation
+                    import logging as _log
+                    _log.getLogger(__name__).warning(
+                        "Phase 33: Failed to persist evaluation attempt: %s", _e
+                    )
+
+        return result
 
     def track_student_performance(
         self,
@@ -431,12 +464,47 @@ class RAGService:
                     detail=f"Access denied to document '{document_id}'",
                 )
 
-        return self.pipeline.evaluate_full_mock_exam(
+        result = self.pipeline.evaluate_full_mock_exam(
             exam_paper=exam_paper,
             student_answers=student_answers,
             document_id=document_id,
             user_id=user_id,
         )
+
+        # ── Phase 33: Persist each question evaluation for authenticated students
+        if current_user is not None and db is not None:
+            from app.core.roles import UserRole
+            if getattr(current_user, "role", None) == UserRole.STUDENT:
+                try:
+                    from app.ai.question_analyzer import analyze_question
+                    from app.database.repositories.evaluation_attempt_repository import record_attempt
+                    question_evals = result.get("question_evaluations") or []
+                    for qe in question_evals:
+                        q_text = str(qe.get("question", ""))
+                        analysis = analyze_question(q_text)
+                        record_attempt(
+                            db,
+                            student_id=current_user.id,
+                            college_id=getattr(current_user, "college_id", None),
+                            question=q_text,
+                            maximum_marks=int(qe.get("maximum_marks", 10) or 10),
+                            estimated_marks=int(qe.get("estimated_marks", 0) or 0),
+                            score_percentage=float(qe.get("score_percentage", 0.0) or 0.0),
+                            subject=analysis.subject,
+                            module=analysis.module,
+                            topic=analysis.topic,
+                            question_type=analysis.question_type,
+                            evaluation=qe.get("evaluation") or {},
+                            feedback=qe.get("feedback") or {},
+                            attempt_source="mock_full",
+                        )
+                except Exception as _e:
+                    import logging as _log
+                    _log.getLogger(__name__).warning(
+                        "Phase 33: Failed to persist full exam attempt: %s", _e
+                    )
+
+        return result
 
     def calculate_exam_readiness(
         self,
