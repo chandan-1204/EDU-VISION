@@ -148,6 +148,27 @@ class Document(Base):
         comment="Semester associated with the document.",
     )
 
+    branch: Mapped[str | None] = mapped_column(
+        String(100),
+        nullable=True,
+        index=True,
+        comment="Academic branch/department (e.g. CSE, ISE, ECE).",
+    )
+
+    module: Mapped[int | None] = mapped_column(
+        Integer,
+        nullable=True,
+        index=True,
+        comment="Specific syllabus module (e.g. 1, 2, 3, 4, 5).",
+    )
+
+    academic_year: Mapped[str | None] = mapped_column(
+        String(20),
+        nullable=True,
+        index=True,
+        comment="Academic year (e.g. 2025-2026).",
+    )
+
     # ---------------------------------------------------------------
     # Access Control
     # ---------------------------------------------------------------
@@ -168,6 +189,15 @@ class Document(Base):
         server_default="private",
         index=True,
         comment="Document visibility: private or shared.",
+    )
+
+    access_scope: Mapped[str] = mapped_column(
+        String(50),
+        nullable=False,
+        default="institution",
+        server_default="institution",
+        index=True,
+        comment="Access scope: public, institution, branch, semester, subject, module, private.",
     )
 
     # ---------------------------------------------------------------

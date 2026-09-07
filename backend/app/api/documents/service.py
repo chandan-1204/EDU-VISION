@@ -2,7 +2,7 @@
 app/api/documents/service.py
 ----------------------------
 
-Document management service for EDU VISION.
+Document and study resource management service for EDU VISION.
 """
 
 from __future__ import annotations
@@ -14,18 +14,24 @@ from fastapi import HTTPException, status
 from sqlalchemy.orm import Session
 
 from app.ai.vector_store import VectorStore
+from app.core.roles import AccessScope, UserRole
 from app.database.models.document import Document
+from app.database.models.user import User
 from app.database.repositories.document_repository import (
     create_document,
     delete_document,
+    get_accessible_documents,
     get_document,
     get_user_documents,
+    is_document_accessible,
+    update_document_metadata,
 )
+from app.database.schemas.document import DocumentMetadataUpdate
 
 
 class DocumentService:
     """
-    Business logic for document management.
+    Business logic for document and resource access control.
     """
 
     # -----------------------------------------------------------------
@@ -45,14 +51,18 @@ class DocumentService:
         title: str | None = None,
         subject: str | None = None,
         semester: str | None = None,
+        branch: str | None = None,
+        module: int | None = None,
+        academic_year: str | None = None,
         owner_type: str = "student",
         visibility: str = "private",
+        access_scope: str = AccessScope.INSTITUTION.value,
         total_pages: int | None = None,
         total_chunks: int | None = None,
         college_id: uuid.UUID | None = None,
     ) -> Document:
         """
-        Create a document record.
+        Create and persist a document record with full resource metadata.
         """
 
         return create_document(
@@ -66,8 +76,12 @@ class DocumentService:
             title=title,
             subject=subject,
             semester=semester,
+            branch=branch,
+            module=module,
+            academic_year=academic_year,
             owner_type=owner_type,
             visibility=visibility,
+            access_scope=access_scope,
             total_pages=total_pages,
             total_chunks=total_chunks,
             college_id=college_id,
@@ -82,15 +96,16 @@ class DocumentService:
         db: Session,
         *,
         document_id: uuid.UUID,
-        owner_id: uuid.UUID,
+        current_user: User,
     ) -> Document:
         """
-        Get a document belonging to the authenticated user.
+        Get a document if accessible according to the user's role and scopes.
         """
 
-        document = get_document(
+        accessible, document = is_document_accessible(
             db,
-            document_id,
+            document_id=document_id,
+            user=current_user,
         )
 
         if document is None:
@@ -99,7 +114,7 @@ class DocumentService:
                 detail="Document not found.",
             )
 
-        if document.owner_id != owner_id:
+        if not accessible:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="You do not have access to this document.",
@@ -108,8 +123,35 @@ class DocumentService:
         return document
 
     # -----------------------------------------------------------------
-    # List
+    # List Accessible Documents
     # -----------------------------------------------------------------
+
+    @staticmethod
+    def list_accessible(
+        db: Session,
+        *,
+        current_user: User,
+        branch: str | None = None,
+        semester: str | None = None,
+        subject: str | None = None,
+        module: int | None = None,
+        access_scope: str | None = None,
+        mine_only: bool = False,
+    ) -> list[Document]:
+        """
+        Return all documents that the current user is authorized to view.
+        """
+
+        return get_accessible_documents(
+            db,
+            user=current_user,
+            branch=branch,
+            semester=semester,
+            subject=subject,
+            module=module,
+            access_scope=access_scope,
+            mine_only=mine_only,
+        )
 
     @staticmethod
     def list_user_documents(
@@ -118,12 +160,78 @@ class DocumentService:
         owner_id: uuid.UUID,
     ) -> list[Document]:
         """
-        Return all documents belonging to the authenticated user.
+        Return documents uploaded by a specific user (legacy helper).
         """
 
         return get_user_documents(
             db,
             owner_id,
+        )
+
+    # -----------------------------------------------------------------
+    # Update Metadata & Access Scope
+    # -----------------------------------------------------------------
+
+    @staticmethod
+    def update(
+        db: Session,
+        *,
+        document_id: uuid.UUID,
+        current_user: User,
+        payload: DocumentMetadataUpdate,
+    ) -> Document:
+        """
+        Update resource metadata and access scope.
+        Restricted to document owner, institution admin, or super admin.
+        """
+
+        document = get_document(db, document_id)
+        if document is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Document not found.",
+            )
+
+        # Authorization check
+        can_manage = False
+        if current_user.role == UserRole.SUPER_ADMIN:
+            can_manage = True
+        elif document.owner_id == current_user.id:
+            can_manage = True
+        elif (
+            current_user.role == UserRole.ADMIN
+            and document.college_id == current_user.college_id
+        ):
+            can_manage = True
+
+        if not can_manage:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="You are not authorized to update this resource.",
+            )
+
+        # Validate access scope if supplied
+        scope_val = payload.access_scope
+        if scope_val is not None:
+            valid_scopes = {s.value for s in AccessScope}
+            if scope_val.lower() not in valid_scopes:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail=f"Invalid access_scope '{scope_val}'. Valid: {list(valid_scopes)}",
+                )
+            scope_val = scope_val.lower()
+
+        return update_document_metadata(
+            db,
+            document,
+            title=payload.title,
+            subject=payload.subject,
+            semester=payload.semester,
+            branch=payload.branch,
+            module=payload.module,
+            academic_year=payload.academic_year,
+            access_scope=scope_val,
+            visibility=payload.visibility,
         )
 
     # -----------------------------------------------------------------
@@ -135,20 +243,36 @@ class DocumentService:
         db: Session,
         *,
         document_id: uuid.UUID,
-        owner_id: uuid.UUID,
+        current_user: User,
     ) -> None:
         """
-        Delete a document belonging to the authenticated user.
-
-        Deletes ChromaDB chunks, physical PDF file, and
-        PostgreSQL document record.
+        Delete a document record, vector embeddings, and physical file.
+        Restricted to document owner, institution admin, or super admin.
         """
 
-        document = DocumentService.get(
-            db,
-            document_id=document_id,
-            owner_id=owner_id,
-        )
+        document = get_document(db, document_id)
+        if document is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Document not found.",
+            )
+
+        can_manage = False
+        if current_user.role == UserRole.SUPER_ADMIN:
+            can_manage = True
+        elif document.owner_id == current_user.id:
+            can_manage = True
+        elif (
+            current_user.role == UserRole.ADMIN
+            and document.college_id == current_user.college_id
+        ):
+            can_manage = True
+
+        if not can_manage:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="You are not authorized to delete this resource.",
+            )
 
         # 1. Delete ChromaDB vector store chunks
         vector_store = VectorStore()

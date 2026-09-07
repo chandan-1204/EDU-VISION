@@ -244,10 +244,18 @@ export default function RAGPage({ onNav }: { onNav: NavFn }) {
                       color: active ? pc(i) : '#64748b',
                       background: active ? `${pc(i)}14` : 'transparent',
                       marginBottom: 2, transition: 'all .15s',
-                      whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
+                      display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+                      gap: 6,
                     }}
                   >
-                    📄 {d.title ?? d.filename}
+                    <span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', flex: 1 }}>
+                      📄 {d.title ?? d.filename}
+                    </span>
+                    {d.access_scope && (
+                      <span style={{ fontSize: 9.5, flexShrink: 0, padding: '1px 5px', borderRadius: 6, background: 'rgba(0,0,0,0.05)', color: '#64748b' }}>
+                        {d.access_scope === 'public' ? '🌐' : d.access_scope === 'branch' ? '🌿' : d.access_scope === 'semester' ? '🎯' : '🏛️'}
+                      </span>
+                    )}
                   </button>
                 )
               })}

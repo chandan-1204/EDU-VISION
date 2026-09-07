@@ -5,10 +5,13 @@ app/api/rag/upload_router.py
 PDF upload API for EDU VISION.
 """
 
+from typing import Optional
+
 from fastapi import (
     APIRouter,
     Depends,
     File,
+    Form,
     UploadFile,
 )
 from sqlalchemy.orm import Session
@@ -39,13 +42,21 @@ service = UploadService()
 )
 def upload_pdf(
     file: UploadFile = File(...),
+    title: Optional[str] = Form(default=None),
+    subject: Optional[str] = Form(default=None),
+    semester: Optional[str] = Form(default=None),
+    branch: Optional[str] = Form(default=None),
+    module: Optional[int] = Form(default=None),
+    academic_year: Optional[str] = Form(default=None),
+    access_scope: Optional[str] = Form(default=None),
+    visibility: Optional[str] = Form(default=None),
     current_user: User = Depends(
         get_current_active_user
     ),
     db: Session = Depends(get_db),
 ) -> UploadResponse:
     """
-    Upload a PDF and automatically index it.
+    Upload a PDF and automatically index it with Phase 32 resource metadata.
 
     Available to authenticated students and teachers.
     """
@@ -54,4 +65,12 @@ def upload_pdf(
         db=db,
         file=file,
         current_user=current_user,
+        title=title,
+        subject=subject,
+        semester=semester,
+        branch=branch,
+        module=module,
+        academic_year=academic_year,
+        access_scope=access_scope,
+        visibility=visibility,
     )

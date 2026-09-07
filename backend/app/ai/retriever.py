@@ -45,6 +45,7 @@ class Retriever:
         user_id: UUID | str | None = None,
         db: Session | None = None,
         allowed_document_ids: list[UUID | str] | None = None,
+        user: Any | None = None,
     ) -> list[dict[str, Any]]:
         """
         Retrieve the most relevant chunks with document accessibility filtering.
@@ -56,6 +57,7 @@ class Retriever:
             user_id: Authenticated user ID for permission check.
             db: Database session for document accessibility checks.
             allowed_document_ids: Explicit list of allowed document IDs (overrides db check if supplied).
+            user: Optional User model instance (for fast access without re-querying).
 
         Returns:
             List of relevant chunks with score and metadata.
@@ -89,6 +91,7 @@ class Retriever:
                     db,
                     document_id=document_id,
                     user_id=user_id,
+                    user=user,
                 )
 
                 if doc is None:
@@ -106,6 +109,7 @@ class Retriever:
                 accessible_ids = get_accessible_document_ids(
                     db,
                     user_id=user_id,
+                    user=user,
                 )
 
                 if not accessible_ids:

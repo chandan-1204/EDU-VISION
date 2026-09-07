@@ -11,6 +11,7 @@ import TestResultsPage      from './pages/TestResultsPage'
 import PerformancePage      from './pages/PerformancePage'
 import CareerPage           from './pages/CareerPage'
 import StudentDashboardPage from './pages/StudentDashboardPage'
+import LibraryPage          from './pages/LibraryPage'
 import { AppShell }         from './components/AppShell'
 
 type Page =
@@ -23,8 +24,8 @@ type Page =
 // ---------------------------------------------------------------------------
 
 function ComingSoon({ page, onNav }: { page: string; onNav: (p: string) => void }) {
-  const labels: Record<string, string> = { library: 'My Library', profile: 'Profile', settings: 'Settings' }
-  const icons:  Record<string, string> = { library: '📚', profile: '👤', settings: '⚙️' }
+  const labels: Record<string, string> = { profile: 'Profile', settings: 'Settings' }
+  const icons:  Record<string, string> = { profile: '👤', settings: '⚙️' }
   return (
     <AppShell active={page} onNav={onNav} title={labels[page] ?? page}>
       <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', height: '60vh', gap: 20 }}>
@@ -67,6 +68,7 @@ function AppRouter({ page, nav }: { page: Page; nav: (p: string) => void }) {
   }
 
   if (page === 'rag')         return <RAGPage           onNav={nav} />
+  if (page === 'library')     return <LibraryPage       onNav={nav} />
   if (page === 'testgen')     return <TestGeneratorPage onNav={nav} />
   if (page === 'testresults') return <TestResultsPage   onNav={nav} />
   if (page === 'performance') return <PerformancePage   onNav={nav} />

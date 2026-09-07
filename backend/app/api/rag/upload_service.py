@@ -62,12 +62,17 @@ class UploadService:
         db: Session,
         file: UploadFile,
         current_user: User,
+        title: str | None = None,
+        subject: str | None = None,
+        semester: str | None = None,
+        branch: str | None = None,
+        module: int | None = None,
+        academic_year: str | None = None,
+        access_scope: str | None = None,
+        visibility: str | None = None,
     ) -> UploadResponse:
         """
-        Upload and index a PDF.
-
-        The authenticated user's ID is stored as
-        the document owner.
+        Upload and index a PDF with Phase 32 resource metadata.
         """
 
         # -------------------------------------------------------------
@@ -87,21 +92,22 @@ class UploadService:
             )
 
         # -------------------------------------------------------------
-        # Determine ownership
+        # Determine ownership & default scopes
         # -------------------------------------------------------------
 
         owner_id: UUID = current_user.id
+        role_val = current_user.role.value if hasattr(current_user.role, "value") else str(current_user.role)
+        owner_type = role_val if role_val in {"student", "teacher", "admin"} else "student"
 
-        owner_type = current_user.role.value
+        if visibility is None:
+            resolved_visibility = "shared" if owner_type in {"teacher", "admin"} else "private"
+        else:
+            resolved_visibility = visibility
 
-        if owner_type not in {"student", "teacher"}:
-            owner_type = "student"
-
-        visibility = (
-            "shared"
-            if owner_type == "teacher"
-            else "private"
-        )
+        if access_scope is None:
+            resolved_scope = "institution" if owner_type in {"teacher", "admin"} else "private"
+        else:
+            resolved_scope = access_scope.lower()
 
         # -------------------------------------------------------------
         # Save PDF
@@ -163,8 +169,15 @@ class UploadService:
             file_path=str(pdf_path),
             file_size=pdf_path.stat().st_size,
             mime_type=file.content_type or "application/pdf",
+            title=title or file.filename,
+            subject=subject,
+            semester=semester,
+            branch=branch,
+            module=module,
+            academic_year=academic_year,
             owner_type=owner_type,
-            visibility=visibility,
+            visibility=resolved_visibility,
+            access_scope=resolved_scope,
             total_pages=total_pages,
             total_chunks=len(chunks),
             college_id=getattr(current_user, "college_id", None),

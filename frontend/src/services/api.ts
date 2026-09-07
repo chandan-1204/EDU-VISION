@@ -196,11 +196,46 @@ export interface FullMockEvaluateResponse {
 
 export interface DocumentItem {
   id: string
+  owner_id?: string
+  college_id?: string | null
+  college_name?: string | null
   filename: string
+  original_name?: string
   title?: string
   subject?: string
+  semester?: string
+  branch?: string
+  module?: number | null
+  academic_year?: string | null
+  owner_type?: string
+  visibility?: string
+  access_scope?: string
+  file_size?: number
+  total_pages?: number | null
+  uploaded_at?: string
+  updated_at?: string
   created_at?: string
   status?: string
+}
+
+export interface DocumentFilterParams {
+  branch?: string
+  semester?: string
+  subject?: string
+  module?: number
+  access_scope?: string
+  mine_only?: boolean
+}
+
+export interface DocumentMetadataUpdatePayload {
+  title?: string
+  subject?: string
+  semester?: string
+  branch?: string
+  module?: number
+  academic_year?: string
+  access_scope?: string
+  visibility?: string
 }
 
 export interface DocumentList {
@@ -329,9 +364,51 @@ export const getFinalRevision = (
     body: JSON.stringify({ evaluations }),
   })
 
-/** GET /documents — lists only the authenticated user's documents */
-export const listDocuments = (): Promise<DocumentList> =>
-  apiFetch<DocumentList>('/documents')
+/** GET /documents — lists documents accessible to the authenticated user */
+export const listDocuments = (params?: DocumentFilterParams): Promise<DocumentList> => {
+  const qs = new URLSearchParams()
+  if (params?.branch) qs.append('branch', params.branch)
+  if (params?.semester) qs.append('semester', params.semester)
+  if (params?.subject) qs.append('subject', params.subject)
+  if (params?.module !== undefined && params?.module !== null) qs.append('module', String(params.module))
+  if (params?.access_scope) qs.append('access_scope', params.access_scope)
+  if (params?.mine_only) qs.append('mine_only', 'true')
+  const query = qs.toString() ? `?${qs.toString()}` : ''
+  return apiFetch<DocumentList>(`/documents${query}`)
+}
+
+/** PATCH /documents/{id} — update metadata and access scope */
+export const updateDocumentMetadata = (
+  documentId: string,
+  data: DocumentMetadataUpdatePayload
+): Promise<DocumentItem> =>
+  apiFetch<DocumentItem>(`/documents/${documentId}`, {
+    method: 'PATCH',
+    body: JSON.stringify(data),
+  })
+
+/** DELETE /documents/{id} — delete document and chunks */
+export const deleteDocument = (documentId: string): Promise<void> =>
+  apiFetch<void>(`/documents/${documentId}`, {
+    method: 'DELETE',
+  })
+
+/** POST /rag/upload — upload and index PDF with Phase 32 metadata */
+export const uploadDocument = async (
+  formData: FormData
+): Promise<{ message: string; document_id: string; total_chunks?: number }> => {
+  const token = sessionStorage.getItem(TOKEN_KEY)
+  const res = await fetch('/api/v1/rag/upload', {
+    method: 'POST',
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+    body: formData,
+  })
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}))
+    throw new Error(err.detail || 'Upload failed')
+  }
+  return res.json()
+}
 
 /**
  * POST /rag/mock-exam/evaluate
