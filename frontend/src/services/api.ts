@@ -741,5 +741,178 @@ export const getPersonalizedRecommendations = (): Promise<StudentRecommendations
 export const getRecommendationDetail = (id: string): Promise<RecommendationItem> =>
   apiFetch<RecommendationItem>(`/students/me/recommendations/${id}`)
 
+// ---------------------------------------------------------------------------
+// Phase 37: Teacher Intelligence Dashboard
+// ---------------------------------------------------------------------------
+
+export interface LearnerDistribution {
+  needs_improvement: number
+  developing: number
+  good: number
+  high_performing: number
+  insufficient_data: number
+}
+
+export interface LearningGapsDistribution {
+  total_active_gaps: number
+  concept_gaps: number
+  answer_writing_gaps: number
+  scheme_alignment_gaps: number
+  application_gaps: number
+  revision_gaps: number
+  consistency_gaps: number
+}
+
+export interface TrendDistribution {
+  improving: number
+  stable: number
+  declining: number
+  insufficient_data: number
+}
+
+export interface TeacherStudentAttentionItem {
+  id: string
+  full_name: string
+  usn: string
+  branch: string | null
+  semester: number | null
+  section: string | null
+  classification: string
+  overall_score: number | null
+  recent_score: number | null
+  improvement_trend: string
+  high_severity_gaps_count: number
+  support_reason: string
+}
+
+export interface TeacherHighPerformingStudentItem {
+  id: string
+  full_name: string
+  usn: string
+  branch: string | null
+  semester: number | null
+  section: string | null
+  overall_score: number | null
+  recent_score: number | null
+  strength_summary: string
+}
+
+export interface TeacherDashboardSummaryResponse {
+  institution_id: string | null
+  institution_name: string | null
+  total_students: number
+  students_with_sufficient_data: number
+  students_with_insufficient_data: number
+  learner_distribution: LearnerDistribution
+  learning_gaps_distribution: LearningGapsDistribution
+  performance_trends: TrendDistribution
+  students_needing_attention: TeacherStudentAttentionItem[]
+  high_performing_students: TeacherHighPerformingStudentItem[]
+  generated_at: string
+}
+
+export interface TeacherStudentListItem {
+  id: string
+  full_name: string
+  email: string
+  usn: string
+  branch: string | null
+  semester: number | null
+  section: string | null
+  academic_year: string | null
+  learner_classification: string
+  confidence: string
+  data_sufficiency: string
+  overall_performance: number | null
+  recent_performance: number | null
+  improvement_trend: string
+  learning_gap_count: number
+  primary_gap: string | null
+  total_attempts: number
+}
+
+export interface TeacherStudentListResponse {
+  total_count: number
+  filtered_count: number
+  students: TeacherStudentListItem[]
+}
+
+export interface AcademicProfileData {
+  id: string
+  full_name: string
+  email: string
+  usn: string
+  branch: string | null
+  semester: number | null
+  section: string | null
+  academic_year: string | null
+  college_id: string | null
+  college_name: string | null
+}
+
+export interface ProgressMetrics {
+  previous_score: number | null
+  recent_score: number | null
+  score_change: number | null
+  total_evaluations: number
+  active_gaps_count: number
+  high_priority_actions_count: number
+}
+
+export interface TeacherStudentDetailResponse {
+  academic_profile: AcademicProfileData
+  performance_profile: StudentPerformanceProfile
+  learner_profile: LearnerProfile
+  learning_gaps: StudentLearningGapsResponse
+  recommendations: StudentRecommendationsResponse
+  progress: ProgressMetrics
+  generated_at: string
+}
+
+/**
+ * GET /teacher/dashboard/summary
+ * Fetch cohort overview, distributions, attention and high-performing student lists for the teacher's institution.
+ */
+export const getTeacherDashboardSummary = (): Promise<TeacherDashboardSummaryResponse> =>
+  apiFetch<TeacherDashboardSummaryResponse>('/teacher/dashboard/summary')
+
+/**
+ * GET /teacher/students
+ * Fetch searchable and filterable list of students belonging to the teacher's institution.
+ */
+export const getTeacherStudents = (
+  params?: {
+    branch?: string
+    semester?: number
+    section?: string
+    classification?: string
+    min_score?: number
+    max_score?: number
+    has_gaps?: boolean
+    search?: string
+    page?: number
+    page_size?: number
+  }
+): Promise<TeacherStudentListResponse> => {
+  const query = new URLSearchParams()
+  if (params) {
+    Object.entries(params).forEach(([key, val]) => {
+      if (val !== undefined && val !== null && val !== '') {
+        query.append(key, String(val))
+      }
+    })
+  }
+  const qs = query.toString()
+  return apiFetch<TeacherStudentListResponse>(`/teacher/students${qs ? `?${qs}` : ''}`)
+}
+
+/**
+ * GET /teacher/students/:student_id
+ * Fetch 360-degree academic intelligence profile for a single student belonging to the teacher's institution.
+ */
+export const getTeacherStudentDetail = (studentId: string): Promise<TeacherStudentDetailResponse> =>
+  apiFetch<TeacherStudentDetailResponse>(`/teacher/students/${studentId}`)
+
+
 
 

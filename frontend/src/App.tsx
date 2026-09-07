@@ -11,6 +11,7 @@ import TestResultsPage      from './pages/TestResultsPage'
 import PerformancePage      from './pages/PerformancePage'
 import CareerPage           from './pages/CareerPage'
 import StudentDashboardPage from './pages/StudentDashboardPage'
+import TeacherDashboardPage from './pages/TeacherDashboardPage'
 import LibraryPage          from './pages/LibraryPage'
 import { AppShell }         from './components/AppShell'
 
@@ -61,9 +62,12 @@ function AppRouter({ page, nav }: { page: Page; nav: (p: string) => void }) {
   if (page === 'register')    return <RegisterPage      onNav={nav} />
   if (page === 'chatbot')     return <ChatbotPage       onNav={nav} />
 
-  // Dashboard: students get live-data dashboard; teachers/admins keep original
+  // Dashboard: students get student dashboard; teachers/admins get TeacherDashboardPage
   if (page === 'dashboard') {
     if (user?.role === 'student') return <StudentDashboardPage onNav={nav} />
+    if (user?.role === 'teacher' || user?.role === 'admin' || user?.role === 'super_admin') {
+      return <TeacherDashboardPage onNav={nav} />
+    }
     return <DashboardPage onNav={nav} />
   }
 

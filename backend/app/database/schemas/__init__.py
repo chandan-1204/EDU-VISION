@@ -34,6 +34,19 @@ from .recommendations import (
     RecommendationItem,
     StudentRecommendationsResponse,
 )
+from .teacher_dashboard import (
+    LearnerDistribution,
+    LearningGapsDistribution,
+    TrendDistribution,
+    TeacherStudentAttentionItem,
+    TeacherHighPerformingStudentItem,
+    TeacherDashboardSummaryResponse,
+    TeacherStudentListItem,
+    TeacherStudentListResponse,
+    AcademicProfileData,
+    ProgressMetrics,
+    TeacherStudentDetailResponse,
+)
 
 __all__ = [
     "DocumentResponse",
@@ -65,5 +78,17 @@ __all__ = [
     "PracticeQuestion",
     "RecommendationItem",
     "StudentRecommendationsResponse",
+    "LearnerDistribution",
+    "LearningGapsDistribution",
+    "TrendDistribution",
+    "TeacherStudentAttentionItem",
+    "TeacherHighPerformingStudentItem",
+    "TeacherDashboardSummaryResponse",
+    "TeacherStudentListItem",
+    "TeacherStudentListResponse",
+    "AcademicProfileData",
+    "ProgressMetrics",
+    "TeacherStudentDetailResponse",
 ]
+
 
