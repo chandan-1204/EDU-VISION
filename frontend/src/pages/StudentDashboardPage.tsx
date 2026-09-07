@@ -32,6 +32,7 @@ import {
   getPerformanceProfile,
   getLearnerProfile,
   getLearningGaps,
+  getPersonalizedRecommendations,
   type PerformanceSummary,
   type AdaptiveRecommendations,
   type ExamReadiness,
@@ -41,6 +42,8 @@ import {
   type LearnerProfile,
   type StudentLearningGapsResponse,
   type LearningGapItem,
+  type StudentRecommendationsResponse,
+  type RecommendationItem,
 } from '../services/api'
 
 type NavFn = (p: string) => void
@@ -941,6 +944,341 @@ function LearningGapsSection({
 }
 
 // ---------------------------------------------------------------------------
+// Phase 36 — Personalized Learning Recommendation & Training Engine
+// ---------------------------------------------------------------------------
+
+function RecActionBadge({ type }: { type: string }) {
+  const cfg: Record<string, { bg: string; color: string; border: string; label: string; icon: string }> = {
+    STUDY_CONCEPT:              { bg: 'rgba(147,51,234,0.1)', color: '#7e22ce', border: 'rgba(147,51,234,0.25)', label: 'Study Concept', icon: '📖' },
+    REVIEW_TEXTBOOK:            { bg: 'rgba(59,130,246,0.1)', color: '#1d4ed8', border: 'rgba(59,130,246,0.25)', label: 'Review Textbook', icon: '📚' },
+    STUDY_EXAMPLE:              { bg: 'rgba(16,185,129,0.1)', color: '#047857', border: 'rgba(16,185,129,0.25)', label: 'Study Example', icon: '💡' },
+    PRACTICE_QUESTION:          { bg: 'rgba(6,182,212,0.1)', color: '#0e7490', border: 'rgba(6,182,212,0.25)', label: 'Practice Question', icon: '✍️' },
+    ANSWER_WRITING_TRAINING:    { bg: 'rgba(99,102,241,0.1)', color: '#4338ca', border: 'rgba(99,102,241,0.25)', label: 'Answer Training', icon: '📝' },
+    SCHEME_ALIGNMENT_TRAINING:  { bg: 'rgba(245,158,11,0.1)', color: '#b45309', border: 'rgba(245,158,11,0.25)', label: 'Scheme Alignment', icon: '🎯' },
+    APPLICATION_PRACTICE:       { bg: 'rgba(236,72,153,0.1)', color: '#be185d', border: 'rgba(236,72,153,0.25)', label: 'Application Practice', icon: '⚙️' },
+    REVISION:                   { bg: 'rgba(249,115,22,0.1)', color: '#c2410c', border: 'rgba(249,115,22,0.25)', label: 'Targeted Revision', icon: '🔄' },
+    ADVANCED_LEARNING:          { bg: 'rgba(16,185,129,0.15)', color: '#065f46', border: 'rgba(16,185,129,0.3)', label: 'Advanced Learning', icon: '🚀' },
+  }
+  const c = cfg[type] ?? cfg.STUDY_CONCEPT
+  return (
+    <span style={{
+      display: 'inline-flex', alignItems: 'center', gap: 4,
+      padding: '3px 10px', borderRadius: 16,
+      background: c.bg, color: c.color, border: `1px solid ${c.border}`,
+      fontSize: 11, fontWeight: 700,
+    }}>
+      <span>{c.icon}</span>
+      {c.label}
+    </span>
+  )
+}
+
+function RecDifficultyBadge({ difficulty }: { difficulty: string }) {
+  const cfg: Record<string, { bg: string; color: string }> = {
+    FOUNDATIONAL: { bg: '#e0f2fe', color: '#0369a1' },
+    INTERMEDIATE: { bg: '#fef3c7', color: '#b45309' },
+    ADVANCED:     { bg: '#fce7f3', color: '#be185d' },
+  }
+  const c = cfg[difficulty] ?? cfg.INTERMEDIATE
+  return (
+    <span style={{
+      padding: '2px 8px', borderRadius: 6,
+      background: c.bg, color: c.color,
+      fontSize: 10, fontWeight: 700, letterSpacing: '.4px', textTransform: 'uppercase',
+    }}>
+      {difficulty}
+    </span>
+  )
+}
+
+function PersonalizedLearningSection({
+  state,
+  onRetry,
+  onNav,
+}: {
+  state: AsyncState<StudentRecommendationsResponse>
+  onRetry: () => void
+  onNav: NavFn
+}) {
+  if (state.status === 'idle') return null
+
+  if (state.status === 'loading') {
+    return (
+      <GCard style={{ gridColumn: 'span 12', padding: 28 }}>
+        <CardTitle emoji="🎯">Personalized Learning & Training Engine</CardTitle>
+        <SkeletonCard />
+      </GCard>
+    )
+  }
+
+  if (state.status === 'error') {
+    return (
+      <GCard style={{ gridColumn: 'span 12', padding: 28 }}>
+        <CardTitle emoji="🎯">Personalized Learning & Training Engine</CardTitle>
+        <div style={{ color: '#ef4444', fontSize: 13 }}>
+          Could not load personalized learning recommendations.
+          <button onClick={onRetry} style={{ marginLeft: 10, fontSize: 12, color: '#6366f1', background: 'none', border: 'none', cursor: 'pointer', textDecoration: 'underline' }}>Retry</button>
+        </div>
+      </GCard>
+    )
+  }
+
+  const d = state.data
+  const recs = d.recommendations
+
+  return (
+    <GCard style={{
+      gridColumn: 'span 12',
+      padding: '26px 30px',
+      background: 'linear-gradient(135deg, rgba(255,255,255,0.98) 0%, rgba(240,249,255,0.96) 100%)',
+      border: '1px solid rgba(6,182,212,0.22)',
+      boxShadow: '0 8px 32px rgba(6,182,212,0.06)',
+    }}>
+      {/* Header */}
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 20, flexWrap: 'wrap', gap: 12 }}>
+        <div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <span style={{ fontSize: 20 }}>🎯</span>
+            <span style={{ fontSize: 16, fontWeight: 800, color: '#0f172a', letterSpacing: '-0.3px' }}>
+              Personalized Learning Plan & Training Engine
+            </span>
+            <span style={{
+              padding: '3px 10px', borderRadius: 12,
+              background: '#e0f2fe', color: '#0369a1',
+              fontSize: 11, fontWeight: 700,
+            }}>
+              {recs.length} Action{recs.length !== 1 ? 's' : ''} Recommended
+            </span>
+          </div>
+          <div style={{ fontSize: 12.5, color: '#64748b', marginTop: 4 }}>
+            Evidence-grounded study roadmap tailored to your diagnosed learning gaps and current learner profile.
+          </div>
+        </div>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+          <span style={{ fontSize: 11, color: '#64748b' }}>Learner State:</span>
+          <span style={{
+            padding: '4px 12px', borderRadius: 16,
+            background: 'linear-gradient(135deg,#06b6d4,#6366f1)',
+            color: 'white', fontSize: 11, fontWeight: 700,
+          }}>
+            {d.learner_state.replace('_', ' ')}
+          </span>
+        </div>
+      </div>
+
+      {recs.length === 0 ? (
+        <div style={{ textAlign: 'center', padding: '30px 20px', color: '#64748b' }}>
+          <div style={{ fontSize: 28, marginBottom: 8 }}>🎉</div>
+          <div style={{ fontSize: 14, fontWeight: 700, color: '#334155' }}>All learning goals on track!</div>
+          <div style={{ fontSize: 12, marginTop: 4 }}>Continue regular practice to maintain performance.</div>
+        </div>
+      ) : (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+          {recs.map((rec, idx) => (
+            <div
+              key={rec.id || idx}
+              style={{
+                background: 'white',
+                border: '1px solid #e2e8f0',
+                borderRadius: 16,
+                padding: '20px 22px',
+                boxShadow: '0 2px 8px rgba(0,0,0,0.03)',
+              }}
+            >
+              {/* Card Meta Bar */}
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, marginBottom: 10 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                  <span style={{
+                    padding: '3px 8px', borderRadius: 8,
+                    background: '#f1f5f9', color: '#334155',
+                    fontSize: 11, fontWeight: 800,
+                  }}>
+                    #{rec.priority} Priority
+                  </span>
+                  <RecActionBadge type={rec.recommendation_type} />
+                  <RecDifficultyBadge difficulty={rec.difficulty} />
+                  {rec.learning_gap && (
+                    <span style={{ fontSize: 11, color: '#64748b', fontWeight: 600 }}>
+                      Gap: {rec.learning_gap.replace('_', ' ')}
+                    </span>
+                  )}
+                </div>
+                <div style={{ fontSize: 11.5, color: '#94a3b8', fontWeight: 600, display: 'flex', alignItems: 'center', gap: 4 }}>
+                  <span>⏱️</span> Estimated Effort: <strong style={{ color: '#475569' }}>{rec.estimated_effort}</strong>
+                </div>
+              </div>
+
+              {/* Title */}
+              <div style={{ fontSize: 15, fontWeight: 700, color: '#1e293b', marginBottom: 8 }}>
+                {rec.title}
+              </div>
+
+              {/* WHY Callout */}
+              <div style={{
+                background: 'rgba(254,243,199,0.45)',
+                borderLeft: '4px solid #f59e0b',
+                padding: '10px 14px',
+                borderRadius: '0 10px 10px 0',
+                fontSize: 12.5,
+                color: '#92400e',
+                lineHeight: 1.5,
+                marginBottom: 16,
+              }}>
+                <strong>Why recommended:</strong> {rec.reason}
+              </div>
+
+              {/* Action Roadmap Grid */}
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 14, marginBottom: 14 }}>
+                {/* Step 1: Resource & Textbook */}
+                <div style={{
+                  background: '#f8fafc',
+                  border: '1px solid #e2e8f0',
+                  borderRadius: 12,
+                  padding: '12px 14px',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 6,
+                }}>
+                  <div style={{ fontSize: 11, fontWeight: 800, color: '#64748b', textTransform: 'uppercase', letterSpacing: '.4px' }}>
+                    📖 1. Authorized Study Resource
+                  </div>
+                  {rec.resource ? (
+                    <div>
+                      <div style={{ fontSize: 12.5, fontWeight: 700, color: '#1e293b' }}>
+                        {rec.resource.title}
+                      </div>
+                      <div style={{ fontSize: 11, color: '#64748b', marginTop: 2 }}>
+                        {rec.resource.subject ?? 'Curriculum Note'} {rec.resource.module ? `· Module ${rec.resource.module}` : ''}
+                      </div>
+                      {rec.textbook_evidence && (
+                        <div style={{ fontSize: 11.5, color: '#475569', marginTop: 6, fontStyle: 'italic', background: 'white', padding: 8, borderRadius: 8, border: '1px dashed #cbd5e1' }}>
+                          "{rec.textbook_evidence.excerpt}"
+                          {rec.textbook_evidence.page && <span style={{ fontWeight: 600, color: '#0369a1' }}> (Page {rec.textbook_evidence.page})</span>}
+                        </div>
+                      )}
+                    </div>
+                  ) : (
+                    <div style={{ fontSize: 12, color: '#94a3b8' }}>
+                      Follow syllabus core notes for {rec.topic}.
+                    </div>
+                  )}
+                </div>
+
+                {/* Step 2: Learning Aid / Visualizer */}
+                <div style={{
+                  background: '#f8fafc',
+                  border: '1px solid #e2e8f0',
+                  borderRadius: 12,
+                  padding: '12px 14px',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 6,
+                }}>
+                  <div style={{ fontSize: 11, fontWeight: 800, color: '#64748b', textTransform: 'uppercase', letterSpacing: '.4px' }}>
+                    🛠️ 2. Pedagogical Learning Aid
+                  </div>
+                  {rec.learning_aid ? (
+                    <div>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                        <span style={{ fontSize: 12.5, fontWeight: 700, color: '#0f172a' }}>
+                          {rec.learning_aid.type.replace(/_/g, ' ')}
+                        </span>
+                        {rec.learning_aid.has_interactive_visualizer && (
+                          <span style={{ fontSize: 10, padding: '2px 6px', borderRadius: 6, background: '#dcfce7', color: '#16a34a', fontWeight: 800 }}>
+                            Interactive
+                          </span>
+                        )}
+                      </div>
+                      <div style={{ fontSize: 12, color: '#475569', marginTop: 4, lineHeight: 1.4 }}>
+                        {rec.learning_aid.guidance}
+                      </div>
+                      {rec.learning_aid.has_interactive_visualizer && (
+                        <button
+                          onClick={() => onNav('rag')}
+                          style={{
+                            marginTop: 8,
+                            padding: '6px 14px',
+                            borderRadius: 8,
+                            border: 'none',
+                            background: 'linear-gradient(135deg,#06b6d4,#6366f1)',
+                            color: 'white',
+                            fontSize: 11.5,
+                            fontWeight: 700,
+                            cursor: 'pointer',
+                          }}
+                        >
+                          Launch Interactive Visualizer →
+                        </button>
+                      )}
+                    </div>
+                  ) : (
+                    <div style={{ fontSize: 12, color: '#94a3b8' }}>
+                      Standard conceptual breakdown.
+                    </div>
+                  )}
+                </div>
+
+                {/* Step 3: Practice Action */}
+                <div style={{
+                  background: '#f8fafc',
+                  border: '1px solid #e2e8f0',
+                  borderRadius: 12,
+                  padding: '12px 14px',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 6,
+                }}>
+                  <div style={{ fontSize: 11, fontWeight: 800, color: '#64748b', textTransform: 'uppercase', letterSpacing: '.4px' }}>
+                    ✍️ 3. Practice Question
+                  </div>
+                  {rec.practice_question ? (
+                    <div>
+                      <div style={{ fontSize: 12, fontWeight: 600, color: '#1e293b', lineHeight: 1.4 }}>
+                        {rec.practice_question.question}
+                      </div>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 8 }}>
+                        <span style={{ fontSize: 11, color: '#6366f1', fontWeight: 700 }}>
+                          {rec.practice_question.marks} Marks · {rec.practice_question.question_type}
+                        </span>
+                        <button
+                          onClick={() => onNav('testgen')}
+                          style={{
+                            marginLeft: 'auto',
+                            padding: '5px 12px',
+                            borderRadius: 8,
+                            border: '1px solid #cbd5e1',
+                            background: 'white',
+                            color: '#334155',
+                            fontSize: 11,
+                            fontWeight: 700,
+                            cursor: 'pointer',
+                          }}
+                        >
+                          Practice Now ↗
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <div style={{ fontSize: 12, color: '#94a3b8' }}>
+                      Take standard topic assessment.
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {/* Expected Outcome */}
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 11.5, color: '#059669', fontWeight: 600 }}>
+                <span>🎯</span> Expected Outcome: {rec.expected_outcome}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </GCard>
+  )
+}
+
+// ---------------------------------------------------------------------------
 // Phase 33 — Performance Intelligence Section
 // ---------------------------------------------------------------------------
 
@@ -1166,6 +1504,7 @@ export default function StudentDashboardPage({ onNav }: { onNav: NavFn }) {
   const [intelState,  setIntelState]  = useState<AsyncState<StudentPerformanceProfile>>({ status: 'idle' })
   const [learnerState, setLearnerState] = useState<AsyncState<LearnerProfile>>({ status: 'idle' })
   const [gapsState,    setGapsState]    = useState<AsyncState<StudentLearningGapsResponse>>({ status: 'idle' })
+  const [recsState,    setRecsState]    = useState<AsyncState<StudentRecommendationsResponse>>({ status: 'idle' })
 
   // ── Fetch helpers ───────────────────────────────────────────────────────────
   const fetchPerformance = useCallback(async () => {
@@ -1269,6 +1608,20 @@ export default function StudentDashboardPage({ onNav }: { onNav: NavFn }) {
     }
   }, [])
 
+  const fetchPersonalizedRecs = useCallback(async () => {
+    setRecsState({ status: 'loading' })
+    try {
+      const data = await getPersonalizedRecommendations()
+      setRecsState({ status: 'success', data })
+    } catch (e) {
+      if ((e instanceof Error) && (e.message.includes('__401__') || e.message.includes('__403__'))) {
+        setRecsState({ status: 'idle' })
+      } else {
+        setRecsState({ status: 'error', message: (e instanceof Error ? e.message : 'Failed') })
+      }
+    }
+  }, [])
+
   // ── Initial load ────────────────────────────────────────────────────────────
   useEffect(() => {
     fetchDocuments()
@@ -1279,6 +1632,7 @@ export default function StudentDashboardPage({ onNav }: { onNav: NavFn }) {
     fetchIntelProfile()
     fetchLearnerProfile()
     fetchLearningGaps()
+    fetchPersonalizedRecs()
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── Guard: only students should reach this page ─────────────────────────────
@@ -1315,6 +1669,9 @@ export default function StudentDashboardPage({ onNav }: { onNav: NavFn }) {
 
         {/* Identified Learning Needs & Gaps — Phase 35, full width */}
         <LearningGapsSection state={gapsState} onRetry={fetchLearningGaps} />
+
+        {/* Personalized Learning Plan & Training Engine — Phase 36, full width */}
+        <PersonalizedLearningSection state={recsState} onRetry={fetchPersonalizedRecs} onNav={onNav} />
 
         {/* Performance Intelligence — Phase 33, full width */}
         <PerformanceIntelligenceSection state={intelState} onRetry={fetchIntelProfile} />

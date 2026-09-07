@@ -28,12 +28,20 @@ from app.api.student.services import (
 from app.api.students.classification_service import classify_learner
 from app.api.students.gap_service import detect_learning_gaps
 from app.api.students.performance_service import build_performance_profile
+from app.api.students.recommendation_service import (
+    generate_recommendations,
+    get_recommendation_by_id,
+)
 from app.core.roles import UserRole
 from app.database.database import get_db
 from app.database.models.user import User
 from app.database.schemas.learner_profile import LearnerProfileResponse
 from app.database.schemas.learning_gaps import StudentLearningGapsResponse
 from app.database.schemas.performance_profile import StudentPerformanceProfile
+from app.database.schemas.recommendations import (
+    RecommendationItem,
+    StudentRecommendationsResponse,
+)
 from app.database.schemas.user import UserResponse
 
 router = APIRouter(
@@ -165,6 +173,70 @@ def get_my_learning_gaps(
         student = current_user
 
     return detect_learning_gaps(db=db, student_user=student)
+
+
+@router.get(
+    "/me/recommendations",
+    response_model=StudentRecommendationsResponse,
+    summary="Get my personalized learning recommendations",
+)
+def get_my_recommendations(
+    current_user: User = Depends(get_current_active_user),
+    db: Session = Depends(get_db),
+) -> StudentRecommendationsResponse:
+    """
+    Return deterministic, personalized learning recommendations for the authenticated student.
+
+    Converts diagnosed learning gaps, learner classification, and verified performance data
+    into actionable study steps, authorized textbook references, learning aids, and practice questions.
+    Enforces role = STUDENT and institutional resource isolation.
+    """
+    if current_user.role != UserRole.STUDENT:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Recommendations endpoint is only available to students.",
+        )
+
+    student = get_student_by_user_id(db, current_user.id)
+    if student is None:
+        student = current_user
+
+    return generate_recommendations(db=db, student_user=student)
+
+
+@router.get(
+    "/me/recommendations/{recommendation_id}",
+    response_model=RecommendationItem,
+    summary="Get my specific recommendation detail",
+)
+def get_my_recommendation_detail(
+    recommendation_id: str,
+    current_user: User = Depends(get_current_active_user),
+    db: Session = Depends(get_db),
+) -> RecommendationItem:
+    """
+    Return a specific personalized learning recommendation by ID.
+    Guarantees IDOR protection: only returns the recommendation if it belongs
+    to the authenticated student.
+    """
+    if current_user.role != UserRole.STUDENT:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Recommendations endpoint is only available to students.",
+        )
+
+    student = get_student_by_user_id(db, current_user.id)
+    if student is None:
+        student = current_user
+
+    rec = get_recommendation_by_id(db=db, student_user=student, recommendation_id=recommendation_id)
+    if rec is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Recommendation not found.",
+        )
+    return rec
+
 
 
 @router.get(
@@ -338,5 +410,42 @@ def get_student_learning_gaps(
     )
 
     return detect_learning_gaps(db=db, student_user=target_student)
+
+
+@router.get(
+    "/{student_id}/recommendations",
+    response_model=StudentRecommendationsResponse,
+    summary="Get student recommendations (teacher/admin)",
+)
+def get_student_recommendations(
+    student_id: uuid.UUID,
+    current_user: User = Depends(require_teacher),
+    db: Session = Depends(get_db),
+) -> StudentRecommendationsResponse:
+    """
+    Return a student's personalized learning recommendations.
+
+    Authorization:
+    - Teachers and Admins may only access students in their OWN institution.
+    - Super Admins may access any student.
+    - Cross-college access returns 403 Forbidden.
+    - Students cannot access this endpoint (use /me/recommendations).
+    """
+    target_student = get_student_by_user_id(db, student_id)
+    if target_student is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Student not found.",
+        )
+
+    # Enforce institution boundary and IDOR
+    verify_student_access(
+        current_user=current_user,
+        target_student_user_id=target_student.id,
+        target_student_college_id=target_student.college_id,
+    )
+
+    return generate_recommendations(db=db, student_user=target_student)
+
 
 

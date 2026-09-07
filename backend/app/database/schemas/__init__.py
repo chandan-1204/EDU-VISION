@@ -24,6 +24,16 @@ from .learning_gaps import (
     LearningGapItem,
     StudentLearningGapsResponse,
 )
+from .recommendations import (
+    RecommendationActionEnum,
+    RecommendationDifficultyEnum,
+    RecommendedResource,
+    TextbookEvidence,
+    LearningAid,
+    PracticeQuestion,
+    RecommendationItem,
+    StudentRecommendationsResponse,
+)
 
 __all__ = [
     "DocumentResponse",
@@ -47,4 +57,13 @@ __all__ = [
     "GapConfidenceEnum",
     "LearningGapItem",
     "StudentLearningGapsResponse",
-]
+    "RecommendationActionEnum",
+    "RecommendationDifficultyEnum",
+    "RecommendedResource",
+    "TextbookEvidence",
+    "LearningAid",
+    "PracticeQuestion",
+    "RecommendationItem",
+    "StudentRecommendationsResponse",
+]
+

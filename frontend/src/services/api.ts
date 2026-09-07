@@ -657,4 +657,89 @@ export interface StudentLearningGapsResponse {
 export const getLearningGaps = (): Promise<StudentLearningGapsResponse> =>
   apiFetch<StudentLearningGapsResponse>('/students/me/learning-gaps')
 
+// ---------------------------------------------------------------------------
+// Phase 36: Personalized Learning Recommendations
+// ---------------------------------------------------------------------------
+
+export interface RecommendedResource {
+  document_id: string
+  title: string
+  subject: string | null
+  module: number | null
+  access_scope: string | null
+}
+
+export interface TextbookEvidence {
+  excerpt: string
+  page: number | null
+  figure_caption: string | null
+  figure_url: string | null
+  context: string | null
+}
+
+export interface LearningAid {
+  type: string
+  visualizer_key: string | null
+  has_interactive_visualizer: boolean
+  guidance: string
+}
+
+export interface PracticeQuestion {
+  question: string
+  marks: number
+  question_type: string
+  difficulty: 'FOUNDATIONAL' | 'INTERMEDIATE' | 'ADVANCED'
+}
+
+export interface RecommendationItem {
+  id: string
+  priority: number
+  recommendation_type:
+    | 'STUDY_CONCEPT'
+    | 'REVIEW_TEXTBOOK'
+    | 'STUDY_EXAMPLE'
+    | 'PRACTICE_QUESTION'
+    | 'ANSWER_WRITING_TRAINING'
+    | 'SCHEME_ALIGNMENT_TRAINING'
+    | 'APPLICATION_PRACTICE'
+    | 'REVISION'
+    | 'ADVANCED_LEARNING'
+  title: string
+  reason: string
+  learning_gap: string | null
+  topic: string
+  module: string | null
+  difficulty: 'FOUNDATIONAL' | 'INTERMEDIATE' | 'ADVANCED'
+  estimated_effort: string
+  resource: RecommendedResource | null
+  textbook_evidence: TextbookEvidence | null
+  learning_aid: LearningAid | null
+  practice_question: PracticeQuestion | null
+  expected_outcome: string
+}
+
+export interface StudentRecommendationsResponse {
+  student_id: string
+  full_name: string
+  learner_state: string
+  total_recommendations: number
+  recommendations: RecommendationItem[]
+  generated_at: string
+}
+
+/**
+ * GET /students/me/recommendations
+ * Fetch personalized learning recommendations for the authenticated student.
+ */
+export const getPersonalizedRecommendations = (): Promise<StudentRecommendationsResponse> =>
+  apiFetch<StudentRecommendationsResponse>('/students/me/recommendations')
+
+/**
+ * GET /students/me/recommendations/:id
+ * Fetch single recommendation detail by ID.
+ */
+export const getRecommendationDetail = (id: string): Promise<RecommendationItem> =>
+  apiFetch<RecommendationItem>(`/students/me/recommendations/${id}`)
+
+
 
