@@ -25,10 +25,12 @@ from app.api.student.services import (
     get_student_by_user_id,
     list_students_by_college,
 )
+from app.api.students.classification_service import classify_learner
 from app.api.students.performance_service import build_performance_profile
 from app.core.roles import UserRole
 from app.database.database import get_db
 from app.database.models.user import User
+from app.database.schemas.learner_profile import LearnerProfileResponse
 from app.database.schemas.performance_profile import StudentPerformanceProfile
 from app.database.schemas.user import UserResponse
 
@@ -88,6 +90,43 @@ def get_my_performance_profile(
         student = current_user
 
     return build_performance_profile(db=db, student_user=student)
+
+
+@router.get(
+    "/me/learner-profile",
+    response_model=LearnerProfileResponse,
+    summary="Get my explainable Learner Profile",
+)
+def get_my_learner_profile(
+    current_user: User = Depends(get_current_active_user),
+    db: Session = Depends(get_db),
+) -> LearnerProfileResponse:
+    """
+    Return the authenticated student's explainable Learner Profile.
+
+    Classifies current demonstrated academic performance state:
+    - NEEDS_IMPROVEMENT
+    - DEVELOPING
+    - GOOD
+    - HIGH_PERFORMING
+    - INSUFFICIENT_DATA
+
+    Includes confidence level, data sufficiency, strengths, areas needing
+    attention, and objective human-readable explanation sentences.
+    Requires role = STUDENT.
+    """
+    if current_user.role != UserRole.STUDENT:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Learner profile endpoint is only available to students.",
+        )
+
+    student = get_student_by_user_id(db, current_user.id)
+    if student is None:
+        student = current_user
+
+    perf_profile = build_performance_profile(db=db, student_user=student)
+    return classify_learner(perf_profile)
 
 
 @router.get(
@@ -188,3 +227,41 @@ def get_student_performance_profile(
     )
 
     return build_performance_profile(db=db, student_user=target_student)
+
+
+@router.get(
+    "/{student_id}/learner-profile",
+    response_model=LearnerProfileResponse,
+    summary="Get student explainable Learner Profile (teacher/admin)",
+)
+def get_student_learner_profile(
+    student_id: uuid.UUID,
+    current_user: User = Depends(require_teacher),
+    db: Session = Depends(get_db),
+) -> LearnerProfileResponse:
+    """
+    Return a student's explainable Learner Profile.
+
+    Authorization:
+    - Teachers and Admins may only access students in their OWN institution.
+    - Super Admins may access any student.
+    - Cross-college access returns 403 Forbidden.
+    - Students cannot access this endpoint (use /me/learner-profile).
+    """
+    target_student = get_student_by_user_id(db, student_id)
+    if target_student is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Student not found.",
+        )
+
+    # Enforce institution boundary and IDOR
+    verify_student_access(
+        current_user=current_user,
+        target_student_user_id=target_student.id,
+        target_student_college_id=target_student.college_id,
+    )
+
+    perf_profile = build_performance_profile(db=db, student_user=target_student)
+    return classify_learner(perf_profile)
+

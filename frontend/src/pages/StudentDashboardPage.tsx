@@ -30,12 +30,14 @@ import {
   getFinalRevision,
   listDocuments,
   getPerformanceProfile,
+  getLearnerProfile,
   type PerformanceSummary,
   type AdaptiveRecommendations,
   type ExamReadiness,
   type FinalRevision,
   type DocumentList,
   type StudentPerformanceProfile,
+  type LearnerProfile,
 } from '../services/api'
 
 type NavFn = (p: string) => void
@@ -550,6 +552,206 @@ function NextActions({ perf, ready, onNav }: { perf: AsyncState<PerformanceSumma
 }
 
 // ---------------------------------------------------------------------------
+// Phase 34 — Explainable Learner Profile Section
+// ---------------------------------------------------------------------------
+
+function LearnerClassificationBadge({ classification, label }: { classification: string; label: string }) {
+  const cfg: Record<string, { bg: string; border: string; color: string; icon: string }> = {
+    HIGH_PERFORMING:   { bg: 'linear-gradient(135deg, rgba(16,185,129,0.15), rgba(6,182,212,0.15))', border: '#10b981', color: '#047857', icon: '🌟' },
+    GOOD:              { bg: 'linear-gradient(135deg, rgba(99,102,241,0.15), rgba(6,182,212,0.15))', border: '#6366f1', color: '#4338ca', icon: '✨' },
+    DEVELOPING:        { bg: 'linear-gradient(135deg, rgba(245,158,11,0.15), rgba(251,191,36,0.15))', border: '#f59e0b', color: '#b45309', icon: '📈' },
+    NEEDS_IMPROVEMENT: { bg: 'linear-gradient(135deg, rgba(239,68,68,0.15), rgba(244,63,94,0.15))', border: '#ef4444', color: '#b91c1c', icon: '🎯' },
+    INSUFFICIENT_DATA: { bg: 'linear-gradient(135deg, rgba(148,163,184,0.15), rgba(203,213,225,0.15))', border: '#94a3b8', color: '#475569', icon: '⏳' },
+  }
+  const c = cfg[classification] ?? cfg.INSUFFICIENT_DATA
+  return (
+    <div style={{
+      display: 'inline-flex', alignItems: 'center', gap: 8,
+      padding: '7px 16px', borderRadius: 24,
+      background: c.bg, border: `1.5px solid ${c.border}`,
+      boxShadow: '0 2px 8px rgba(0,0,0,0.04)',
+    }}>
+      <span style={{ fontSize: 17 }}>{c.icon}</span>
+      <span style={{ fontSize: 14, fontWeight: 800, color: c.color, letterSpacing: '-0.2px' }}>
+        {label}
+      </span>
+    </div>
+  )
+}
+
+function ConfidenceBadge({ confidence, sufficiency }: { confidence: string; sufficiency: string }) {
+  const cfg: Record<string, { bg: string; color: string; label: string }> = {
+    HIGH:         { bg: '#dcfce7', color: '#15803d', label: 'High Confidence' },
+    MEDIUM:       { bg: '#e0e7ff', color: '#4338ca', label: 'Medium Confidence' },
+    LOW:          { bg: '#fef3c7', color: '#b45309', label: 'Low Confidence (Limited Data)' },
+    INSUFFICIENT: { bg: '#f1f5f9', color: '#64748b', label: 'Insufficient Evidence' },
+  }
+  const c = cfg[confidence] ?? cfg.MEDIUM
+  return (
+    <span style={{
+      display: 'inline-flex', alignItems: 'center', gap: 5,
+      padding: '4px 11px', borderRadius: 20,
+      background: c.bg, color: c.color,
+      fontSize: 11.5, fontWeight: 700,
+    }}>
+      <span>🛡️</span>
+      {c.label}
+    </span>
+  )
+}
+
+function LearnerProfileSection({
+  state,
+  onRetry,
+}: {
+  state: AsyncState<LearnerProfile>
+  onRetry: () => void
+}) {
+  if (state.status === 'idle') return null
+
+  if (state.status === 'loading') {
+    return (
+      <GCard style={{ gridColumn: 'span 12', padding: 28 }}>
+        <CardTitle emoji="🎯">Explainable Learner Profile</CardTitle>
+        <SkeletonCard />
+      </GCard>
+    )
+  }
+
+  if (state.status === 'error') {
+    return (
+      <GCard style={{ gridColumn: 'span 12', padding: 28 }}>
+        <CardTitle emoji="🎯">Explainable Learner Profile</CardTitle>
+        <div style={{ color: '#ef4444', fontSize: 13 }}>
+          Could not load learner profile.
+          <button onClick={onRetry} style={{ marginLeft: 10, fontSize: 12, color: '#6366f1', background: 'none', border: 'none', cursor: 'pointer', textDecoration: 'underline' }}>Retry</button>
+        </div>
+      </GCard>
+    )
+  }
+
+  const lp = state.data
+  const isInsufficient = lp.classification === 'INSUFFICIENT_DATA' || lp.evidence_count === 0
+
+  return (
+    <GCard style={{
+      gridColumn: 'span 12',
+      padding: '24px 28px',
+      background: 'linear-gradient(135deg, rgba(255,255,255,0.96) 0%, rgba(248,250,252,0.96) 100%)',
+      border: '1px solid rgba(99,102,241,0.18)',
+      boxShadow: '0 8px 32px rgba(99,102,241,0.06)',
+    }}>
+      {/* Header: Title + Badges */}
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 18, flexWrap: 'wrap', gap: 12 }}>
+        <div>
+          <CardTitle emoji="🎯">Explainable Learner Profile</CardTitle>
+          <div style={{ fontSize: 12.5, color: '#64748b', marginTop: -6 }}>
+            Objective assessment of current demonstrated academic performance based on {lp.evidence_count} evaluated attempt{lp.evidence_count !== 1 ? 's' : ''}.
+          </div>
+        </div>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+          <ConfidenceBadge confidence={lp.confidence} sufficiency={lp.data_sufficiency} />
+          <LearnerClassificationBadge classification={lp.classification} label={lp.display_label} />
+        </div>
+      </div>
+
+      {isInsufficient ? (
+        <div style={{ padding: '24px 0', textAlign: 'center', color: '#94a3b8' }}>
+          <div style={{ fontSize: 32, marginBottom: 8 }}>📝</div>
+          <div style={{ fontSize: 14, fontWeight: 700, color: '#334155' }}>Insufficient evaluation data</div>
+          <div style={{ fontSize: 12.5, marginTop: 4 }}>Complete mock exams to establish a validated academic performance profile.</div>
+        </div>
+      ) : (
+        <>
+          {/* Key Indicators Bar */}
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: 12, marginBottom: 18 }}>
+            <div style={{ background: '#ffffff', borderRadius: 12, padding: '12px 16px', border: '1px solid #e2e8f0' }}>
+              <div style={{ fontSize: 11, fontWeight: 700, color: '#94a3b8', textTransform: 'uppercase', letterSpacing: '.4px', marginBottom: 2 }}>Current Status</div>
+              <div style={{ fontSize: 17, fontWeight: 800, color: '#0f172a' }}>{lp.display_label}</div>
+              <div style={{ fontSize: 11, color: '#64748b', marginTop: 2 }}>Demonstrated state</div>
+            </div>
+
+            <div style={{ background: '#ffffff', borderRadius: 12, padding: '12px 16px', border: '1px solid #e2e8f0' }}>
+              <div style={{ fontSize: 11, fontWeight: 700, color: '#94a3b8', textTransform: 'uppercase', letterSpacing: '.4px', marginBottom: 2 }}>Recent Score</div>
+              <div style={{ fontSize: 17, fontWeight: 800, color: '#06b6d4' }}>
+                {lp.recent_score !== null ? `${lp.recent_score.toFixed(1)}%` : '—'}
+              </div>
+              <div style={{ fontSize: 11, color: '#64748b', marginTop: 2 }}>Latest evaluation window</div>
+            </div>
+
+            <div style={{ background: '#ffffff', borderRadius: 12, padding: '12px 16px', border: '1px solid #e2e8f0' }}>
+              <div style={{ fontSize: 11, fontWeight: 700, color: '#94a3b8', textTransform: 'uppercase', letterSpacing: '.4px', marginBottom: 2 }}>Overall Score</div>
+              <div style={{ fontSize: 17, fontWeight: 800, color: '#6366f1' }}>
+                {lp.overall_score !== null ? `${lp.overall_score.toFixed(1)}%` : '—'}
+              </div>
+              <div style={{ fontSize: 11, color: '#64748b', marginTop: 2 }}>All evaluated attempts</div>
+            </div>
+
+            <div style={{ background: '#ffffff', borderRadius: 12, padding: '12px 16px', border: '1px solid #e2e8f0' }}>
+              <div style={{ fontSize: 11, fontWeight: 700, color: '#94a3b8', textTransform: 'uppercase', letterSpacing: '.4px', marginBottom: 2 }}>Trend</div>
+              <div style={{ fontSize: 15, fontWeight: 800, color: '#334155', textTransform: 'capitalize' }}>
+                {lp.trend ? `${lp.trend === 'improving' ? '📈' : lp.trend === 'declining' ? '📉' : '➡️'} ${lp.trend}` : '—'}
+              </div>
+              <div style={{ fontSize: 11, color: '#64748b', marginTop: 2 }}>Score trajectory</div>
+            </div>
+          </div>
+
+          {/* Explainability Reasons */}
+          <div style={{ background: '#f8fafc', borderRadius: 12, padding: '16px 20px', marginBottom: 16, border: '1px solid #e2e8f0' }}>
+            <div style={{ fontSize: 12, fontWeight: 700, color: '#475569', textTransform: 'uppercase', letterSpacing: '.4px', marginBottom: 8 }}>
+              Why this classification:
+            </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+              {lp.reasons.map((r, i) => (
+                <div key={i} style={{ display: 'flex', alignItems: 'flex-start', gap: 8, fontSize: 13, color: '#334155', lineHeight: 1.5 }}>
+                  <span style={{ color: '#6366f1', fontWeight: 700, marginTop: 1 }}>•</span>
+                  <span>{r}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* Strengths & Areas Needing Attention */}
+          {(lp.strengths.length > 0 || lp.areas_needing_attention.length > 0) && (
+            <div style={{ display: 'flex', gap: 24, flexWrap: 'wrap' }}>
+              {lp.strengths.length > 0 && (
+                <div>
+                  <div style={{ fontSize: 11, fontWeight: 700, color: '#15803d', textTransform: 'uppercase', letterSpacing: '.3px', marginBottom: 6 }}>
+                    Strong Areas
+                  </div>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                    {lp.strengths.map(t => (
+                      <span key={t} style={{ display: 'inline-block', padding: '3px 10px', borderRadius: 20, fontSize: 11, fontWeight: 700, background: '#dcfce7', color: '#15803d', border: '1px solid #bbf7d0' }}>
+                        ✓ {t}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {lp.areas_needing_attention.length > 0 && (
+                <div>
+                  <div style={{ fontSize: 11, fontWeight: 700, color: '#b91c1c', textTransform: 'uppercase', letterSpacing: '.3px', marginBottom: 6 }}>
+                    Areas Needing Attention
+                  </div>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                    {lp.areas_needing_attention.map(t => (
+                      <span key={t} style={{ display: 'inline-block', padding: '3px 10px', borderRadius: 20, fontSize: 11, fontWeight: 700, background: '#fee2e2', color: '#b91c1c', border: '1px solid #fecaca' }}>
+                        ⚠ {t}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+        </>
+      )}
+    </GCard>
+  )
+}
+
+// ---------------------------------------------------------------------------
 // Phase 33 — Performance Intelligence Section
 // ---------------------------------------------------------------------------
 
@@ -773,6 +975,7 @@ export default function StudentDashboardPage({ onNav }: { onNav: NavFn }) {
   const [docsState,   setDocsState]   = useState<AsyncState<DocumentList>>({ status: 'idle' })
   const [docCount,    setDocCount]    = useState(0)
   const [intelState,  setIntelState]  = useState<AsyncState<StudentPerformanceProfile>>({ status: 'idle' })
+  const [learnerState, setLearnerState] = useState<AsyncState<LearnerProfile>>({ status: 'idle' })
 
   // ── Fetch helpers ───────────────────────────────────────────────────────────
   const fetchPerformance = useCallback(async () => {
@@ -848,6 +1051,20 @@ export default function StudentDashboardPage({ onNav }: { onNav: NavFn }) {
     }
   }, [])
 
+  const fetchLearnerProfile = useCallback(async () => {
+    setLearnerState({ status: 'loading' })
+    try {
+      const data = await getLearnerProfile()
+      setLearnerState({ status: 'success', data })
+    } catch (e) {
+      if ((e instanceof Error) && (e.message.includes('__401__') || e.message.includes('__403__'))) {
+        setLearnerState({ status: 'idle' })
+      } else {
+        setLearnerState({ status: 'error', message: (e instanceof Error ? e.message : 'Failed') })
+      }
+    }
+  }, [])
+
   // ── Initial load ────────────────────────────────────────────────────────────
   useEffect(() => {
     fetchDocuments()
@@ -856,6 +1073,7 @@ export default function StudentDashboardPage({ onNav }: { onNav: NavFn }) {
     fetchRecommendations()
     fetchRevision()
     fetchIntelProfile()
+    fetchLearnerProfile()
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── Guard: only students should reach this page ─────────────────────────────
@@ -886,6 +1104,9 @@ export default function StudentDashboardPage({ onNav }: { onNav: NavFn }) {
 
         {/* Documents — spans 4 cols */}
         <DocumentsSection state={docsState} onRetry={fetchDocuments} onNav={onNav} />
+
+        {/* Explainable Learner Profile — Phase 34, full width */}
+        <LearnerProfileSection state={learnerState} onRetry={fetchLearnerProfile} />
 
         {/* Performance Intelligence — Phase 33, full width */}
         <PerformanceIntelligenceSection state={intelState} onRetry={fetchIntelProfile} />

@@ -11,6 +11,12 @@ from .provisioning import (
     UpdateUserStatusRequest,
 )
 from .performance_profile import StudentPerformanceProfile, TopicPerformanceMetric
+from .learner_profile import (
+    LearnerClassificationEnum,
+    ConfidenceLevelEnum,
+    DataSufficiencyEnum,
+    LearnerProfileResponse,
+)
 
 __all__ = [
     "DocumentResponse",
@@ -25,4 +31,8 @@ __all__ = [
     "UpdateUserStatusRequest",
     "StudentPerformanceProfile",
     "TopicPerformanceMetric",
+    "LearnerClassificationEnum",
+    "ConfidenceLevelEnum",
+    "DataSufficiencyEnum",
+    "LearnerProfileResponse",
 ]

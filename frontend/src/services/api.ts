@@ -584,3 +584,35 @@ export interface StudentPerformanceProfile {
  */
 export const getPerformanceProfile = (): Promise<StudentPerformanceProfile> =>
   apiFetch<StudentPerformanceProfile>('/students/me/performance-profile')
+
+// ---------------------------------------------------------------------------
+// Phase 34: Learner Profile
+// ---------------------------------------------------------------------------
+
+export interface LearnerProfile {
+  student_id: string
+  full_name: string
+  /** 'NEEDS_IMPROVEMENT' | 'DEVELOPING' | 'GOOD' | 'HIGH_PERFORMING' | 'INSUFFICIENT_DATA' */
+  classification: string
+  display_label: string
+  /** 'HIGH' | 'MEDIUM' | 'LOW' | 'INSUFFICIENT' */
+  confidence: string
+  /** 'none' | 'limited' | 'sufficient' */
+  data_sufficiency: string
+  overall_score: number | null
+  recent_score: number | null
+  trend: string | null
+  strengths: string[]
+  areas_needing_attention: string[]
+  reasons: string[]
+  evidence_count: number
+  generated_at: string
+}
+
+/**
+ * GET /students/me/learner-profile
+ * Fetch the authenticated student's explainable Learner Profile.
+ */
+export const getLearnerProfile = (): Promise<LearnerProfile> =>
+  apiFetch<LearnerProfile>('/students/me/learner-profile')
+
