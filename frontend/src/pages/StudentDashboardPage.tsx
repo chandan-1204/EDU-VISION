@@ -31,6 +31,7 @@ import {
   listDocuments,
   getPerformanceProfile,
   getLearnerProfile,
+  getLearningGaps,
   type PerformanceSummary,
   type AdaptiveRecommendations,
   type ExamReadiness,
@@ -38,6 +39,8 @@ import {
   type DocumentList,
   type StudentPerformanceProfile,
   type LearnerProfile,
+  type StudentLearningGapsResponse,
+  type LearningGapItem,
 } from '../services/api'
 
 type NavFn = (p: string) => void
@@ -752,6 +755,192 @@ function LearnerProfileSection({
 }
 
 // ---------------------------------------------------------------------------
+// Phase 35 — Learning Gap Detection Section
+// ---------------------------------------------------------------------------
+
+function GapTypeBadge({ type, label }: { type: string; label: string }) {
+  const cfg: Record<string, { bg: string; color: string; border: string }> = {
+    CONCEPT_GAP:          { bg: 'rgba(147,51,234,0.1)', color: '#7e22ce', border: 'rgba(147,51,234,0.25)' },
+    ANSWER_WRITING_GAP:   { bg: 'rgba(59,130,246,0.1)', color: '#1d4ed8', border: 'rgba(59,130,246,0.25)' },
+    SCHEME_ALIGNMENT_GAP: { bg: 'rgba(245,158,11,0.1)', color: '#b45309', border: 'rgba(245,158,11,0.25)' },
+    APPLICATION_GAP:      { bg: 'rgba(99,102,241,0.1)', color: '#4338ca', border: 'rgba(99,102,241,0.25)' },
+    REVISION_GAP:         { bg: 'rgba(249,115,22,0.1)', color: '#c2410c', border: 'rgba(249,115,22,0.25)' },
+    CONSISTENCY_GAP:      { bg: 'rgba(6,182,212,0.1)', color: '#0e7490', border: 'rgba(6,182,212,0.25)' },
+  }
+  const c = cfg[type] ?? cfg.CONCEPT_GAP
+  return (
+    <span style={{
+      display: 'inline-flex', alignItems: 'center',
+      padding: '3px 10px', borderRadius: 16,
+      background: c.bg, color: c.color, border: `1px solid ${c.border}`,
+      fontSize: 11, fontWeight: 700,
+    }}>
+      {label}
+    </span>
+  )
+}
+
+function GapSeverityBadge({ severity }: { severity: string }) {
+  const cfg: Record<string, { bg: string; color: string; icon: string; border: string }> = {
+    HIGH:     { bg: '#fee2e2', color: '#b91c1c', icon: '🚨', border: '#fecaca' },
+    MODERATE: { bg: '#fef3c7', color: '#b45309', icon: '⚡', border: '#fde68a' },
+    LOW:      { bg: '#f1f5f9', color: '#475569', icon: 'ℹ️', border: '#e2e8f0' },
+  }
+  const c = cfg[severity] ?? cfg.LOW
+  return (
+    <span style={{
+      display: 'inline-flex', alignItems: 'center', gap: 4,
+      padding: '3px 9px', borderRadius: 16,
+      background: c.bg, color: c.color, border: `1px solid ${c.border}`,
+      fontSize: 11, fontWeight: 700,
+    }}>
+      <span>{c.icon}</span>
+      {severity}
+    </span>
+  )
+}
+
+function LearningGapsSection({
+  state,
+  onRetry,
+}: {
+  state: AsyncState<StudentLearningGapsResponse>
+  onRetry: () => void
+}) {
+  if (state.status === 'idle') return null
+
+  if (state.status === 'loading') {
+    return (
+      <GCard style={{ gridColumn: 'span 12', padding: 28 }}>
+        <CardTitle emoji="🔍">Identified Learning Needs & Gaps</CardTitle>
+        <SkeletonCard />
+      </GCard>
+    )
+  }
+
+  if (state.status === 'error') {
+    return (
+      <GCard style={{ gridColumn: 'span 12', padding: 28 }}>
+        <CardTitle emoji="🔍">Identified Learning Needs & Gaps</CardTitle>
+        <div style={{ color: '#ef4444', fontSize: 13 }}>
+          Could not load learning gaps diagnostic.
+          <button onClick={onRetry} style={{ marginLeft: 10, fontSize: 12, color: '#6366f1', background: 'none', border: 'none', cursor: 'pointer', textDecoration: 'underline' }}>Retry</button>
+        </div>
+      </GCard>
+    )
+  }
+
+  const d = state.data
+  const noGaps = d.total_gaps === 0
+
+  return (
+    <GCard style={{
+      gridColumn: 'span 12',
+      padding: '24px 28px',
+      background: 'linear-gradient(135deg, rgba(255,255,255,0.96) 0%, rgba(248,250,252,0.96) 100%)',
+      border: '1px solid rgba(239,68,68,0.18)',
+      boxShadow: '0 8px 32px rgba(239,68,68,0.04)',
+    }}>
+      {/* Header */}
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 18, flexWrap: 'wrap', gap: 12 }}>
+        <div>
+          <CardTitle emoji="🔍">Identified Learning Needs & Gaps</CardTitle>
+          <div style={{ fontSize: 12.5, color: '#64748b', marginTop: -6 }}>
+            Deterministic diagnostic analysis of specific areas needing improvement and why.
+          </div>
+        </div>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+          <span style={{ fontSize: 12, fontWeight: 700, padding: '4px 12px', borderRadius: 20, background: '#f8fafc', border: '1px solid #e2e8f0', color: '#334155' }}>
+            {d.total_gaps} Active Gap{d.total_gaps !== 1 ? 's' : ''}
+          </span>
+          {d.high_severity_count > 0 && (
+            <span style={{ fontSize: 11.5, fontWeight: 700, padding: '4px 10px', borderRadius: 20, background: '#fee2e2', color: '#b91c1c' }}>
+              {d.high_severity_count} High
+            </span>
+          )}
+          {d.moderate_severity_count > 0 && (
+            <span style={{ fontSize: 11.5, fontWeight: 700, padding: '4px 10px', borderRadius: 20, background: '#fef3c7', color: '#b45309' }}>
+              {d.moderate_severity_count} Moderate
+            </span>
+          )}
+        </div>
+      </div>
+
+      {noGaps ? (
+        <div style={{ padding: '24px 0', textAlign: 'center', color: '#64748b' }}>
+          <div style={{ fontSize: 32, marginBottom: 8 }}>✨</div>
+          <div style={{ fontSize: 14, fontWeight: 700, color: '#15803d' }}>No Critical Learning Gaps Detected</div>
+          <div style={{ fontSize: 12.5, color: '#94a3b8', marginTop: 4 }}>
+            All evaluated topics demonstrate satisfactory understanding and execution. Keep up the consistent practice!
+          </div>
+        </div>
+      ) : (
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: 14 }}>
+          {d.gaps.map((gap, i) => (
+            <div key={`${gap.topic}-${gap.gap_type}-${i}`} style={{
+              background: '#ffffff',
+              borderRadius: 14,
+              padding: '16px 18px',
+              border: '1px solid #e2e8f0',
+              boxShadow: '0 2px 10px rgba(0,0,0,0.02)',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 10,
+            }}>
+              {/* Card top row */}
+              <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 10 }}>
+                <div>
+                  <div style={{ fontSize: 14, fontWeight: 800, color: '#0f172a', lineHeight: 1.3 }}>
+                    {gap.topic}
+                  </div>
+                  {gap.module && (
+                    <div style={{ fontSize: 11, color: '#64748b', marginTop: 2 }}>{gap.module}</div>
+                  )}
+                </div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
+                  <GapTypeBadge type={gap.gap_type} label={gap.gap_type_label} />
+                  <GapSeverityBadge severity={gap.severity} />
+                </div>
+              </div>
+
+              {/* Explanation */}
+              <div style={{ fontSize: 12.5, color: '#334155', lineHeight: 1.5, background: '#f8fafc', padding: '10px 12px', borderRadius: 10, borderLeft: '3px solid #6366f1' }}>
+                {gap.explanation}
+              </div>
+
+              {/* Evidence details */}
+              {gap.evidence.length > 0 && (
+                <div style={{ fontSize: 11.5, color: '#64748b', display: 'flex', flexDirection: 'column', gap: 3 }}>
+                  {gap.evidence.map((e, ei) => (
+                    <div key={ei} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                      <span style={{ color: '#94a3b8' }}>•</span>
+                      <span>{e}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {/* Card footer: Score & Confidence */}
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', borderTop: '1px solid #f1f5f9', paddingTop: 8, marginTop: 'auto', fontSize: 11.5 }}>
+                <span style={{ color: '#64748b' }}>
+                  Score: <strong style={{ color: (gap.performance_score ?? 0) < 50 ? '#dc2626' : '#d97706' }}>
+                    {gap.performance_score !== null ? `${gap.performance_score.toFixed(1)}%` : '—'}
+                  </strong>
+                  {' '}({gap.evidence_count} attempt{gap.evidence_count !== 1 ? 's' : ''})
+                </span>
+                <span style={{ color: '#64748b', fontWeight: 600 }}>
+                  Confidence: <span style={{ color: gap.confidence === 'HIGH' ? '#16a34a' : gap.confidence === 'MEDIUM' ? '#2563eb' : '#d97706' }}>{gap.confidence}</span>
+                </span>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </GCard>
+  )
+}
+
+// ---------------------------------------------------------------------------
 // Phase 33 — Performance Intelligence Section
 // ---------------------------------------------------------------------------
 
@@ -976,6 +1165,7 @@ export default function StudentDashboardPage({ onNav }: { onNav: NavFn }) {
   const [docCount,    setDocCount]    = useState(0)
   const [intelState,  setIntelState]  = useState<AsyncState<StudentPerformanceProfile>>({ status: 'idle' })
   const [learnerState, setLearnerState] = useState<AsyncState<LearnerProfile>>({ status: 'idle' })
+  const [gapsState,    setGapsState]    = useState<AsyncState<StudentLearningGapsResponse>>({ status: 'idle' })
 
   // ── Fetch helpers ───────────────────────────────────────────────────────────
   const fetchPerformance = useCallback(async () => {
@@ -1065,6 +1255,20 @@ export default function StudentDashboardPage({ onNav }: { onNav: NavFn }) {
     }
   }, [])
 
+  const fetchLearningGaps = useCallback(async () => {
+    setGapsState({ status: 'loading' })
+    try {
+      const data = await getLearningGaps()
+      setGapsState({ status: 'success', data })
+    } catch (e) {
+      if ((e instanceof Error) && (e.message.includes('__401__') || e.message.includes('__403__'))) {
+        setGapsState({ status: 'idle' })
+      } else {
+        setGapsState({ status: 'error', message: (e instanceof Error ? e.message : 'Failed') })
+      }
+    }
+  }, [])
+
   // ── Initial load ────────────────────────────────────────────────────────────
   useEffect(() => {
     fetchDocuments()
@@ -1074,6 +1278,7 @@ export default function StudentDashboardPage({ onNav }: { onNav: NavFn }) {
     fetchRevision()
     fetchIntelProfile()
     fetchLearnerProfile()
+    fetchLearningGaps()
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── Guard: only students should reach this page ─────────────────────────────
@@ -1107,6 +1312,9 @@ export default function StudentDashboardPage({ onNav }: { onNav: NavFn }) {
 
         {/* Explainable Learner Profile — Phase 34, full width */}
         <LearnerProfileSection state={learnerState} onRetry={fetchLearnerProfile} />
+
+        {/* Identified Learning Needs & Gaps — Phase 35, full width */}
+        <LearningGapsSection state={gapsState} onRetry={fetchLearningGaps} />
 
         {/* Performance Intelligence — Phase 33, full width */}
         <PerformanceIntelligenceSection state={intelState} onRetry={fetchIntelProfile} />

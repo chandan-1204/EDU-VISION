@@ -616,3 +616,45 @@ export interface LearnerProfile {
 export const getLearnerProfile = (): Promise<LearnerProfile> =>
   apiFetch<LearnerProfile>('/students/me/learner-profile')
 
+// ---------------------------------------------------------------------------
+// Phase 35: Learning Gaps
+// ---------------------------------------------------------------------------
+
+export interface LearningGapItem {
+  topic: string
+  module: string | null
+  /** 'CONCEPT_GAP' | 'ANSWER_WRITING_GAP' | 'SCHEME_ALIGNMENT_GAP' | 'APPLICATION_GAP' | 'REVISION_GAP' | 'CONSISTENCY_GAP' */
+  gap_type: string
+  gap_type_label: string
+  /** 'HIGH' | 'MODERATE' | 'LOW' */
+  severity: string
+  performance_score: number | null
+  evidence_count: number
+  trend: string | null
+  /** 'HIGH' | 'MEDIUM' | 'LOW' */
+  confidence: string
+  priority_score: number
+  evidence: string[]
+  explanation: string
+}
+
+export interface StudentLearningGapsResponse {
+  student_id: string
+  full_name: string
+  total_gaps: number
+  high_severity_count: number
+  moderate_severity_count: number
+  low_severity_count: number
+  primary_gap_type: string | null
+  gaps: LearningGapItem[]
+  generated_at: string
+}
+
+/**
+ * GET /students/me/learning-gaps
+ * Fetch diagnosed academic learning gaps for the authenticated student.
+ */
+export const getLearningGaps = (): Promise<StudentLearningGapsResponse> =>
+  apiFetch<StudentLearningGapsResponse>('/students/me/learning-gaps')
+
+

@@ -26,11 +26,13 @@ from app.api.student.services import (
     list_students_by_college,
 )
 from app.api.students.classification_service import classify_learner
+from app.api.students.gap_service import detect_learning_gaps
 from app.api.students.performance_service import build_performance_profile
 from app.core.roles import UserRole
 from app.database.database import get_db
 from app.database.models.user import User
 from app.database.schemas.learner_profile import LearnerProfileResponse
+from app.database.schemas.learning_gaps import StudentLearningGapsResponse
 from app.database.schemas.performance_profile import StudentPerformanceProfile
 from app.database.schemas.user import UserResponse
 
@@ -127,6 +129,42 @@ def get_my_learner_profile(
 
     perf_profile = build_performance_profile(db=db, student_user=student)
     return classify_learner(perf_profile)
+
+
+@router.get(
+    "/me/learning-gaps",
+    response_model=StudentLearningGapsResponse,
+    summary="Get my prioritized Learning Gaps",
+)
+def get_my_learning_gaps(
+    current_user: User = Depends(get_current_active_user),
+    db: Session = Depends(get_db),
+) -> StudentLearningGapsResponse:
+    """
+    Return the authenticated student's diagnosed learning gaps.
+
+    Identifies WHAT needs improvement and WHY:
+    - Concept Gaps
+    - Answer Writing Gaps
+    - Scheme Alignment Gaps
+    - Application Gaps
+    - Revision Gaps
+    - Consistency Gaps
+
+    Results are deterministically prioritized by severity, confidence,
+    and deficit score. Requires role = STUDENT.
+    """
+    if current_user.role != UserRole.STUDENT:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Learning gaps endpoint is only available to students.",
+        )
+
+    student = get_student_by_user_id(db, current_user.id)
+    if student is None:
+        student = current_user
+
+    return detect_learning_gaps(db=db, student_user=student)
 
 
 @router.get(
@@ -264,4 +302,41 @@ def get_student_learner_profile(
 
     perf_profile = build_performance_profile(db=db, student_user=target_student)
     return classify_learner(perf_profile)
+
+
+@router.get(
+    "/{student_id}/learning-gaps",
+    response_model=StudentLearningGapsResponse,
+    summary="Get student Learning Gaps (teacher/admin)",
+)
+def get_student_learning_gaps(
+    student_id: uuid.UUID,
+    current_user: User = Depends(require_teacher),
+    db: Session = Depends(get_db),
+) -> StudentLearningGapsResponse:
+    """
+    Return a student's diagnosed learning gaps.
+
+    Authorization:
+    - Teachers and Admins may only access students in their OWN institution.
+    - Super Admins may access any student.
+    - Cross-college access returns 403 Forbidden.
+    - Students cannot access this endpoint (use /me/learning-gaps).
+    """
+    target_student = get_student_by_user_id(db, student_id)
+    if target_student is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Student not found.",
+        )
+
+    # Enforce institution boundary and IDOR
+    verify_student_access(
+        current_user=current_user,
+        target_student_user_id=target_student.id,
+        target_student_college_id=target_student.college_id,
+    )
+
+    return detect_learning_gaps(db=db, student_user=target_student)
+
 

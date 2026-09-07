@@ -17,6 +17,13 @@ from .learner_profile import (
     DataSufficiencyEnum,
     LearnerProfileResponse,
 )
+from .learning_gaps import (
+    GapTypeEnum,
+    GapSeverityEnum,
+    GapConfidenceEnum,
+    LearningGapItem,
+    StudentLearningGapsResponse,
+)
 
 __all__ = [
     "DocumentResponse",
@@ -35,4 +42,9 @@ __all__ = [
     "ConfidenceLevelEnum",
     "DataSufficiencyEnum",
     "LearnerProfileResponse",
+    "GapTypeEnum",
+    "GapSeverityEnum",
+    "GapConfidenceEnum",
+    "LearningGapItem",
+    "StudentLearningGapsResponse",
 ]
