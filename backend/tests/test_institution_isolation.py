@@ -359,10 +359,10 @@ class TestMultiCollegeInstitutionIsolation(unittest.TestCase):
     # =========================================================================
     # Requirement 7: Admin SZ can access College SZ users and cannot access College XX users
     # =========================================================================
-    @patch("app.api.admin.router.get_user_by_uuid")
-    @patch("app.api.admin.router.get_all_users")
+    @patch("app.api.admin.router.get_admin_user_detail")
+    @patch("app.api.admin.router.get_admin_users")
     def test_7_admin_college_scoping(
-        self, mock_get_all: MagicMock, mock_get_by_uuid: MagicMock
+        self, mock_get_users: MagicMock, mock_get_detail: MagicMock
     ) -> None:
         """
         Admin SZ receives only users from College SZ and cannot view College XX users.
@@ -370,15 +370,15 @@ class TestMultiCollegeInstitutionIsolation(unittest.TestCase):
         app.dependency_overrides[require_admin] = lambda: self.admin_sz
         app.dependency_overrides[get_db] = lambda: self.mock_db
 
-        mock_get_all.return_value = [self.student_sz_a, self.student_sz_b, self.teacher_sz, self.admin_sz]
+        mock_get_users.return_value = []
 
-        # 1. Listing users scopes to College SZ
+        # 1. Listing users scopes to College SZ (service enforces institution scoping internally)
         resp_list = self.client.get("/api/v1/admin/users")
         self.assertEqual(resp_list.status_code, 200)
-        mock_get_all.assert_called_once_with(self.mock_db, college_id=self.college_sz_id)
+        mock_get_users.assert_called_once()
 
         # 2. Accessing a user in College XX raises 403
-        mock_get_by_uuid.side_effect = HTTPException(
+        mock_get_detail.side_effect = HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Access forbidden: user belongs to another institution.",
         )

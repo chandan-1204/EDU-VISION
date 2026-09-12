@@ -12,13 +12,16 @@ import PerformancePage      from './pages/PerformancePage'
 import CareerPage           from './pages/CareerPage'
 import StudentDashboardPage from './pages/StudentDashboardPage'
 import TeacherDashboardPage from './pages/TeacherDashboardPage'
+import AdminDashboardPage   from './pages/AdminDashboardPage'
 import LibraryPage          from './pages/LibraryPage'
+import NotificationCenterPage from './pages/NotificationCenterPage'
 import { AppShell }         from './components/AppShell'
 
 type Page =
   | 'landing' | 'login' | 'register' | 'chatbot'
-  | 'dashboard' | 'rag' | 'testgen' | 'testresults'
+  | 'dashboard' | 'admin-dashboard' | 'rag' | 'testgen' | 'testresults'
   | 'performance' | 'career' | 'library' | 'profile' | 'settings'
+  | 'notifications'
 
 // ---------------------------------------------------------------------------
 // Coming soon placeholder
@@ -62,10 +65,16 @@ function AppRouter({ page, nav }: { page: Page; nav: (p: string) => void }) {
   if (page === 'register')    return <RegisterPage      onNav={nav} />
   if (page === 'chatbot')     return <ChatbotPage       onNav={nav} />
 
-  // Dashboard: students get student dashboard; teachers/admins get TeacherDashboardPage
+  if (page === 'admin-dashboard') return <AdminDashboardPage onNav={nav} />
+  if (page === 'notifications')   return <NotificationCenterPage onNav={nav} />
+
+  // Dashboard: students get student dashboard; admins get AdminDashboardPage; teachers get TeacherDashboardPage
   if (page === 'dashboard') {
     if (user?.role === 'student') return <StudentDashboardPage onNav={nav} />
-    if (user?.role === 'teacher' || user?.role === 'admin' || user?.role === 'super_admin') {
+    if (user?.role === 'admin' || user?.role === 'super_admin') {
+      return <AdminDashboardPage onNav={nav} />
+    }
+    if (user?.role === 'teacher') {
       return <TeacherDashboardPage onNav={nav} />
     }
     return <DashboardPage onNav={nav} />
@@ -86,7 +95,15 @@ function AppRouter({ page, nav }: { page: Page; nav: (p: string) => void }) {
 // ---------------------------------------------------------------------------
 
 export default function App() {
-  const [page, setPage] = useState<Page>('landing')
+  const [page, setPage] = useState<Page>(() => {
+    if (typeof window !== 'undefined' && window.location.pathname.startsWith('/admin')) {
+      return 'admin-dashboard'
+    }
+    if (typeof window !== 'undefined' && window.location.pathname.startsWith('/notifications')) {
+      return 'notifications'
+    }
+    return 'landing'
+  })
   const nav = (p: string) => setPage(p as Page)
 
   return (

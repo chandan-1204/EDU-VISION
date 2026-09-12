@@ -12,6 +12,7 @@ from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 
 from app.api.auth.dependencies import get_current_active_user
+from app.core.rate_limit import rag_heavy_rate_limiter
 from app.api.rag.schemas import (
     AskRequest,
     AskResponse,
@@ -92,6 +93,7 @@ def ask(
 @router.post(
     "/mock-exam",
     response_model=MockExamResponse,
+    dependencies=[Depends(rag_heavy_rate_limiter)],
 )
 def generate_mock_exam(
     request: MockExamRequest,
@@ -177,6 +179,7 @@ def get_adaptive_recommendations(
 @router.post(
     "/adaptive/mock-exam",
     response_model=MockExamResponse,
+    dependencies=[Depends(rag_heavy_rate_limiter)],
 )
 def generate_adaptive_mock_exam(
     request: AdaptiveMockExamRequest,
@@ -202,6 +205,7 @@ def generate_adaptive_mock_exam(
 @router.post(
     "/mock-exam/full",
     response_model=MockExamResponse,
+    dependencies=[Depends(rag_heavy_rate_limiter)],
 )
 def generate_full_mock_exam(
     request: FullMockExamRequest,

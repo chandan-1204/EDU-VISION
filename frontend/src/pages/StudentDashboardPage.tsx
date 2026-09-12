@@ -33,6 +33,7 @@ import {
   getLearnerProfile,
   getLearningGaps,
   getPersonalizedRecommendations,
+  getUnreadNotificationCount,
   type PerformanceSummary,
   type AdaptiveRecommendations,
   type ExamReadiness,
@@ -1505,8 +1506,17 @@ export default function StudentDashboardPage({ onNav }: { onNav: NavFn }) {
   const [learnerState, setLearnerState] = useState<AsyncState<LearnerProfile>>({ status: 'idle' })
   const [gapsState,    setGapsState]    = useState<AsyncState<StudentLearningGapsResponse>>({ status: 'idle' })
   const [recsState,    setRecsState]    = useState<AsyncState<StudentRecommendationsResponse>>({ status: 'idle' })
+  const [unreadAlertsCount, setUnreadAlertsCount] = useState<number>(0)
 
   // ── Fetch helpers ───────────────────────────────────────────────────────────
+  const fetchNotificationCount = useCallback(async () => {
+    try {
+      const res = await getUnreadNotificationCount()
+      setUnreadAlertsCount(res.unread_count || 0)
+    } catch {
+      // Gracefully silent if endpoint is unavailable
+    }
+  }, [])
   const fetchPerformance = useCallback(async () => {
     const evals = loadEvaluationsForApi()
     if (evals.length === 0) { setPerfState({ status: 'idle' }); return }
@@ -1633,6 +1643,7 @@ export default function StudentDashboardPage({ onNav }: { onNav: NavFn }) {
     fetchLearnerProfile()
     fetchLearningGaps()
     fetchPersonalizedRecs()
+    fetchNotificationCount()
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── Guard: only students should reach this page ─────────────────────────────
@@ -1664,23 +1675,177 @@ export default function StudentDashboardPage({ onNav }: { onNav: NavFn }) {
         {/* Documents — spans 4 cols */}
         <DocumentsSection state={docsState} onRetry={fetchDocuments} onNav={onNav} />
 
+        {/* ─── Academic Alert Summary Card (Phase 42/43 Polish) ─── */}
+        <GCard style={{
+          gridColumn: 'span 12',
+          padding: '16px 20px',
+          background: unreadAlertsCount > 0
+            ? 'linear-gradient(135deg, rgba(238,242,255,0.95), rgba(245,243,255,0.95))'
+            : 'linear-gradient(135deg, rgba(248,250,252,0.95), rgba(255,255,255,0.95))',
+          border: unreadAlertsCount > 0 ? '1px solid rgba(99,102,241,0.25)' : '1px solid #e2e8f0',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          flexWrap: 'wrap',
+          gap: 14,
+        }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
+            <div style={{
+              width: 42,
+              height: 42,
+              borderRadius: 12,
+              background: unreadAlertsCount > 0 ? '#4f46e5' : '#f1f5f9',
+              color: unreadAlertsCount > 0 ? 'white' : '#64748b',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              fontSize: 20,
+              flexShrink: 0,
+            }}>
+              🔔
+            </div>
+            <div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <span style={{ fontWeight: 800, fontSize: 14, color: '#0f172a' }}>
+                  Academic Alerts & Guidance
+                </span>
+                {unreadAlertsCount > 0 ? (
+                  <span style={{
+                    padding: '2px 8px',
+                    borderRadius: 12,
+                    background: '#ef4444',
+                    color: 'white',
+                    fontSize: 11,
+                    fontWeight: 800,
+                  }}>
+                    {unreadAlertsCount} NEW
+                  </span>
+                ) : (
+                  <span style={{
+                    padding: '2px 8px',
+                    borderRadius: 12,
+                    background: '#dcfce7',
+                    color: '#15803d',
+                    fontSize: 11,
+                    fontWeight: 700,
+                  }}>
+                    Up to date
+                  </span>
+                )}
+              </div>
+              <div style={{ fontSize: 12.5, color: '#64748b', marginTop: 3 }}>
+                {unreadAlertsCount > 0
+                  ? `You have ${unreadAlertsCount} unread academic update${unreadAlertsCount > 1 ? 's' : ''} regarding your progress, study recommendations, or faculty feedback.`
+                  : 'All academic notifications and faculty guidance items have been reviewed.'}
+              </div>
+            </div>
+          </div>
+          <button
+            id="student-view-alerts-btn"
+            onClick={() => onNav('notifications')}
+            style={{
+              padding: '9px 18px',
+              borderRadius: 10,
+              border: 'none',
+              background: unreadAlertsCount > 0 ? '#4f46e5' : '#334155',
+              color: 'white',
+              fontSize: 12.5,
+              fontWeight: 700,
+              cursor: 'pointer',
+              display: 'flex',
+              alignItems: 'center',
+              gap: 6,
+              boxShadow: unreadAlertsCount > 0 ? '0 2px 10px rgba(79,70,229,0.25)' : 'none',
+              transition: 'all 0.15s',
+            }}
+          >
+            <span>🔔 View Academic Alerts</span>
+            {unreadAlertsCount > 0 && <span>({unreadAlertsCount})</span>}
+            <span>→</span>
+          </button>
+        </GCard>
+
+        {/* ─── Quick Jump Anchor Bar (Phase 43 Polish) ─── */}
+        <div style={{
+          gridColumn: 'span 12',
+          display: 'flex',
+          gap: 8,
+          flexWrap: 'wrap',
+          alignItems: 'center',
+          background: 'rgba(255, 255, 255, 0.85)',
+          backdropFilter: 'blur(12px)',
+          padding: '8px 14px',
+          borderRadius: 14,
+          border: '1px solid #e2e8f0',
+        }}>
+          <span style={{ fontSize: 11, fontWeight: 700, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.4px', marginRight: 4 }}>
+            Quick Jump:
+          </span>
+          {[
+            { id: 'student-learner-profile', label: '🎓 Learner Profile' },
+            { id: 'student-gaps', label: '💡 Learning Gaps' },
+            { id: 'student-learning-plan', label: '🎯 Learning Plan' },
+            { id: 'student-perf-intel', label: '🧠 Performance' },
+            { id: 'student-readiness', label: '📈 Exam Readiness' },
+          ].map((item) => (
+            <button
+              key={item.id}
+              onClick={() => {
+                const el = document.getElementById(item.id)
+                if (el) el.scrollIntoView({ behavior: 'smooth' })
+              }}
+              style={{
+                padding: '5px 12px',
+                borderRadius: 8,
+                border: '1px solid #e2e8f0',
+                background: 'white',
+                color: '#334155',
+                fontSize: 12,
+                fontWeight: 600,
+                cursor: 'pointer',
+                transition: 'all 0.15s',
+              }}
+              onMouseEnter={(e) => {
+                e.currentTarget.style.borderColor = '#4f46e5'
+                e.currentTarget.style.color = '#4f46e5'
+              }}
+              onMouseLeave={(e) => {
+                e.currentTarget.style.borderColor = '#e2e8f0'
+                e.currentTarget.style.color = '#334155'
+              }}
+            >
+              {item.label}
+            </button>
+          ))}
+        </div>
+
         {/* Explainable Learner Profile — Phase 34, full width */}
-        <LearnerProfileSection state={learnerState} onRetry={fetchLearnerProfile} />
+        <div id="student-learner-profile" style={{ gridColumn: 'span 12', display: 'contents' }}>
+          <LearnerProfileSection state={learnerState} onRetry={fetchLearnerProfile} />
+        </div>
 
         {/* Identified Learning Needs & Gaps — Phase 35, full width */}
-        <LearningGapsSection state={gapsState} onRetry={fetchLearningGaps} />
+        <div id="student-gaps" style={{ gridColumn: 'span 12', display: 'contents' }}>
+          <LearningGapsSection state={gapsState} onRetry={fetchLearningGaps} />
+        </div>
 
         {/* Personalized Learning Plan & Training Engine — Phase 36, full width */}
-        <PersonalizedLearningSection state={recsState} onRetry={fetchPersonalizedRecs} onNav={onNav} />
+        <div id="student-learning-plan" style={{ gridColumn: 'span 12', display: 'contents' }}>
+          <PersonalizedLearningSection state={recsState} onRetry={fetchPersonalizedRecs} onNav={onNav} />
+        </div>
 
         {/* Performance Intelligence — Phase 33, full width */}
-        <PerformanceIntelligenceSection state={intelState} onRetry={fetchIntelProfile} />
+        <div id="student-perf-intel" style={{ gridColumn: 'span 12', display: 'contents' }}>
+          <PerformanceIntelligenceSection state={intelState} onRetry={fetchIntelProfile} />
+        </div>
 
         {/* Performance — 6 cols */}
         <PerformanceSection state={perfState} onRetry={fetchPerformance} onNav={onNav} />
 
         {/* Exam Readiness — 6 cols */}
-        <ReadinessSection state={readyState} onRetry={fetchReadiness} onNav={onNav} />
+        <div id="student-readiness" style={{ gridColumn: 'span 6', display: 'contents' }}>
+          <ReadinessSection state={readyState} onRetry={fetchReadiness} onNav={onNav} />
+        </div>
 
         {/* Strong/Weak Topics — 4 cols */}
         <TopicsSection state={perfState} onRetry={fetchPerformance} />

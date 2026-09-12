@@ -6,6 +6,8 @@ from .diagram import Diagram
 from .institution import Institution
 from .student_profile import StudentProfile
 from .evaluation_attempt import EvaluationAttempt
+from .faculty_intervention import FacultyIntervention
+from .notification import Notification
 
 __all__ = [
     "User",
@@ -17,4 +19,6 @@ __all__ = [
     "Institution",
     "StudentProfile",
     "EvaluationAttempt",
-]
+    "FacultyIntervention",
+    "Notification",
+]

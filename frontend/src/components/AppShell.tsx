@@ -1,6 +1,13 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Logo } from './Shared'
 import { useAuth } from '../context/AuthContext'
+import {
+  NotificationItem,
+  getNotifications,
+  getUnreadNotificationCount,
+  markAllNotificationsAsRead,
+  markNotificationAsRead,
+} from '../services/api'
 
 type NavFn = (p: string) => void
 
@@ -24,7 +31,60 @@ export function AppShell({ children, active, onNav, title }: {
 }) {
   const [collapsed, setCollapsed] = useState(false)
   const [notifOpen, setNotifOpen] = useState(false)
+  const [unreadCount, setUnreadCount] = useState(0)
+  const [recentNotifs, setRecentNotifs] = useState<NotificationItem[]>([])
   const { user, logout } = useAuth()
+
+  useEffect(() => {
+    if (!user) return
+    getUnreadNotificationCount()
+      .then(res => setUnreadCount(res.unread_count))
+      .catch(() => {})
+  }, [user])
+
+  useEffect(() => {
+    if (!notifOpen || !user) return
+    getNotifications({ limit: 6 })
+      .then(res => setRecentNotifs(res))
+      .catch(() => {})
+  }, [notifOpen, user])
+
+  const handleMarkAllRead = async () => {
+    try {
+      await markAllNotificationsAsRead()
+      setUnreadCount(0)
+      setRecentNotifs(prev => prev.map(n => ({ ...n, is_read: true })))
+    } catch {}
+  }
+
+  const handleItemClick = async (item: NotificationItem) => {
+    if (!item.is_read) {
+      markNotificationAsRead(item.id).catch(() => {})
+      setUnreadCount(prev => Math.max(0, prev - 1))
+      setRecentNotifs(prev => prev.map(n => (n.id === item.id ? { ...n, is_read: true } : n)))
+    }
+    setNotifOpen(false)
+    const t = item.notification_type.toUpperCase()
+    if (t === 'LEARNING_GAP' || t === 'RECOMMENDATION' || t === 'STUDENT_PERFORMANCE') {
+      if (user?.role === 'student') {
+        onNav('performance')
+        return
+      }
+      if (user?.role === 'teacher') {
+        onNav('dashboard')
+        return
+      }
+    } else if (t === 'FACULTY_ATTENTION' || t === 'INTERVENTION' || t === 'INTERVENTION_OUTCOME') {
+      onNav('dashboard')
+      return
+    } else if (t === 'SYSTEM' || t === 'ACADEMIC_REMINDER') {
+      if (user?.role === 'admin' || user?.role === 'super_admin') {
+        onNav('admin-dashboard')
+        return
+      }
+    }
+    onNav('notifications')
+  }
 
   return (
     <div style={{ display: 'flex', height: '100vh', fontFamily: 'Inter,sans-serif', background: '#f0f4ff', overflow: 'hidden' }}>
@@ -48,7 +108,19 @@ export function AppShell({ children, active, onNav, title }: {
 
         {/* Nav items */}
         <nav style={{ flex: 1, overflowY: 'auto', padding: '10px 8px' }}>
-          {NAV_ITEMS.map(item => {
+          {[
+            ...NAV_ITEMS.slice(0, 1),
+            ...((user?.role === 'admin' || user?.role === 'super_admin') ? [{
+              id: 'admin-dashboard',
+              label: 'Administration',
+              icon: (
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                  <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+                </svg>
+              )
+            }] : []),
+            ...NAV_ITEMS.slice(1),
+          ].map(item => {
             const isActive = active === item.id
             return (
               <button key={item.id} onClick={() => onNav(item.id)}
@@ -107,30 +179,159 @@ export function AppShell({ children, active, onNav, title }: {
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
             {/* Notifs */}
             <div style={{ position: 'relative' }}>
-              <button onClick={() => setNotifOpen(!notifOpen)} style={{ width: 38, height: 38, borderRadius: 11, border: '1.5px solid #e2e8f0', background: '#f8fafc', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#64748b', position: 'relative' }}>
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
-                <div style={{ position: 'absolute', top: 8, right: 8, width: 7, height: 7, background: '#ef4444', borderRadius: '50%', border: '1.5px solid white' }} />
-              </button>
-              {notifOpen && (
-                <div style={{ position: 'absolute', top: 46, right: 0, width: 290, background: 'white', borderRadius: 16, border: '1px solid #e2e8f0', boxShadow: '0 12px 40px rgba(0,0,0,.1)', zIndex: 100, overflow: 'hidden' }}>
-                  <div style={{ padding: '14px 16px', borderBottom: '1px solid #e2e8f0', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <span style={{ fontSize: 14, fontWeight: 700, color: '#0f172a' }}>Notifications</span>
-                    <span style={{ fontSize: 11, color: '#6366f1', fontWeight: 600, cursor: 'pointer' }}>Mark all read</span>
+              <button
+                onClick={() => setNotifOpen(!notifOpen)}
+                title="Notifications & Academic Alerts"
+                style={{
+                  width: 38,
+                  height: 38,
+                  borderRadius: 11,
+                  border: '1.5px solid #e2e8f0',
+                  background: '#f8fafc',
+                  cursor: 'pointer',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  color: '#64748b',
+                  position: 'relative',
+                }}
+              >
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                  <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" />
+                  <path d="M13.73 21a2 2 0 0 1-3.46 0" />
+                </svg>
+                {unreadCount > 0 && (
+                  <div
+                    style={{
+                      position: 'absolute',
+                      top: -3,
+                      right: -3,
+                      minWidth: 18,
+                      height: 18,
+                      borderRadius: 9,
+                      background: '#ef4444',
+                      color: '#ffffff',
+                      fontSize: 10.5,
+                      fontWeight: 700,
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      padding: '0 4px',
+                      border: '2px solid white',
+                    }}
+                  >
+                    {unreadCount > 99 ? '99+' : unreadCount}
                   </div>
-                  {[
-                    { icon: '📝', text: 'DSA Unit Test 2 in 3 days', sub: 'Upcoming Assessment', dot: true },
-                    { icon: '🧠', text: 'AI suggests: Review DBMS Indexing', sub: 'AI Suggestion', dot: true },
-                    { icon: '🏆', text: '7-day study streak! Keep it up!', sub: 'Achievement', dot: false },
-                  ].map((n, i) => (
-                    <div key={i} style={{ padding: '12px 16px', display: 'flex', gap: 12, alignItems: 'flex-start', borderBottom: i < 2 ? '1px solid rgba(226,232,240,.5)' : 'none', background: n.dot ? 'rgba(99,102,241,.025)' : 'transparent' }}>
-                      <span style={{ fontSize: 20 }}>{n.icon}</span>
-                      <div>
-                        <div style={{ fontSize: 13, fontWeight: n.dot ? 600 : 400, color: '#0f172a' }}>{n.text}</div>
-                        <div style={{ fontSize: 11, color: '#94a3b8', marginTop: 2 }}>{n.sub}</div>
-                      </div>
-                      {n.dot && <div style={{ width: 7, height: 7, background: '#6366f1', borderRadius: '50%', flexShrink: 0, marginTop: 4, marginLeft: 'auto' }} />}
+                )}
+              </button>
+
+              {notifOpen && (
+                <div
+                  style={{
+                    position: 'absolute',
+                    top: 46,
+                    right: 0,
+                    width: 330,
+                    background: 'white',
+                    borderRadius: 16,
+                    border: '1px solid #e2e8f0',
+                    boxShadow: '0 12px 40px rgba(0,0,0,.12)',
+                    zIndex: 100,
+                    overflow: 'hidden',
+                  }}
+                >
+                  <div
+                    style={{
+                      padding: '12px 16px',
+                      borderBottom: '1px solid #e2e8f0',
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      background: '#f8fafc',
+                    }}
+                  >
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                      <span style={{ fontSize: 13.5, fontWeight: 700, color: '#0f172a' }}>Academic Alerts</span>
+                      {unreadCount > 0 && (
+                        <span style={{ fontSize: 11, background: '#fee2e2', color: '#ef4444', fontWeight: 700, padding: '1px 6px', borderRadius: 10 }}>
+                          {unreadCount}
+                        </span>
+                      )}
                     </div>
-                  ))}
+                    {unreadCount > 0 && (
+                      <span
+                        onClick={handleMarkAllRead}
+                        style={{ fontSize: 11.5, color: '#6366f1', fontWeight: 600, cursor: 'pointer' }}
+                      >
+                        Mark all read
+                      </span>
+                    )}
+                  </div>
+
+                  {recentNotifs.length === 0 ? (
+                    <div style={{ padding: '24px 16px', textAlign: 'center', color: '#94a3b8', fontSize: 13 }}>
+                      🎉 All caught up! No notifications.
+                    </div>
+                  ) : (
+                    <div style={{ maxHeight: 310, overflowY: 'auto' }}>
+                      {recentNotifs.map(n => (
+                        <div
+                          key={n.id}
+                          onClick={() => handleItemClick(n)}
+                          style={{
+                            padding: '11px 14px',
+                            display: 'flex',
+                            gap: 10,
+                            alignItems: 'flex-start',
+                            borderBottom: '1px solid rgba(226,232,240,.5)',
+                            background: n.is_read ? 'transparent' : 'rgba(99,102,241,.035)',
+                            cursor: 'pointer',
+                            transition: 'background 0.15s',
+                          }}
+                          onMouseEnter={e => {
+                            e.currentTarget.style.background = '#f8fafc'
+                          }}
+                          onMouseLeave={e => {
+                            e.currentTarget.style.background = n.is_read ? 'transparent' : 'rgba(99,102,241,.035)'
+                          }}
+                        >
+                          <span style={{ fontSize: 18, marginTop: 1 }}>
+                            {n.notification_type === 'LEARNING_GAP' ? '🧠' : n.notification_type === 'RECOMMENDATION' ? '💡' : n.severity === 'HIGH' ? '⚠️' : '🔔'}
+                          </span>
+                          <div style={{ flex: 1, minWidth: 0 }}>
+                            <div style={{ fontSize: 12.5, fontWeight: n.is_read ? 500 : 700, color: '#0f172a', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                              {n.title}
+                            </div>
+                            <div style={{ fontSize: 11.5, color: '#64748b', marginTop: 2, display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden', lineHeight: 1.35 }}>
+                              {n.message}
+                            </div>
+                          </div>
+                          {!n.is_read && (
+                            <div style={{ width: 7, height: 7, background: '#6366f1', borderRadius: '50%', flexShrink: 0, marginTop: 5 }} />
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  <div
+                    onClick={() => {
+                      setNotifOpen(false)
+                      onNav('notifications')
+                    }}
+                    style={{
+                      padding: '10px 16px',
+                      background: '#f8fafc',
+                      borderTop: '1px solid #e2e8f0',
+                      textAlign: 'center',
+                      fontSize: 12,
+                      fontWeight: 600,
+                      color: '#6366f1',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    View all in Notification Center →
+                  </div>
                 </div>
               )}
             </div>

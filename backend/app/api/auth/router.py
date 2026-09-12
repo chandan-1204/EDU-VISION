@@ -15,6 +15,12 @@ from app.api.auth.service import (
     resend_account_otp,
     verify_account_otp,
 )
+from app.core.rate_limit import (
+    auth_rate_limiter,
+    otp_rate_limiter,
+    register_rate_limiter,
+    resend_otp_rate_limiter,
+)
 from app.database.database import get_db
 from app.database.models.user import User
 from app.database.schemas.auth import (
@@ -41,6 +47,7 @@ router = APIRouter(
     "/register",
     response_model=UserResponse,
     status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(register_rate_limiter)],
 )
 def register(
     payload: RegisterRequest,
@@ -65,6 +72,7 @@ def register(
     "/verify-otp",
     response_model=OTPResponse,
     summary="Verify registration / invitation OTP",
+    dependencies=[Depends(otp_rate_limiter)],
 )
 def verify_otp(
     payload: VerifyOTPRequest,
@@ -84,6 +92,7 @@ def verify_otp(
     "/resend-otp",
     response_model=OTPResponse,
     summary="Resend verification OTP",
+    dependencies=[Depends(resend_otp_rate_limiter)],
 )
 def resend_otp(
     payload: ResendOTPRequest,
@@ -107,6 +116,7 @@ def resend_otp(
 @router.post(
     "/login",
     response_model=TokenResponse,
+    dependencies=[Depends(auth_rate_limiter)],
 )
 def login(
     payload: LoginRequest,
@@ -131,6 +141,7 @@ def login(
     "/token",
     response_model=TokenResponse,
     include_in_schema=False,
+    dependencies=[Depends(auth_rate_limiter)],
 )
 def login_for_swagger(
     form_data: OAuth2PasswordRequestForm = Depends(),

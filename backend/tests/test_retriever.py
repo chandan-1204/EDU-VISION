@@ -8,7 +8,7 @@ Unit tests for Document-Aware RAG Retrieval (Phase 10).
 from __future__ import annotations
 
 import unittest
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, patch
 import uuid
 
 from app.ai.retriever import Retriever
@@ -69,17 +69,18 @@ class TestDocumentAwareRetriever(unittest.TestCase):
             where={"document_id": str(self.doc_student_a_private)},
         )
 
-    def test_student_retrieving_shared_teacher_document(self) -> None:
+    @patch("app.ai.retriever.is_document_accessible")
+    def test_student_retrieving_shared_teacher_document(self, mock_accessible) -> None:
         """
         2. Student A retrieves shared teacher document -> Success.
         """
-        mock_db = MagicMock()
         mock_doc = MagicMock()
         mock_doc.id = self.doc_teacher_shared
         mock_doc.owner_id = self.teacher_id
         mock_doc.visibility = "shared"
 
-        mock_db.query.return_value.filter.return_value.first.return_value = mock_doc
+        mock_accessible.return_value = (True, mock_doc)
+        mock_db = MagicMock()
 
         results = self.retriever.retrieve(
             query="Explain Neural Networks",

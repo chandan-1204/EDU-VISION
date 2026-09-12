@@ -42,13 +42,18 @@ def get_student_by_user_id(
 def list_students_by_college(
     db: Session,
     college_id: Optional[uuid.UUID],
+    limit: int = 200,
+    offset: int = 0,
 ) -> List[User]:
     """
-    List all students belonging to a specific college.
+    List all students belonging to a specific college with bound pagination.
     If college_id is None, returns an empty list (to avoid leaking data across colleges).
     """
     if college_id is None:
         return []
+
+    safe_limit = min(max(1, limit), 500)
+    safe_offset = max(0, offset)
 
     stmt = (
         select(User)
@@ -61,5 +66,7 @@ def list_students_by_college(
             User.college_id == college_id,
         )
         .order_by(User.created_at.desc())
+        .offset(safe_offset)
+        .limit(safe_limit)
     )
     return list(db.execute(stmt).scalars().all())

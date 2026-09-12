@@ -14,6 +14,7 @@ from app.api.rag.router import router as rag_router
 from app.api.rag.upload_router import router as rag_upload_router
 from app.api.documents.router import router as documents_router
 from app.api.teacher.router import router as teacher_router
+from app.api.notifications.router import router as notifications_router
 
 api_router = APIRouter()
 
@@ -28,6 +29,9 @@ api_router.include_router(student_router)
 
 # Teachers
 api_router.include_router(teacher_router)
+
+# Notifications & Academic Alerts
+api_router.include_router(notifications_router)
 
 # Institutions
 api_router.include_router(institution_router)

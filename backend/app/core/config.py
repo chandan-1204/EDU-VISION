@@ -16,7 +16,7 @@ Usage:
 from functools import lru_cache
 from typing import List
 
-from pydantic import Field, field_validator
+from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -42,12 +42,28 @@ class Settings(BaseSettings):
     # ------------------------------------------------------------------ #
     #  Runtime / server                                                    #
     # ------------------------------------------------------------------ #
+    ENVIRONMENT: str = Field(
+        default="development",
+        description="Application environment: development, testing, staging, production.",
+    )
+    TESTING: bool = Field(
+        default=False,
+        description="Set to True during automated test runs to disable rate limits and background tasks.",
+    )
+    RATE_LIMIT_ENABLED: bool = Field(
+        default=True,
+        description="Enable in-memory rate limiting across sensitive endpoints.",
+    )
     DEBUG: bool = Field(default=False, description="Enable debug mode (verbose errors, auto-reload).")
     HOST: str = Field(default="127.0.0.1", description="Uvicorn bind host.")
     PORT: int = Field(default=8000, description="Uvicorn bind port.")
     UPLOAD_DIR: str = Field(
         default="uploads",
         description="Root directory for uploaded files (PDFs, extracted diagrams).",
+    )
+    MAX_UPLOAD_SIZE_BYTES: int = Field(
+        default=52428800,  # 50 MB
+        description="Maximum allowed file upload size in bytes.",
     )
 
     # ------------------------------------------------------------------ #
@@ -138,13 +154,28 @@ class Settings(BaseSettings):
             )
         return v
 
+    @model_validator(mode="after")
+    def _validate_production_security(self) -> "Settings":
+        """Strict production checks against insecure defaults."""
+        if self.ENVIRONMENT.lower() == "production":
+            weak_keys = {"CHANGE_THIS_TO_A_RANDOM_SECRET_KEY", "changeme", "secret", "password"}
+            if self.SECRET_KEY in weak_keys or len(self.SECRET_KEY) < 32:
+                raise ValueError(
+                    "In production mode, SECRET_KEY must be a cryptographically secure string of at least 32 characters."
+                )
+            if "*" in self.CORS_ORIGINS and self.CORS_ALLOW_CREDENTIALS:
+                raise ValueError(
+                    "In production mode, CORS_ORIGINS cannot contain wildcard '*' when CORS_ALLOW_CREDENTIALS is enabled."
+                )
+        return self
+
     # ------------------------------------------------------------------ #
     #  Derived helpers                                                     #
     # ------------------------------------------------------------------ #
     @property
     def is_production(self) -> bool:
         """Return True when the app is running in production mode."""
-        return not self.DEBUG
+        return self.ENVIRONMENT.lower() == "production" or not self.DEBUG
 
     @property
     def openapi_url(self) -> str | None:

@@ -913,6 +913,1048 @@ export const getTeacherStudents = (
 export const getTeacherStudentDetail = (studentId: string): Promise<TeacherStudentDetailResponse> =>
   apiFetch<TeacherStudentDetailResponse>(`/teacher/students/${studentId}`)
 
+// ─── Phase 38: Academic Intervention & Faculty Action Center ─────────────────
+
+export interface FacultyInterventionItem {
+  id: string
+  student_id: string
+  student_name: string
+  usn: string
+  branch?: string | null
+  semester?: number | null
+  section?: string | null
+  learner_classification: string
+  intervention_type:
+    | 'CONCEPT_SUPPORT'
+    | 'ANSWER_WRITING_SUPPORT'
+    | 'SCHEME_ALIGNMENT_SUPPORT'
+    | 'APPLICATION_PRACTICE'
+    | 'REVISION_SUPPORT'
+    | 'CONSISTENCY_SUPPORT'
+    | 'GENERAL_DIAGNOSTIC_ASSESSMENT'
+    | 'ENRICHMENT_FOR_HIGH_PERFORMER'
+  priority: number
+  severity: 'CRITICAL' | 'HIGH' | 'MODERATE' | 'LOW'
+  reason: string
+  supporting_evidence: string[]
+  recommended_faculty_action: string
+  topic?: string | null
+  related_learning_gap?: string | null
+  related_recommendation?: string | null
+  expected_academic_outcome: string
+  performance_trend?: string | null
+  generated_at: string
+}
+
+export interface StudentInterventionsResponse {
+  student_id: string
+  full_name: string
+  usn: string
+  branch?: string | null
+  semester?: number | null
+  section?: string | null
+  college_name?: string | null
+  learner_classification: string
+  total_interventions: number
+  interventions: FacultyInterventionItem[]
+  generated_at: string
+}
+
+export interface CohortInterventionSummary {
+  total_active_interventions: number
+  immediate_attention_count: number
+  monitoring_count: number
+  enrichment_count: number
+  most_common_gap?: string | null
+  most_common_intervention?: string | null
+  declining_students_count: number
+}
+
+export interface CohortInterventionsResponse {
+  institution_id?: string | null
+  institution_name?: string | null
+  summary: CohortInterventionSummary
+  total_count: number
+  filtered_count: number
+  interventions: FacultyInterventionItem[]
+}
+
+/**
+ * GET /teacher/students/:student_id/interventions
+ * Fetch prioritized faculty intervention directives for an individual student.
+ */
+export const getStudentInterventions = (studentId: string): Promise<StudentInterventionsResponse> =>
+  apiFetch<StudentInterventionsResponse>(`/teacher/students/${studentId}/interventions`)
+
+/**
+ * GET /teacher/interventions
+ * Fetch cohort-level faculty intervention directives with filtering and summary metrics.
+ */
+export const getTeacherInterventions = (
+  params?: {
+    branch?: string
+    semester?: number
+    section?: string
+    intervention_type?: string
+    severity?: string
+    priority?: number
+    learner_classification?: string
+    search?: string
+    limit?: number
+    offset?: number
+  }
+): Promise<CohortInterventionsResponse> => {
+  const query = new URLSearchParams()
+  if (params) {
+    Object.entries(params).forEach(([key, val]) => {
+      if (val !== undefined && val !== null && val !== '') {
+        query.append(key, String(val))
+      }
+    })
+  }
+  const qs = query.toString()
+  return apiFetch<CohortInterventionsResponse>(`/teacher/interventions${qs ? `?${qs}` : ''}`)
+}
+
+// ---------------------------------------------------------------------------
+// Phase 39: Faculty Intervention Tracking & Student Progress Loop
+// ---------------------------------------------------------------------------
+
+export type InterventionStatus = 'RECOMMENDED' | 'ACKNOWLEDGED' | 'IN_PROGRESS' | 'COMPLETED' | 'DISMISSED'
+
+export interface TrackedInterventionItem {
+  id: string
+  student_id: string
+  student_name: string
+  usn: string
+  branch?: string | null
+  semester?: number | null
+  section?: string | null
+  college_id?: string | null
+  created_by?: string | null
+  created_by_name?: string | null
+  intervention_type: string
+  severity: string
+  priority: number
+  topic?: string | null
+  reason: string
+  evidence?: string[]
+  recommended_action: string
+  expected_outcome: string
+  status: InterventionStatus
+  faculty_note?: string | null
+  created_at: string
+  acknowledged_at?: string | null
+  completed_at?: string | null
+  updated_at?: string | null
+}
+
+export interface CreateInterventionPayload {
+  intervention_type: string
+  severity: string
+  priority?: number
+  topic?: string | null
+  reason: string
+  evidence?: string[]
+  recommended_action: string
+  expected_outcome: string
+  status?: InterventionStatus
+  faculty_note?: string | null
+}
+
+export interface UpdateInterventionPayload {
+  status?: InterventionStatus
+  faculty_note?: string | null
+}
+
+export interface StudentInterventionHistoryResponse {
+  student_id: string
+  full_name: string
+  usn: string
+  total_interventions: number
+  active_count: number
+  completed_count: number
+  dismissed_count: number
+  interventions: TrackedInterventionItem[]
+}
+
+export interface InstitutionInterventionHistoryResponse {
+  institution_id?: string | null
+  total_count: number
+  filtered_count: number
+  interventions: TrackedInterventionItem[]
+}
+
+export interface InterventionOutcomeItem {
+  intervention_id: string
+  intervention_type: string
+  topic?: string | null
+  severity: string
+  status: string
+  completed_at?: string | null
+  attempts_before_count: number
+  attempts_after_count: number
+  average_score_before?: number | null
+  average_score_after?: number | null
+  score_delta?: number | null
+  outcome_category: 'IMPROVED' | 'STABLE' | 'DECLINED' | 'INSUFFICIENT_DATA'
+  trajectory_change?: string | null
+  topic_score_before?: number | null
+  topic_score_after?: number | null
+  topic_delta?: number | null
+  explanation: string
+}
+
+export interface StudentInterventionOutcomesResponse {
+  student_id: string
+  full_name: string
+  usn: string
+  completed_intervention_count: number
+  improved_count: number
+  stable_count: number
+  declined_count: number
+  insufficient_data_count: number
+  average_score_before?: number | null
+  average_score_after?: number | null
+  average_delta?: number | null
+  outcome_confidence: 'HIGH' | 'MEDIUM' | 'LOW' | 'INSUFFICIENT_DATA'
+  data_sufficiency: 'sufficient' | 'moderate' | 'insufficient'
+  outcomes: InterventionOutcomeItem[]
+  evaluated_at: string
+}
+
+export interface FacultyTrackingKpisResponse {
+  active_interventions_count: number
+  completed_count: number
+  students_improved_count: number
+  students_requiring_followup_count: number
+  insufficient_followup_count: number
+}
+
+/**
+ * GET /teacher/students/:student_id/interventions/history
+ * Fetch chronological intervention history for an individual student.
+ */
+export const getStudentInterventionHistory = (studentId: string): Promise<StudentInterventionHistoryResponse> =>
+  apiFetch<StudentInterventionHistoryResponse>(`/teacher/students/${studentId}/interventions/history`)
+
+/**
+ * POST /teacher/students/:student_id/interventions
+ * Record a faculty intervention for an individual student.
+ */
+export const createFacultyIntervention = (
+  studentId: string,
+  payload: CreateInterventionPayload
+): Promise<TrackedInterventionItem> =>
+  apiFetch<TrackedInterventionItem>(`/teacher/students/${studentId}/interventions`, {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  })
+
+/**
+ * PATCH /teacher/interventions/:intervention_id
+ * Update lifecycle state or faculty academic notes.
+ */
+export const updateFacultyIntervention = (
+  interventionId: string,
+  payload: UpdateInterventionPayload
+): Promise<TrackedInterventionItem> =>
+  apiFetch<TrackedInterventionItem>(`/teacher/interventions/${interventionId}`, {
+    method: 'PATCH',
+    body: JSON.stringify(payload),
+  })
+
+/**
+ * GET /teacher/interventions/history
+ * Fetch filterable institution-scoped intervention history.
+ */
+export const getInstitutionInterventionHistory = (
+  params?: {
+    status?: string
+    intervention_type?: string
+    severity?: string
+    branch?: string
+    semester?: number
+    start_date?: string
+    end_date?: string
+    search?: string
+    limit?: number
+    offset?: number
+  }
+): Promise<InstitutionInterventionHistoryResponse> => {
+  const query = new URLSearchParams()
+  if (params) {
+    Object.entries(params).forEach(([key, val]) => {
+      if (val !== undefined && val !== null && val !== '') {
+        query.append(key, String(val))
+      }
+    })
+  }
+  const qs = query.toString()
+  return apiFetch<InstitutionInterventionHistoryResponse>(`/teacher/interventions/history${qs ? `?${qs}` : ''}`)
+}
+
+/**
+ * GET /teacher/students/:student_id/intervention-outcomes
+ * Evaluate empirical academic progress and before/after performance shifts.
+ */
+export const getStudentInterventionOutcomes = (studentId: string): Promise<StudentInterventionOutcomesResponse> =>
+  apiFetch<StudentInterventionOutcomesResponse>(`/teacher/students/${studentId}/intervention-outcomes`)
+
+/**
+ * GET /teacher/interventions/tracking-kpis
+ * Fetch cohort-level intervention tracking KPIs.
+ */
+export const getFacultyTrackingKpis = (): Promise<FacultyTrackingKpisResponse> =>
+  apiFetch<FacultyTrackingKpisResponse>(`/teacher/interventions/tracking-kpis`)
+
+// ---------------------------------------------------------------------------
+// Phase 40: Academic Reporting & Intelligence Export
+// ---------------------------------------------------------------------------
+
+export interface ReportMetadata {
+  report_type: 'STUDENT_360_ACADEMIC_REPORT' | 'COHORT_ACADEMIC_REPORT'
+  generated_at: string
+  reporting_period: string
+  from_date?: string | null
+  to_date?: string | null
+  data_sufficiency: 'sufficient' | 'moderate' | 'insufficient'
+  evaluation_count: number
+}
+
+export interface StudentAcademicIdentity {
+  id: string
+  full_name: string
+  institution_id?: string | null
+  institution_name?: string | null
+  usn: string
+  branch?: string | null
+  semester?: number | null
+  section?: string | null
+  academic_year?: string | null
+}
+
+export interface StudentPerformanceSummary {
+  overall_score?: number | null
+  recent_score?: number | null
+  trend: string
+  evaluations_count: number
+  topic_mastery: Record<string, any>
+  strengths: string[]
+  attention_areas: string[]
+}
+
+export interface LearnerClassificationReport {
+  classification: string
+  classification_label: string
+  confidence: number
+  rationale: string
+}
+
+export interface StudentAcademicReportResponse {
+  report_metadata: ReportMetadata
+  student_identity: StudentAcademicIdentity
+  performance_summary: StudentPerformanceSummary
+  learner_classification: LearnerClassificationReport
+  learning_gaps: Array<Record<string, any>>
+  personalized_recommendations: Array<Record<string, any>>
+  faculty_interventions: Array<Record<string, any>>
+  intervention_history: TrackedInterventionItem[]
+  intervention_outcomes?: StudentInterventionOutcomesResponse | null
+}
+
+export interface CohortAcademicReportResponse {
+  report_metadata: ReportMetadata
+  institution_id: string
+  institution_name: string
+  filters_applied: Record<string, any>
+  cohort_summary: {
+    total_students: number
+    students_with_sufficient_data: number
+    students_with_insufficient_data: number
+  }
+  learner_distribution: Record<string, number>
+  common_learning_gaps: Array<{
+    topic: string
+    gap_type: string
+    severity: string
+    affected_students_count: number
+    recommended_action?: string
+  }>
+  performance_trajectory_distribution: Record<string, number>
+  intervention_statistics: {
+    total_recorded_interventions: number
+    active_in_flight: number
+    completed: number
+    dismissed: number
+  }
+  students_needing_attention: Array<{
+    student_id: string
+    full_name: string
+    usn: string
+    branch?: string | null
+    semester?: number | null
+    section?: string | null
+    overall_score?: number | null
+    trend?: string | null
+    primary_attention_reason: string
+  }>
+  high_performing_students: Array<{
+    student_id: string
+    full_name: string
+    usn: string
+    branch?: string | null
+    semester?: number | null
+    section?: string | null
+    overall_score?: number | null
+    trend?: string | null
+    enrichment_opportunity: string
+  }>
+  intervention_outcome_summary: {
+    total_evaluated_interventions: number
+    improved_count: number
+    stable_count: number
+    declined_count: number
+    insufficient_data_count: number
+    average_score_delta?: number | null
+  }
+}
+
+/**
+ * GET /teacher/students/:student_id/academic-report
+ * Retrieve comprehensive 360° academic report for student.
+ */
+export const getStudentAcademicReport = (
+  studentId: string,
+  fromDate?: string,
+  toDate?: string
+): Promise<StudentAcademicReportResponse> => {
+  const query = new URLSearchParams()
+  if (fromDate) query.append('from_date', fromDate)
+  if (toDate) query.append('to_date', toDate)
+  const qs = query.toString()
+  return apiFetch<StudentAcademicReportResponse>(
+    `/teacher/students/${studentId}/academic-report${qs ? `?${qs}` : ''}`
+  )
+}
+
+/**
+ * GET /teacher/reports/cohort
+ * Retrieve institution-scoped cohort intelligence report with filters.
+ */
+export const getCohortAcademicReport = (params?: {
+  branch?: string
+  semester?: number
+  section?: string
+  classification?: string
+  from_date?: string
+  to_date?: string
+}): Promise<CohortAcademicReportResponse> => {
+  const query = new URLSearchParams()
+  if (params) {
+    Object.entries(params).forEach(([key, val]) => {
+      if (val !== undefined && val !== null && val !== '') {
+        query.append(key, String(val))
+      }
+    })
+  }
+  const qs = query.toString()
+  return apiFetch<CohortAcademicReportResponse>(`/teacher/reports/cohort${qs ? `?${qs}` : ''}`)
+}
+
+/**
+ * Download student 360° academic report as formatted JSON file.
+ */
+export const exportStudentAcademicReportJson = async (
+  studentId: string,
+  fromDate?: string,
+  toDate?: string
+): Promise<void> => {
+  const query = new URLSearchParams()
+  if (fromDate) query.append('from_date', fromDate)
+  if (toDate) query.append('to_date', toDate)
+  const qs = query.toString()
+  const token = localStorage.getItem('access_token') || sessionStorage.getItem('access_token')
+  const res = await fetch(`/api/v1/teacher/students/${studentId}/academic-report/export${qs ? `?${qs}` : ''}`, {
+    headers: {
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
+  })
+  if (!res.ok) throw new Error('Export failed')
+  const blob = await res.blob()
+  const disposition = res.headers.get('Content-Disposition')
+  let filename = `academic_report_${studentId}.json`
+  if (disposition && disposition.includes('filename=')) {
+    filename = disposition.split('filename=')[1].replace(/"/g, '').trim()
+  }
+  const url = window.URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = filename
+  document.body.appendChild(a)
+  a.click()
+  a.remove()
+  window.URL.revokeObjectURL(url)
+}
+
+/**
+ * Download institution cohort academic report as formatted JSON file.
+ */
+export const exportCohortAcademicReportJson = async (params?: {
+  branch?: string
+  semester?: number
+  section?: string
+  classification?: string
+  from_date?: string
+  to_date?: string
+}): Promise<void> => {
+  const query = new URLSearchParams()
+  if (params) {
+    Object.entries(params).forEach(([key, val]) => {
+      if (val !== undefined && val !== null && val !== '') {
+        query.append(key, String(val))
+      }
+    })
+  }
+  const qs = query.toString()
+  const token = localStorage.getItem('access_token') || sessionStorage.getItem('access_token')
+  const res = await fetch(`/api/v1/teacher/reports/cohort/export${qs ? `?${qs}` : ''}`, {
+    headers: {
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
+  })
+  if (!res.ok) throw new Error('Cohort export failed')
+  const blob = await res.blob()
+  const disposition = res.headers.get('Content-Disposition')
+  let filename = `cohort_report.json`
+  if (disposition && disposition.includes('filename=')) {
+    filename = disposition.split('filename=')[1].replace(/"/g, '').trim()
+  }
+  const url = window.URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = filename
+  document.body.appendChild(a)
+  a.click()
+  a.remove()
+  window.URL.revokeObjectURL(url)
+}
+
+
+// ---------------------------------------------------------------------------
+// Phase 41: Institution & Academic Administration Types & Client
+// ---------------------------------------------------------------------------
+
+export interface AdminInstitution {
+  id: string
+  code: string
+  name: string
+  active: boolean
+  created_at: string
+  student_count: number
+  teacher_count: number
+}
+
+export interface UpdateInstitutionPayload {
+  name?: string
+  active?: boolean
+}
+
+export interface AdminUser {
+  id: string
+  name: string
+  email: string
+  phone_number?: string
+  role: string
+  account_status: string
+  is_active: boolean
+  is_verified: boolean
+  college_id?: string
+  college_name?: string
+  usn?: string
+  branch?: string
+  semester?: number
+  section?: string
+  teacher_id?: string
+  department?: string
+  created_at: string
+}
+
+export interface AdminUserDetail {
+  id: string
+  name: string
+  email: string
+  phone_number?: string
+  role: string
+  account_status: string
+  is_active: boolean
+  is_verified: boolean
+  institution?: {
+    id: string
+    code: string
+    name: string
+  }
+  academic_profile?: {
+    usn?: string
+    branch?: string
+    semester?: number
+    section?: string
+    academic_year?: string
+    teacher_id?: string
+    department?: string
+    bio?: string
+  }
+  created_at: string
+}
+
+export interface AdminStudent {
+  id: string
+  student_id: string
+  name: string
+  email: string
+  usn: string
+  branch?: string
+  semester?: number
+  section?: string
+  academic_year?: string
+  status: string
+  is_active: boolean
+  created_at: string
+}
+
+export interface AdminTeacher {
+  id: string
+  teacher_id_str?: string
+  name: string
+  email: string
+  department: string
+  status: string
+  is_active: boolean
+  created_at: string
+}
+
+export interface AdminAcademicOverview {
+  institution_id?: string
+  institution_name?: string
+  branches: string[]
+  semesters: number[]
+  sections: string[]
+  academic_years: string[]
+  total_students: number
+  total_teachers: number
+  total_active_users: number
+  pending_verification_accounts: number
+  student_counts: {
+    total: number
+    by_branch: Record<string, number>
+    by_semester: Record<string, number>
+  }
+  teacher_counts: {
+    total: number
+    by_department: Record<string, number>
+  }
+}
+
+export const getAdminInstitutions = async (): Promise<AdminInstitution[]> => {
+  return apiFetch<AdminInstitution[]>('/admin/institutions')
+}
+
+export const getAdminInstitution = async (id: string): Promise<AdminInstitution> => {
+  return apiFetch<AdminInstitution>(`/admin/institutions/${id}`)
+}
+
+export const updateAdminInstitution = async (
+  id: string,
+  payload: UpdateInstitutionPayload,
+): Promise<AdminInstitution> => {
+  return apiFetch<AdminInstitution>(`/admin/institutions/${id}`, {
+    method: 'PATCH',
+    body: JSON.stringify(payload),
+  })
+}
+
+export const getAdminUsers = async (params?: {
+  role?: string
+  status?: string
+  branch?: string
+  semester?: number
+  section?: string
+  search?: string
+}): Promise<AdminUser[]> => {
+  const query = new URLSearchParams()
+  if (params) {
+    Object.entries(params).forEach(([key, val]) => {
+      if (val !== undefined && val !== null && val !== '') {
+        query.append(key, String(val))
+      }
+    })
+  }
+  const qs = query.toString()
+  return apiFetch<AdminUser[]>(`/admin/users${qs ? `?${qs}` : ''}`)
+}
+
+export const getAdminUserDetail = async (userId: string): Promise<AdminUserDetail> => {
+  return apiFetch<AdminUserDetail>(`/admin/users/${userId}`)
+}
+
+export const getAdminStudents = async (params?: {
+  branch?: string
+  semester?: number
+  section?: string
+  academic_year?: string
+  status?: string
+  search?: string
+}): Promise<AdminStudent[]> => {
+  const query = new URLSearchParams()
+  if (params) {
+    Object.entries(params).forEach(([key, val]) => {
+      if (val !== undefined && val !== null && val !== '') {
+        query.append(key, String(val))
+      }
+    })
+  }
+  const qs = query.toString()
+  return apiFetch<AdminStudent[]>(`/admin/students${qs ? `?${qs}` : ''}`)
+}
+
+export const updateAdminStudentStatus = async (
+  studentId: string,
+  status: string,
+): Promise<AdminStudent> => {
+  return apiFetch<AdminStudent>(`/admin/students/${studentId}/status`, {
+    method: 'PATCH',
+    body: JSON.stringify({ status }),
+  })
+}
+
+export const getAdminTeachers = async (params?: {
+  status?: string
+  search?: string
+  branch?: string
+}): Promise<AdminTeacher[]> => {
+  const query = new URLSearchParams()
+  if (params) {
+    Object.entries(params).forEach(([key, val]) => {
+      if (val !== undefined && val !== null && val !== '') {
+        query.append(key, String(val))
+      }
+    })
+  }
+  const qs = query.toString()
+  return apiFetch<AdminTeacher[]>(`/admin/teachers${qs ? `?${qs}` : ''}`)
+}
+
+export const updateAdminTeacherStatus = async (
+  teacherId: string,
+  status: string,
+): Promise<AdminTeacher> => {
+  return apiFetch<AdminTeacher>(`/admin/teachers/${teacherId}/status`, {
+    method: 'PATCH',
+    body: JSON.stringify({ status }),
+  })
+}
+
+export const getAdminAcademicOverview = async (): Promise<AdminAcademicOverview> => {
+  return apiFetch<AdminAcademicOverview>('/admin/academic-overview')
+}
+
+// ---------------------------------------------------------------------------
+// Phase 42: Notifications & Academic Alerts
+// ---------------------------------------------------------------------------
+
+export interface NotificationItem {
+  id: string
+  user_id: string
+  college_id?: string | null
+  notification_type:
+    | 'STUDENT_PERFORMANCE'
+    | 'LEARNING_GAP'
+    | 'RECOMMENDATION'
+    | 'INTERVENTION'
+    | 'INTERVENTION_OUTCOME'
+    | 'FACULTY_ATTENTION'
+    | 'ACADEMIC_REMINDER'
+    | 'SYSTEM'
+    | string
+  title: string
+  message: string
+  severity: 'INFO' | 'LOW' | 'MEDIUM' | 'HIGH' | string
+  is_read: boolean
+  related_student_id?: string | null
+  related_intervention_id?: string | null
+  created_at: string
+  read_at?: string | null
+}
+
+export interface UnreadCountResponse {
+  unread_count: number
+}
+
+export interface MarkAllReadResponse {
+  marked_count: number
+}
+
+export const getNotifications = async (params?: {
+  unread_only?: boolean
+  notification_type?: string
+  severity?: string
+  limit?: number
+  offset?: number
+}): Promise<NotificationItem[]> => {
+  const query = new URLSearchParams()
+  if (params) {
+    if (params.unread_only !== undefined) query.append('unread_only', String(params.unread_only))
+    if (params.notification_type) query.append('notification_type', params.notification_type)
+    if (params.severity) query.append('severity', params.severity)
+    if (params.limit !== undefined) query.append('limit', String(params.limit))
+    if (params.offset !== undefined) query.append('offset', String(params.offset))
+  }
+  const qs = query.toString()
+  return apiFetch<NotificationItem[]>(`/notifications${qs ? `?${qs}` : ''}`)
+}
+
+export const getUnreadNotificationCount = async (): Promise<UnreadCountResponse> => {
+  return apiFetch<UnreadCountResponse>('/notifications/unread-count')
+}
+
+export const markNotificationAsRead = async (
+  notificationId: string,
+): Promise<NotificationItem> => {
+  return apiFetch<NotificationItem>(`/notifications/${notificationId}/read`, {
+    method: 'PATCH',
+  })
+}
+
+export const markAllNotificationsAsRead = async (): Promise<MarkAllReadResponse> => {
+  return apiFetch<MarkAllReadResponse>('/notifications/read-all', {
+    method: 'PATCH',
+  })
+}
+
+// ---------------------------------------------------------------------------
+// Phase 43: System-Wide Analytics
+// ---------------------------------------------------------------------------
+
+export interface AnalyticsFilterParams {
+  branch?: string
+  semester?: number | string
+  section?: string
+  academic_year?: string
+  from_date?: string
+  to_date?: string
+  college_id?: string
+}
+
+export interface AnalyticsOverviewResponse {
+  institution_id?: string | null
+  institution_name: string
+  total_students: number
+  total_teachers: number
+  students_with_sufficient_data: number
+  students_with_insufficient_data: number
+  average_overall_performance?: number | null
+  learner_classification_distribution: {
+    high_performing: number
+    good: number
+    developing: number
+    needs_improvement: number
+    insufficient_data: number
+  }
+  performance_trajectory_distribution: {
+    improving: number
+    stable: number
+    declining: number
+    insufficient_data: number
+  }
+  learning_gap_distribution: Record<string, number>
+  intervention_statistics: {
+    recommended: number
+    acknowledged: number
+    in_progress: number
+    completed: number
+    dismissed: number
+    active_in_flight: number
+  }
+  intervention_outcome_distribution: {
+    improved: number
+    stable: number
+    declined: number
+    insufficient_followup_data: number
+  }
+  notification_statistics: {
+    total: number
+    unread: number
+    high_severity: number
+    medium_severity: number
+    low_severity: number
+    info_severity: number
+  }
+  students_needing_attention: Array<{
+    student_id: string
+    full_name: string
+    usn?: string
+    branch?: string
+    semester?: number
+    section?: string
+    average_score?: number
+    trajectory?: string
+    recommendation?: string
+  }>
+  high_performing_students: Array<{
+    student_id: string
+    full_name: string
+    usn?: string
+    branch?: string
+    semester?: number
+    section?: string
+    average_score?: number
+    trajectory?: string
+    enrichment_opportunity?: string
+  }>
+  academic_activity_summary: {
+    evaluations_count: number
+    interventions_count: number
+    recommendations_count: number
+    notifications_count: number
+    reports_generated_count: number
+  }
+  filters_applied: Record<string, any>
+}
+
+export interface PerformanceAnalyticsResponse {
+  institution_id?: string | null
+  institution_name: string
+  overall_performance_distribution: Record<string, number>
+  recent_performance_distribution: Record<string, number>
+  trajectory_distribution: Record<string, number>
+  topic_performance: Array<{
+    topic: string
+    average_score: number
+    attempt_count: number
+    mastery_level: string
+  }>
+  branch_summaries: Array<{
+    branch: string
+    student_count: number
+    sufficient_data_count: number
+    average_score?: number | null
+  }>
+  semester_summaries: Array<{
+    semester: number
+    student_count: number
+    sufficient_data_count: number
+    average_score?: number | null
+  }>
+  filters_applied: Record<string, any>
+}
+
+export interface GapTypeDetail {
+  gap_type: string
+  total_occurrences: number
+  high_severity_count: number
+  moderate_severity_count: number
+  low_severity_count: number
+  affected_students_count: number
+  sample_topics: string[]
+}
+
+export interface LearningNeedsAnalyticsResponse {
+  institution_id?: string | null
+  institution_name: string
+  total_learning_gaps: number
+  concept_gaps: GapTypeDetail
+  answer_writing_gaps: GapTypeDetail
+  scheme_alignment_gaps: GapTypeDetail
+  application_gaps: GapTypeDetail
+  revision_gaps: GapTypeDetail
+  consistency_gaps: GapTypeDetail
+  filters_applied: Record<string, any>
+}
+
+export interface InterventionAnalyticsResponse {
+  institution_id?: string | null
+  institution_name: string
+  status_counts: {
+    recommended: number
+    acknowledged: number
+    in_progress: number
+    completed: number
+    dismissed: number
+  }
+  outcome_counts: {
+    improved_after_intervention: number
+    stable: number
+    declined: number
+    insufficient_followup_data: number
+  }
+  average_score_delta?: number | null
+  active_count: number
+  completed_count: number
+  language_note: string
+  filters_applied: Record<string, any>
+}
+
+export interface AcademicActivityResponse {
+  institution_id?: string | null
+  institution_name: string
+  evaluations_count: number
+  interventions_count: number
+  recommendations_count: number
+  notifications_count: number
+  reports_generated_count: number
+  reporting_period: string
+  from_date?: string | null
+  to_date?: string | null
+}
+
+function buildQueryString(params?: AnalyticsFilterParams): string {
+  if (!params) return ''
+  const query = new URLSearchParams()
+  Object.entries(params).forEach(([key, val]) => {
+    if (val !== undefined && val !== null && val !== '') {
+      query.append(key, String(val))
+    }
+  })
+  const qs = query.toString()
+  return qs ? `?${qs}` : ''
+}
+
+export const getAdminAnalyticsOverview = async (
+  params?: AnalyticsFilterParams,
+): Promise<AnalyticsOverviewResponse> => {
+  return apiFetch<AnalyticsOverviewResponse>(`/admin/analytics/overview${buildQueryString(params)}`)
+}
+
+export const getAdminAnalyticsPerformance = async (
+  params?: AnalyticsFilterParams,
+): Promise<PerformanceAnalyticsResponse> => {
+  return apiFetch<PerformanceAnalyticsResponse>(`/admin/analytics/performance${buildQueryString(params)}`)
+}
+
+export const getAdminAnalyticsLearningNeeds = async (
+  params?: AnalyticsFilterParams,
+): Promise<LearningNeedsAnalyticsResponse> => {
+  return apiFetch<LearningNeedsAnalyticsResponse>(`/admin/analytics/learning-needs${buildQueryString(params)}`)
+}
+
+export const getAdminAnalyticsInterventions = async (
+  params?: AnalyticsFilterParams,
+): Promise<InterventionAnalyticsResponse> => {
+  return apiFetch<InterventionAnalyticsResponse>(`/admin/analytics/interventions${buildQueryString(params)}`)
+}
+
+export const getAdminAnalyticsActivity = async (
+  params?: AnalyticsFilterParams,
+): Promise<AcademicActivityResponse> => {
+  return apiFetch<AcademicActivityResponse>(`/admin/analytics/activity${buildQueryString(params)}`)
+}
+
+
+
+
+
+
+
 
 
 
