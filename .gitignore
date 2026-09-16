@@ -3,6 +3,7 @@ dist/
 build/
 .cache/
 .env*
+!.env.example
 .vite/
 vite.config.*.timestamp-*
 *.tsbuildinfo
@@ -18,6 +19,10 @@ backend/__pycache__/
 **/__pycache__/
 *.pyc
 *.pyo
+.pytest_cache/
+backend/.pytest_cache/
+.coverage
+htmlcov/
 
 # Environment
 backend/.env
