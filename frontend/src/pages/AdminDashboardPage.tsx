@@ -676,6 +676,108 @@ export default function AdminDashboardPage({ onNav }: { onNav: NavFn }) {
             {/* SUB-SECTION 1: OVERVIEW */}
             {!analyticsLoading && analyticsSubTab === 'overview' && analyticsOverview && (
               <div>
+                {/* Phase 48: Data Quality & Evidence Coverage Banner */}
+                {analyticsOverview.data_coverage && (
+                  <div style={{
+                    background: '#ffffff',
+                    borderRadius: 16,
+                    padding: 20,
+                    border: '1px solid #e2e8f0',
+                    marginBottom: 20,
+                    boxShadow: '0 2px 6px rgba(0,0,0,0.03)',
+                  }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12, marginBottom: 14 }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                        <span style={{ fontSize: 16 }}>📊</span>
+                        <div>
+                          <div style={{ fontSize: 14, fontWeight: 700, color: '#0f172a' }}>Analytics Data Coverage & Evidence Quality</div>
+                          <div style={{ fontSize: 12, color: '#64748b' }}>Deterministic completeness evaluation across cohort evaluations</div>
+                        </div>
+                      </div>
+                      <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                        <span style={{
+                          padding: '4px 10px',
+                          borderRadius: 8,
+                          fontSize: 11.5,
+                          fontWeight: 700,
+                          background:
+                            analyticsOverview.data_coverage.data_completeness_status === 'HIGH_COVERAGE' ? '#f3e8ff' :
+                            analyticsOverview.data_coverage.data_completeness_status === 'SUFFICIENT_DATA' ? '#ecfdf5' :
+                            analyticsOverview.data_coverage.data_completeness_status === 'LIMITED_DATA' ? '#eff6ff' :
+                            analyticsOverview.data_coverage.data_completeness_status === 'INSUFFICIENT_DATA' ? '#fffbeb' : '#f1f5f9',
+                          color:
+                            analyticsOverview.data_coverage.data_completeness_status === 'HIGH_COVERAGE' ? '#7e22ce' :
+                            analyticsOverview.data_coverage.data_completeness_status === 'SUFFICIENT_DATA' ? '#047857' :
+                            analyticsOverview.data_coverage.data_completeness_status === 'LIMITED_DATA' ? '#1d4ed8' :
+                            analyticsOverview.data_coverage.data_completeness_status === 'INSUFFICIENT_DATA' ? '#b45309' : '#475569',
+                          border: '1px solid currentColor',
+                        }}>
+                          Status: {analyticsOverview.data_coverage.data_completeness_status.replace(/_/g, ' ')}
+                        </span>
+                        <span style={{
+                          padding: '4px 10px',
+                          borderRadius: 8,
+                          fontSize: 11.5,
+                          fontWeight: 700,
+                          background:
+                            analyticsOverview.data_coverage.analytics_confidence === 'HIGH' ? '#ecfdf5' :
+                            analyticsOverview.data_coverage.analytics_confidence === 'MEDIUM' ? '#eff6ff' :
+                            analyticsOverview.data_coverage.analytics_confidence === 'LOW' ? '#fffbeb' : '#fef2f2',
+                          color:
+                            analyticsOverview.data_coverage.analytics_confidence === 'HIGH' ? '#047857' :
+                            analyticsOverview.data_coverage.analytics_confidence === 'MEDIUM' ? '#1d4ed8' :
+                            analyticsOverview.data_coverage.analytics_confidence === 'LOW' ? '#b45309' : '#b91c1c',
+                        }}>
+                          Confidence: {analyticsOverview.data_coverage.analytics_confidence}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: 12 }}>
+                      <div style={{ padding: '10px 14px', borderRadius: 10, background: '#f8fafc', border: '1px solid #e2e8f0' }}>
+                        <div style={{ fontSize: 11, color: '#64748b' }}>Cohort Coverage</div>
+                        <div style={{ fontSize: 18, fontWeight: 800, color: '#0f172a', marginTop: 2 }}>
+                          {analyticsOverview.data_coverage.evaluation_coverage_percentage}%
+                        </div>
+                        <div style={{ fontSize: 10.5, color: '#94a3b8' }}>
+                          {analyticsOverview.data_coverage.students_with_evaluations} / {analyticsOverview.data_coverage.total_students} students
+                        </div>
+                      </div>
+                      <div style={{ padding: '10px 14px', borderRadius: 10, background: '#f8fafc', border: '1px solid #e2e8f0' }}>
+                        <div style={{ fontSize: 11, color: '#64748b' }}>Evaluation Observations</div>
+                        <div style={{ fontSize: 18, fontWeight: 800, color: '#0f172a', marginTop: 2 }}>
+                          {analyticsOverview.data_coverage.evaluation_count}
+                        </div>
+                        <div style={{ fontSize: 10.5, color: '#94a3b8' }}>
+                          Submitted answer attempts
+                        </div>
+                      </div>
+                      <div style={{ padding: '10px 14px', borderRadius: 10, background: '#f8fafc', border: '1px solid #e2e8f0' }}>
+                        <div style={{ fontSize: 11, color: '#64748b' }}>Observation Time Window</div>
+                        <div style={{ fontSize: 14, fontWeight: 700, color: '#0f172a', marginTop: 4 }}>
+                          {analyticsOverview.data_coverage.time_span_days !== null && analyticsOverview.data_coverage.time_span_days !== undefined
+                            ? `${analyticsOverview.data_coverage.time_span_days} days`
+                            : 'No span'}
+                        </div>
+                        <div style={{ fontSize: 10.5, color: '#94a3b8' }}>
+                          {analyticsOverview.data_coverage.earliest_evaluation_date ? new Date(analyticsOverview.data_coverage.earliest_evaluation_date).toLocaleDateString() : '—'} to {analyticsOverview.data_coverage.latest_evaluation_date ? new Date(analyticsOverview.data_coverage.latest_evaluation_date).toLocaleDateString() : '—'}
+                        </div>
+                      </div>
+                      <div style={{ padding: '10px 14px', borderRadius: 10, background: '#f8fafc', border: '1px solid #e2e8f0' }}>
+                        <div style={{ fontSize: 11, color: '#64748b' }}>Min Sample Threshold</div>
+                        <div style={{ fontSize: 14, fontWeight: 700, color: '#0f172a', marginTop: 4 }}>
+                          &ge; {analyticsOverview.data_coverage.minimum_sample_threshold} attempts
+                        </div>
+                        <div style={{ fontSize: 10.5, color: '#94a3b8' }}>Required for trend calculation</div>
+                      </div>
+                    </div>
+
+                    <div style={{ marginTop: 12, fontSize: 12, color: '#475569', background: '#f8fafc', padding: '8px 12px', borderRadius: 8, border: '1px solid #e2e8f0' }}>
+                      ℹ️ <strong>Evidence Rationale:</strong> {analyticsOverview.data_coverage.confidence_rationale}
+                    </div>
+                  </div>
+                )}
+
                 {/* KPI Overview Grid */}
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 14, marginBottom: 24 }}>
                   <div style={{ background: '#ffffff', borderRadius: 14, padding: 18, border: '1px solid #e2e8f0', boxShadow: '0 2px 6px rgba(0,0,0,0.03)' }}>
@@ -918,6 +1020,64 @@ export default function AdminDashboardPage({ onNav }: { onNav: NavFn }) {
                   )}
                 </div>
 
+                {/* Phase 48: Longitudinal Cohort Performance Progression */}
+                <div style={{ background: '#ffffff', borderRadius: 16, padding: 22, border: '1px solid #e2e8f0', marginBottom: 24, boxShadow: '0 2px 6px rgba(0,0,0,0.03)' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
+                    <div>
+                      <h3 style={{ fontSize: 15, fontWeight: 700, color: '#0f172a', margin: 0 }}>📈 Longitudinal Cohort Performance Progression</h3>
+                      <p style={{ fontSize: 12.5, color: '#64748b', margin: '4px 0 0' }}>Multi-period time trends derived from verified evaluation attempts</p>
+                    </div>
+                    {analyticsPerf.longitudinal_status && (
+                      <span style={{
+                        padding: '3px 8px', borderRadius: 6, fontSize: 11, fontWeight: 700,
+                        background: analyticsPerf.longitudinal_status === 'SUFFICIENT_DATA' ? '#ecfdf5' : '#f1f5f9',
+                        color: analyticsPerf.longitudinal_status === 'SUFFICIENT_DATA' ? '#047857' : '#64748b',
+                      }}>
+                        {analyticsPerf.longitudinal_status.replace(/_/g, ' ')}
+                      </span>
+                    )}
+                  </div>
+
+                  {!analyticsPerf.longitudinal_trends || analyticsPerf.longitudinal_trends.length < 2 ? (
+                    <div style={{ padding: '14px 16px', borderRadius: 10, background: '#f8fafc', border: '1px solid #e2e8f0', fontSize: 13, color: '#64748b' }}>
+                      ℹ️ {analyticsPerf.longitudinal_rationale || "At least 2 distinct evaluation periods are required to compute a longitudinal trend without misleading single-point lines."}
+                    </div>
+                  ) : (
+                    <div style={{ overflowX: 'auto' }}>
+                      <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', fontSize: 13 }}>
+                        <thead>
+                          <tr style={{ background: '#f8fafc', borderBottom: '1px solid #e2e8f0', color: '#475569', fontWeight: 600 }}>
+                            <th style={{ padding: '10px 12px' }}>Period</th>
+                            <th style={{ padding: '10px 12px' }}>Window Dates</th>
+                            <th style={{ padding: '10px 12px' }}>Evaluations</th>
+                            <th style={{ padding: '10px 12px' }}>Active Students</th>
+                            <th style={{ padding: '10px 12px' }}>Average Score</th>
+                            <th style={{ padding: '10px 12px' }}>Score Range</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {analyticsPerf.longitudinal_trends.map((pt) => (
+                            <tr key={pt.period} style={{ borderBottom: '1px solid #f1f5f9' }}>
+                              <td style={{ padding: '10px 12px', fontWeight: 700, color: '#0f172a' }}>{pt.period}</td>
+                              <td style={{ padding: '10px 12px', color: '#64748b', fontSize: 12 }}>
+                                {new Date(pt.period_start).toLocaleDateString()} – {new Date(pt.period_end).toLocaleDateString()}
+                              </td>
+                              <td style={{ padding: '10px 12px', color: '#0f172a', fontWeight: 600 }}>{pt.evaluations_count}</td>
+                              <td style={{ padding: '10px 12px', color: '#64748b' }}>{pt.participating_students_count}</td>
+                              <td style={{ padding: '10px 12px', fontWeight: 700, color: pt.average_score >= 70 ? '#059669' : pt.average_score >= 50 ? '#d97706' : '#dc2626' }}>
+                                {pt.average_score}%
+                              </td>
+                              <td style={{ padding: '10px 12px', color: '#64748b' }}>
+                                {pt.min_score}% – {pt.max_score}%
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </div>
+
                 {/* Branch & Semester Summaries */}
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(350px, 1fr))', gap: 18 }}>
                   <div style={{ background: '#ffffff', borderRadius: 16, padding: 22, border: '1px solid #e2e8f0' }}>
@@ -1012,10 +1172,15 @@ export default function AdminDashboardPage({ onNav }: { onNav: NavFn }) {
             {/* SUB-SECTION 4: INTERVENTIONS */}
             {!analyticsLoading && analyticsSubTab === 'interventions' && analyticsInterv && (
               <div>
-                {/* Non-causal Language Notice */}
-                <div style={{ padding: '12px 16px', borderRadius: 10, background: '#eff6ff', border: '1px solid #bfdbfe', color: '#1e40af', fontSize: 13, marginBottom: 20, display: 'flex', alignItems: 'center', gap: 8 }}>
-                  <span>ℹ️</span>
-                  <span><strong>Descriptive Academic Observation:</strong> {analyticsInterv.language_note}</span>
+                {/* Phase 48: Non-causal Language Notice */}
+                <div style={{ padding: '14px 18px', borderRadius: 12, background: '#eff6ff', border: '1px solid #bfdbfe', color: '#1e40af', fontSize: 13, marginBottom: 20, display: 'flex', flexDirection: 'column', gap: 6 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 700 }}>
+                    <span>ℹ️ Non-Causal Academic Observation</span>
+                  </div>
+                  <div>{analyticsInterv.causal_disclaimer || "Observed change following intervention — observational; does not establish causation."}</div>
+                  <div style={{ fontSize: 11.5, color: '#3b82f6', fontStyle: 'italic' }}>
+                    {analyticsInterv.language_note || "Observational pre/post comparison. External factors such as curriculum progression, student self-study, and general practice are not controlled."}
+                  </div>
                 </div>
 
                 {/* Status and Outcome Cards */}

@@ -13,19 +13,22 @@ EDU-VISION is an AI-powered educational intelligence platform designed for VTU (
 │                    Frontend (React + Vite)               │
 │  Landing → Auth → Student/Teacher/Admin Dashboards       │
 │  RAG → Mock Exams → Performance → Notifications          │
-└─────────────────────┬───────────────────────────────────┘
-                      │ REST API (JSON)
-┌─────────────────────▼───────────────────────────────────┐
+│  NotificationWsClient (Auto-reconnect + Unread Sync)     │
+└───────────────┬───────────────────────────▲─────────────┘
+                │ REST API (JSON)           │ WebSocket (WSS)
+┌───────────────▼───────────────────────────┴─────────────┐
 │               Backend (FastAPI + SQLAlchemy)              │
 │  Auth → RBAC → API Routers → Services → AI Pipeline      │
-│  Rate Limiting → Security Headers → Error Masking         │
-└─────────────────────┬──────────────────┬────────────────┘
-                      │                  │
-         ┌────────────▼────┐    ┌────────▼────────┐
-         │  PostgreSQL DB  │    │  ChromaDB Vector │
-         │  (Users, Evals, │    │  Store (Document  │
-         │   Interventions)│    │   Embeddings)     │
-         └─────────────────┘    └─────────────────┘
+│  Distributed Rate Limiter → WebSocket Connection Manager  │
+│  Security Headers → Global Error Masking                  │
+└───────┬──────────────────┬───────────────────────┬──────┘
+        │                  │                       │
+ ┌──────▼──────────┐ ┌─────▼───────────┐ ┌─────────▼────────┐
+ │  PostgreSQL DB  │ │ ChromaDB Vector │ │  Redis Store     │
+ │  (Users, Evals, │ │ Store (Document │ │  (Rate Limiter   │
+ │   Notifications,│ │  Embeddings)    │ │   Sliding Window │
+ │   Interventions)│ └─────────────────┘ │   & Pub/Sub)     │
+ └─────────────────┘                     └──────────────────┘
 ```
 
 ---
@@ -349,3 +352,81 @@ All analytics are strictly institution-scoped with optional Super Admin override
 - Weak SECRET_KEY rejected in production
 - Wildcard CORS with credentials rejected in production
 - OpenAPI/docs disabled in production (unless DEBUG=True)
+
+---
+
+## 16. Distributed Rate Limiting & Redis Security (Phase 46)
+
+### Architecture
+- **Distributed Store**: Redis sorted sets (`ZSET`) using timestamp scores for millisecond-accurate sliding-window enforcement across multiple backend nodes.
+- **Automatic TTL Expiry**: Each key has an explicit TTL (`window_seconds + 5`), preventing memory accumulation in high-concurrency environments.
+- **Graceful Fallback**: If Redis is offline or unreachable, the system automatically and transparently falls back to the thread-safe `InMemoryRateLimiter` without crashing or returning 500 errors.
+- **Standard Headers**: Responses include `Retry-After`, `X-RateLimit-Limit`, `X-RateLimit-Remaining`, and `X-RateLimit-Reset`.
+- **Enforced Endpoints & Limits**:
+  - `/auth/login`: 15 req/min
+  - `/auth/register`: 10 req/min
+  - `/auth/verify-otp`: 15 req/min
+  - `/auth/resend-otp`: 5 req/min
+  - `/rag/mock-exam`: 20 req/min
+  - `TESTING` flag bypass continues to operate across test executions.
+
+---
+
+## 17. Real-Time Notification Infrastructure (Phase 47)
+
+### Architecture
+- **WebSocket Endpoint**: `/api/v1/notifications/ws?token=<jwt>`
+- **Source of Truth**: PostgreSQL remains the primary, persistent source of truth. All notifications are committed to the relational database before real-time dispatch.
+- **Connection Management**:
+  - `NotificationConnectionManager` tracks active WebSocket connections per `user_id`.
+  - Supports multiple tabs and devices per user with concurrent socket dispatch.
+  - Safe disconnect handling and dead socket pruning.
+- **Security & Isolation**:
+  - Authenticated via JWT query parameter with verification of user status and institution.
+  - Non-authenticated or expired connections are rejected with WebSocket close code `1008` (Policy Violation).
+  - Strict user and institution isolation prevents any cross-user or cross-institution alert leakage.
+- **Client Resilience**:
+  - Reconnection with exponential backoff (1s to 16s with jitter).
+  - Immediate `INITIAL_SYNC` of unread counts upon connection.
+  - Automatic missed-notification synchronization against REST API upon reconnection.
+  - Seamless fallback to REST polling if WebSockets are unavailable.
+
+---
+
+## 18. Advanced Analytics & Intervention Evidence (Phase 48)
+
+### Motivation & Context
+Resolves **Limitation #3** (*Analytics Data Dependency*) and **Limitation #4** (*Intervention Outcomes — Non-Causal*) from `docs/LIMITATIONS.md`.
+
+### Architecture & Capabilities
+
+#### 1. Deterministic Data Quality & Coverage Layer (`AnalyticsDataCoverage`)
+- **Metadata Fields**: `total_students`, `students_with_evaluations`, `students_without_evaluations`, `evaluation_count`, `evaluation_coverage_percentage`, `data_completeness_status`, `analytics_confidence`, `time_span_days`, `minimum_sample_threshold`.
+- **Zero-Division Safeguards**: Robust float arithmetic guarantees no division by zero when cohorts or institutions have 0 students or 0 evaluations.
+- **Deterministic Confidence & Completeness Rules**:
+  - `NO_DATA`: 0 evaluations or 0 students evaluated.
+  - `INSUFFICIENT_DATA`: `< 3` students evaluated, `< 25%` coverage, or `< 3` total attempts.
+  - `LIMITED_DATA`: `< 50%` coverage or `< 2.0` average attempts per evaluated student.
+  - `SUFFICIENT_DATA`: `≥ 50%` coverage and `≥ 2.0` average attempts per evaluated student.
+  - `HIGH_COVERAGE`: `≥ 80%` coverage and `≥ 3.0` average attempts per evaluated student.
+- All analytics overview, performance, learning needs, and intervention endpoints return this coverage metadata.
+
+#### 2. Longitudinal Cohort Progression (`CohortLongitudinalPoint`)
+- **Time-Aware Aggregation**: Groups evaluations into calendar-month buckets (e.g., `YYYY-MM`), computing `evaluation_count`, `active_students`, `average_score`, `min_score`, `max_score`, and score trajectory change.
+- **Trend Line Safeguard**: Requires at least **2 distinct calendar periods** with evaluation data to produce a longitudinal series. If `< 2` periods exist, the system returns an empty series with `longitudinal_status="INSUFFICIENT_DATA"` and an explicit explanation to prevent misleading single-point trend lines.
+
+#### 3. Evidence-Aware Intervention Outcomes (`InterventionOutcomeItem`)
+- **Baseline vs. Follow-up Tracking**:
+  - `baseline_evaluations_count`: Evaluations recorded on or before the intervention date.
+  - `followup_evaluations_count`: Evaluations recorded strictly after the intervention date.
+  - `days_between_baseline_and_followup`: Elapsed duration between the latest baseline and earliest follow-up attempt.
+  - `percentage_point_delta`: Explicit signed change in percentage points (e.g., `+12.5%`).
+  - `evidence_quality`: Categorized as `HIGH` (≥2 baseline, ≥2 follow-up), `MODERATE` (≥1 baseline, ≥1 follow-up), or `INSUFFICIENT_DATA`.
+- **Comparative Non-Target Topic Reference**: Computes `comparison_non_target_delta` tracking student progression on unaffected topics during the same evaluation window without claiming a formal "control group".
+
+#### 4. Mandatory Non-Causal Framing & Safeguards
+- Strictly observational language enforced across all backend schemas, API responses, and frontend UI banners.
+- Standard disclaimer: `"Observed change following intervention — observational; does not establish causation"`.
+- Explicit documentation that external factors (concurrent coursework, self-study, exam difficulty variation) may contribute to observed score variations.
+
+

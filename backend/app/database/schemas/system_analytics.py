@@ -32,6 +32,48 @@ class GapTypeDetail(BaseModel):
     sample_topics: List[str] = Field(default_factory=list, description="Representative academic topics.")
 
 
+class AnalyticsDataCoverage(BaseModel):
+    """
+    Phase 48: Deterministic data quality, completeness status, and evidence confidence.
+    """
+    total_students: int = 0
+    students_with_evaluations: int = 0
+    students_without_evaluations: int = 0
+    evaluation_count: int = 0
+    evaluation_coverage_percentage: float = 0.0
+    intervention_count: int = 0
+    earliest_evaluation_date: Optional[str] = None
+    latest_evaluation_date: Optional[str] = None
+    time_span_days: Optional[int] = None
+    minimum_sample_threshold: int = 2
+    data_completeness_status: str = Field(
+        default="NO_DATA",
+        description="Completeness tier: NO_DATA, INSUFFICIENT_DATA, LIMITED_DATA, SUFFICIENT_DATA, HIGH_COVERAGE",
+    )
+    analytics_confidence: str = Field(
+        default="INSUFFICIENT",
+        description="Deterministic confidence rating: NONE, INSUFFICIENT, LOW, MEDIUM, HIGH",
+    )
+    confidence_rationale: str = Field(
+        default="No evaluation data recorded for this cohort or institution.",
+        description="Deterministic explanation of evidence quality and data sufficiency.",
+    )
+
+
+class CohortLongitudinalPoint(BaseModel):
+    """
+    Phase 48: Longitudinal time-bucketed performance progression for cohort analytics.
+    """
+    period: str = Field(..., description="Calendar time bucket label, e.g. '2026-09' or '2026-W38'.")
+    period_start: str = Field(..., description="ISO datetime for start of observation window.")
+    period_end: str = Field(..., description="ISO datetime for end of observation window.")
+    evaluations_count: int = Field(default=0, description="Evaluations submitted within this time window.")
+    participating_students_count: int = Field(default=0, description="Distinct students evaluated.")
+    average_score: float = Field(..., description="Mean score percentage across window.")
+    min_score: float = Field(..., description="Minimum score in window.")
+    max_score: float = Field(..., description="Maximum score in window.")
+
+
 class AnalyticsOverviewResponse(BaseModel):
     """
     GET /api/v1/admin/analytics/overview
@@ -39,6 +81,7 @@ class AnalyticsOverviewResponse(BaseModel):
     """
     institution_id: Optional[str] = None
     institution_name: str = "Institution"
+    data_coverage: Optional[AnalyticsDataCoverage] = Field(default_factory=AnalyticsDataCoverage)
     total_students: int = 0
     total_teachers: int = 0
     students_with_sufficient_data: int = 0
@@ -106,6 +149,7 @@ class PerformanceAnalyticsResponse(BaseModel):
     """
     institution_id: Optional[str] = None
     institution_name: str = "Institution"
+    data_coverage: Optional[AnalyticsDataCoverage] = Field(default_factory=AnalyticsDataCoverage)
     overall_performance_distribution: Dict[str, int] = Field(
         default_factory=lambda: {
             "90-100": 0,
@@ -137,6 +181,18 @@ class PerformanceAnalyticsResponse(BaseModel):
     topic_performance: List[Dict[str, Any]] = Field(default_factory=list)
     branch_summaries: List[Dict[str, Any]] = Field(default_factory=list)
     semester_summaries: List[Dict[str, Any]] = Field(default_factory=list)
+    longitudinal_trends: List[CohortLongitudinalPoint] = Field(
+        default_factory=list,
+        description="Phase 48: Longitudinal time progression across evaluation windows (minimum 2 periods).",
+    )
+    longitudinal_status: str = Field(
+        default="INSUFFICIENT_DATA",
+        description="SUFFICIENT_DATA or INSUFFICIENT_DATA (requires at least 2 distinct evaluation periods).",
+    )
+    longitudinal_rationale: str = Field(
+        default="At least 2 evaluation periods are required to compute a reliable longitudinal trend without misleading single-point lines.",
+        description="Deterministic explanation of longitudinal data availability.",
+    )
     filters_applied: Dict[str, Any] = Field(default_factory=dict)
 
 
@@ -147,6 +203,7 @@ class LearningNeedsAnalyticsResponse(BaseModel):
     """
     institution_id: Optional[str] = None
     institution_name: str = "Institution"
+    data_coverage: Optional[AnalyticsDataCoverage] = Field(default_factory=AnalyticsDataCoverage)
     total_learning_gaps: int = 0
     concept_gaps: GapTypeDetail
     answer_writing_gaps: GapTypeDetail
@@ -164,6 +221,7 @@ class InterventionAnalyticsResponse(BaseModel):
     """
     institution_id: Optional[str] = None
     institution_name: str = "Institution"
+    data_coverage: Optional[AnalyticsDataCoverage] = Field(default_factory=AnalyticsDataCoverage)
     status_counts: Dict[str, int] = Field(
         default_factory=lambda: {
             "recommended": 0,
@@ -188,6 +246,7 @@ class InterventionAnalyticsResponse(BaseModel):
     active_count: int = 0
     completed_count: int = 0
     language_note: str = "Performance changed after intervention. Non-causal academic observation."
+    causal_disclaimer: str = "Observed change following intervention — observational; does not establish causation."
     filters_applied: Dict[str, Any] = Field(default_factory=dict)
 
 

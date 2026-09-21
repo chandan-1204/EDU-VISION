@@ -9,10 +9,15 @@ and read status state transitions.
 
 from __future__ import annotations
 
+import json
+import logging
 import uuid
+from datetime import datetime, timezone
 from typing import List, Optional
 
-from fastapi import APIRouter, Depends, Query, status
+from fastapi import APIRouter, Depends, Query, WebSocket, WebSocketDisconnect, status
+from jose import ExpiredSignatureError, JWTError, jwt
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.api.auth.dependencies import get_current_active_user
@@ -22,13 +27,19 @@ from app.api.notifications.service import (
     mark_all_notifications_as_read,
     mark_notification_as_read,
 )
-from app.database.database import get_db
+from app.api.notifications.ws_manager import notification_ws_manager
+from app.core.config import settings
+from app.core.roles import AccountStatus
+from app.database.database import SessionLocal, get_db
+from app.database.models.notification import Notification
 from app.database.models.user import User
 from app.database.schemas.notification import (
     MarkAllReadResponse,
     NotificationItem,
     UnreadCountResponse,
 )
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(
     prefix="/notifications",
@@ -122,3 +133,119 @@ def mark_all_read(
         marked_count=count,
         message=f"{count} notification(s) marked as read.",
     )
+
+
+# ---------------------------------------------------------------------------
+# Phase 47: Authenticated Real-Time WebSocket Endpoint
+# ---------------------------------------------------------------------------
+
+@router.websocket("/ws")
+async def notifications_websocket(
+    websocket: WebSocket,
+    token: Optional[str] = Query(None),
+) -> None:
+    """
+    Real-time notification WebSocket endpoint for authenticated users.
+
+    Phase 47:
+      - Authenticates via JWT query parameter: `?token=<jwt>`
+      - Strictly enforces user and institution boundary isolation
+      - Dispatches unread counts and new notifications in real-time
+      - Heartbeat / ping-pong handling
+      - Safe disconnect and resource cleanup
+    """
+    if not token:
+        await websocket.close(
+            code=status.WS_1008_POLICY_VIOLATION,
+            reason="Missing authentication token",
+        )
+        return
+
+    try:
+        payload = jwt.decode(
+            token,
+            settings.SECRET_KEY,
+            algorithms=[settings.ALGORITHM],
+        )
+        email: Optional[str] = payload.get("sub")
+        if not email:
+            await websocket.close(
+                code=status.WS_1008_POLICY_VIOLATION,
+                reason="Invalid token payload",
+            )
+            return
+    except ExpiredSignatureError:
+        await websocket.close(
+            code=status.WS_1008_POLICY_VIOLATION,
+            reason="Token expired",
+        )
+        return
+    except JWTError:
+        await websocket.close(
+            code=status.WS_1008_POLICY_VIOLATION,
+            reason="Invalid authentication token",
+        )
+        return
+
+    # User lookup & authorization with short-lived session
+    with SessionLocal() as db:
+        user = db.execute(select(User).where(User.email == email)).scalars().first()
+        if not user or not user.is_active or user.status == AccountStatus.SUSPENDED:
+            await websocket.close(
+                code=status.WS_1008_POLICY_VIOLATION,
+                reason="User unauthorized or inactive",
+            )
+            return
+        user_id = user.id
+        college_id = str(user.college_id) if user.college_id else None
+        unread_count = get_unread_notification_count(db=db, current_user=user)
+
+    # Register WebSocket with connection manager
+    await notification_ws_manager.connect(websocket, user_id)
+
+    # Dispatch initial sync event
+    try:
+        await websocket.send_json({
+            "type": "INITIAL_SYNC",
+            "user_id": str(user_id),
+            "college_id": college_id,
+            "unread_count": unread_count,
+            "connected_at": datetime.now(timezone.utc).isoformat(),
+        })
+    except Exception:
+        await notification_ws_manager.disconnect(websocket, user_id)
+        return
+
+    # Message & keep-alive loop
+    try:
+        while True:
+            data = await websocket.receive_text()
+            try:
+                msg = json.loads(data)
+                msg_type = msg.get("type", "").lower()
+                if msg_type == "ping":
+                    await websocket.send_json({
+                        "type": "pong",
+                        "timestamp": datetime.now(timezone.utc).isoformat(),
+                    })
+                elif msg_type == "sync_unread":
+                    with SessionLocal() as db:
+                        count = db.execute(
+                            select(func.count(Notification.id)).where(
+                                Notification.user_id == user_id,
+                                Notification.is_read == False,  # noqa: E712
+                            )
+                        ).scalar() or 0
+                    await websocket.send_json({
+                        "type": "UNREAD_COUNT_SYNC",
+                        "unread_count": count,
+                    })
+            except json.JSONDecodeError:
+                if data.strip().lower() == "ping":
+                    await websocket.send_json({"type": "pong"})
+    except WebSocketDisconnect:
+        await notification_ws_manager.disconnect(websocket, user_id)
+    except Exception as exc:
+        logger.debug("WebSocket error for user %s: %s", user_id, exc)
+        await notification_ws_manager.disconnect(websocket, user_id)
+

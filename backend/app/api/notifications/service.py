@@ -14,6 +14,7 @@ Provides:
 
 from __future__ import annotations
 
+import logging
 import uuid
 from datetime import datetime, timedelta, timezone
 from typing import List, Optional
@@ -22,6 +23,7 @@ from fastapi import HTTPException, status
 from sqlalchemy import func, or_, select, update
 from sqlalchemy.orm import Session
 
+from app.api.notifications.ws_manager import notification_ws_manager
 from app.core.roles import AccountStatus, UserRole
 from app.database.models.evaluation_attempt import EvaluationAttempt
 from app.database.models.faculty_intervention import FacultyIntervention
@@ -33,6 +35,8 @@ from app.database.schemas.notification import (
     NotificationSeverity,
     NotificationType,
 )
+
+logger = logging.getLogger(__name__)
 
 
 def _to_schema_item(notif: Notification) -> NotificationItem:
@@ -167,6 +171,19 @@ def mark_notification_as_read(
     db.commit()
     db.refresh(notif)
 
+    # Phase 47: Broadcast real-time unread count update
+    try:
+        count = get_unread_notification_count(db=db, current_user=current_user)
+        notification_ws_manager.broadcast_sync(
+            user_id=current_user.id,
+            message={
+                "type": "UNREAD_COUNT_SYNC",
+                "unread_count": count,
+            },
+        )
+    except Exception:
+        pass
+
     return _to_schema_item(notif)
 
 
@@ -189,7 +206,21 @@ def mark_all_notifications_as_read(
 
     result = db.execute(stmt)
     db.commit()
-    return result.rowcount or 0
+    count = result.rowcount or 0
+
+    # Phase 47: Broadcast real-time unread count update
+    try:
+        notification_ws_manager.broadcast_sync(
+            user_id=current_user.id,
+            message={
+                "type": "UNREAD_COUNT_SYNC",
+                "unread_count": 0,
+            },
+        )
+    except Exception:
+        pass
+
+    return count
 
 
 # ---------------------------------------------------------------------------
@@ -250,6 +281,26 @@ def create_notification_if_unique(
     db.add(new_notif)
     db.commit()
     db.refresh(new_notif)
+
+    # Phase 47: Broadcast real-time notification to target user
+    try:
+        unread_stmt = select(func.count(Notification.id)).where(
+            Notification.user_id == user_id,
+            Notification.is_read == False,  # noqa: E712
+        )
+        unread_count = db.execute(unread_stmt).scalar() or 0
+        schema_dict = _to_schema_item(new_notif).model_dump(mode="json")
+        notification_ws_manager.broadcast_sync(
+            user_id=user_id,
+            message={
+                "type": "NEW_NOTIFICATION",
+                "notification": schema_dict,
+                "unread_count": unread_count,
+            },
+        )
+    except Exception as exc:
+        logger.debug("Failed to broadcast real-time notification: %s", exc)
+
     return new_notif
 
 

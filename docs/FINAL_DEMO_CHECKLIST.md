@@ -111,8 +111,8 @@
 
 | # | Action | Expected Result |
 |---|--------|-----------------|
-| 1 | View student outcomes via `GET /teacher/students/{id}/intervention-outcomes` | Before/after scores, delta, trajectory change |
-| 2 | View tracking KPIs via `GET /teacher/interventions/tracking-kpis` | Active, completed, improved, follow-up counts |
+| 1 | View student outcomes via `GET /teacher/students/{id}/intervention-outcomes` | Baseline/follow-up scores and attempt counts, elapsed days, percentage-point delta, evidence quality (`HIGH`/`MODERATE`/`INSUFFICIENT_DATA`), non-target comparative delta, and non-causal disclaimer |
+| 2 | View tracking KPIs via `GET /teacher/interventions/tracking-kpis` | Active, completed, improved, follow-up counts, and observational disclaimer |
 | 3 | View intervention history with filters | Institution-scoped, filterable, paginated history |
 
 ---
@@ -159,10 +159,10 @@
 
 | # | Action | Expected Result |
 |---|--------|-----------------|
-| 1 | View analytics overview via `GET /admin/analytics/overview` | Student count, evaluation count, classification distribution, gap summary |
-| 2 | View performance analytics via `GET /admin/analytics/performance` | Score bands, trajectory breakdowns, department comparisons |
-| 3 | View learning needs analytics via `GET /admin/analytics/learning-needs` | Gap type frequencies, severity distribution |
-| 4 | View intervention analytics via `GET /admin/analytics/interventions` | Intervention lifecycle counts, outcome observations |
+| 1 | View analytics overview via `GET /admin/analytics/overview` | Student count, evaluation count, classification distribution, gap summary, and `data_coverage` banner |
+| 2 | View performance analytics via `GET /admin/analytics/performance` | Score bands, trajectory breakdowns, department comparisons, and longitudinal cohort progression table |
+| 3 | View learning needs analytics via `GET /admin/analytics/learning-needs` | Gap type frequencies, severity distribution, coverage metrics |
+| 4 | View intervention analytics via `GET /admin/analytics/interventions` | Intervention lifecycle counts, outcome observations, non-causal disclaimer |
 | 5 | View academic activity via `GET /admin/analytics/activity` | Volume metrics: evaluations, interventions, recommendations |
 
 ---
@@ -181,3 +181,31 @@
 | 8 | Verify 500 error masking | Internal errors return generic message, no stack trace |
 | 9 | Verify health probe `GET /health` | 200, `{"status": "healthy"}` |
 | 10 | Verify readiness probe `GET /ready` | 200 `{"status": "ready"}` or 503 `{"status": "not_ready"}` |
+
+---
+
+## P. Real-Time Notifications & Rate Limiting (Phases 46 & 47)
+
+| # | Action | Expected Result |
+|---|--------|-----------------|
+| 1 | Connect to `/api/v1/notifications/ws?token=<jwt>` | WebSocket accepted, immediate `INITIAL_SYNC` unread count sent |
+| 2 | Connect with invalid/expired token | Connection closed with policy violation code `1008` |
+| 3 | Create notification while user connected | Real-time push payload delivered instantly to connected socket |
+| 4 | Disconnect and reconnect | Automatic REST synchronization fetches any missed notifications |
+| 5 | Trigger rate limit on `/auth/login` (exceed 15 req/min) | 429 Too Many Requests with `Retry-After` and `X-RateLimit-*` headers |
+| 6 | Simulate Redis outage | Transparent fallback to in-memory sliding window, no server error |
+
+---
+
+## Q. Advanced Analytics & Evidence Quality (Phase 48)
+
+| # | Action | Expected Result |
+|---|--------|-----------------|
+| 1 | Query analytics for cohort with 0 evaluations | Status `NO_DATA`, confidence `LOW`, zero division handled gracefully |
+| 2 | Query analytics for sparse cohort (< 3 students, < 25%) | Status `INSUFFICIENT_DATA`, UI shows Amber coverage warning |
+| 3 | Query analytics for mature cohort (≥ 80% coverage) | Status `HIGH_COVERAGE`, UI shows Emerald high confidence indicator |
+| 4 | View Longitudinal Cohort Progression with < 2 periods | Empty progression array, status `INSUFFICIENT_DATA` (no single-point line) |
+| 5 | View Longitudinal Cohort Progression with ≥ 2 months | Multi-period progression table with score change & active student counts |
+| 6 | View Teacher Outcomes for student with pre/post evals | Baseline & follow-up attempt counts, elapsed days, percentage-point delta, and non-target comparative delta |
+| 7 | Check non-causal disclaimer on all intervention UI views | Observational disclaimer clearly displayed across Admin and Teacher tabs |
+

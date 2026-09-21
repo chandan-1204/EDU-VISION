@@ -32,7 +32,9 @@ from app.database.models.teacher_profile import TeacherProfile
 from app.database.models.user import User
 from app.database.schemas.system_analytics import (
     AcademicActivityResponse,
+    AnalyticsDataCoverage,
     AnalyticsOverviewResponse,
+    CohortLongitudinalPoint,
     GapTypeDetail,
     InterventionAnalyticsResponse,
     LearningNeedsAnalyticsResponse,
@@ -55,6 +57,148 @@ def _parse_iso_date(dt_str: Optional[str]) -> Optional[datetime]:
         return dt.astimezone(timezone.utc)
     except Exception:
         return None
+
+
+def _compute_data_coverage(
+    total_students: int,
+    attempts_by_student: Dict[uuid.UUID, List[EvaluationAttempt]],
+    all_interventions_count: int = 0,
+) -> AnalyticsDataCoverage:
+    """
+    Phase 48: Deterministically computes data coverage, sample size completeness,
+    and evidence confidence tier.
+    NO LLMs. Purely derived from measurable student counts, evaluation attempts,
+    and time spans.
+    """
+    students_with_evals = sum(1 for sid, atts in attempts_by_student.items() if len(atts) > 0)
+    students_without_evals = max(0, total_students - students_with_evals)
+    all_attempts = [a for atts in attempts_by_student.values() for a in atts]
+    total_evals = len(all_attempts)
+
+    # Coverage percentage
+    cov_pct = round((students_with_evals / total_students) * 100.0, 1) if total_students > 0 else 0.0
+
+    # Earliest & latest evaluation date
+    submitted_dates = [a.submitted_at for a in all_attempts if a.submitted_at is not None]
+    earliest_date_str = None
+    latest_date_str = None
+    time_span_days = None
+    if submitted_dates:
+        earliest_dt = min(submitted_dates)
+        latest_dt = max(submitted_dates)
+        earliest_date_str = earliest_dt.isoformat()
+        latest_date_str = latest_dt.isoformat()
+        time_span_days = max(0, (latest_dt - earliest_dt).days)
+
+    avg_evals_per_evaluated_student = (
+        round(total_evals / students_with_evals, 1) if students_with_evals > 0 else 0.0
+    )
+
+    # Deterministic Completeness Tier & Confidence Classification:
+    if total_students == 0 or total_evals == 0 or students_with_evals == 0:
+        status_tier = "NO_DATA"
+        confidence_tier = "NONE"
+        rationale = "No evaluation attempts recorded for this institution or cohort. Metrics reflect absence of data rather than zero mastery."
+    elif students_with_evals < 3 or cov_pct < 25.0 or total_evals < 3:
+        status_tier = "INSUFFICIENT_DATA"
+        confidence_tier = "INSUFFICIENT"
+        rationale = f"Sparse evaluation sample ({students_with_evals}/{total_students} students evaluated, {total_evals} total attempts, {cov_pct}% coverage). Aggregates have high variance and limited statistical reliability."
+    elif cov_pct < 50.0 or avg_evals_per_evaluated_student < 2.0:
+        status_tier = "LIMITED_DATA"
+        confidence_tier = "LOW"
+        rationale = f"Preliminary evaluation data ({cov_pct}% cohort coverage, {avg_evals_per_evaluated_student:.1f} avg attempts/student). Suitable for initial directional indicators; not sufficient for conclusive cohort trends."
+    elif cov_pct >= 80.0 and avg_evals_per_evaluated_student >= 3.0:
+        status_tier = "HIGH_COVERAGE"
+        confidence_tier = "HIGH"
+        rationale = f"High evaluation completeness ({cov_pct}% cohort coverage, {avg_evals_per_evaluated_student:.1f} avg attempts/student over {time_span_days or 0} days). Cohort aggregations represent high statistical reliability."
+    else:
+        status_tier = "SUFFICIENT_DATA"
+        confidence_tier = "MEDIUM"
+        rationale = f"Sufficient evaluation completeness ({cov_pct}% cohort coverage, {avg_evals_per_evaluated_student:.1f} avg attempts/student). Cohort distributions meet baseline sample thresholds."
+
+    return AnalyticsDataCoverage(
+        total_students=total_students,
+        students_with_evaluations=students_with_evals,
+        students_without_evaluations=students_without_evals,
+        evaluation_count=total_evals,
+        evaluation_coverage_percentage=cov_pct,
+        intervention_count=all_interventions_count,
+        earliest_evaluation_date=earliest_date_str,
+        latest_evaluation_date=latest_date_str,
+        time_span_days=time_span_days,
+        minimum_sample_threshold=2,
+        data_completeness_status=status_tier,
+        analytics_confidence=confidence_tier,
+        confidence_rationale=rationale,
+    )
+
+
+def _compute_cohort_longitudinal_trends(
+    attempts_by_student: Dict[uuid.UUID, List[EvaluationAttempt]],
+) -> tuple[List[CohortLongitudinalPoint], str, str]:
+    """
+    Phase 48: Generates time-bucketed cohort longitudinal progression.
+    Requires at least 2 distinct evaluation time periods to prevent misleading
+    single-point trend lines.
+    """
+    all_attempts = [a for atts in attempts_by_student.values() for a in atts]
+    # Filter attempts that have submitted_at and score_percentage
+    valid_attempts = [
+        a for a in all_attempts
+        if a.submitted_at is not None and a.score_percentage is not None
+    ]
+
+    if not valid_attempts:
+        return (
+            [],
+            "INSUFFICIENT_DATA",
+            "No evaluation attempts recorded for this cohort. Longitudinal analysis requires historical evaluation data.",
+        )
+
+    # Group by YYYY-MM
+    periods_dict: Dict[str, List[EvaluationAttempt]] = {}
+    for a in valid_attempts:
+        p_key = a.submitted_at.strftime("%Y-%m")
+        periods_dict.setdefault(p_key, []).append(a)
+
+    # If fewer than 2 distinct periods exist, do not generate a misleading single-point trend
+    if len(periods_dict) < 2:
+        return (
+            [],
+            "INSUFFICIENT_DATA",
+            "At least 2 distinct evaluation periods are required to compute a longitudinal trend without misleading single-point lines.",
+        )
+
+    points: List[CohortLongitudinalPoint] = []
+    for p_key in sorted(periods_dict.keys()):
+        p_attempts = periods_dict[p_key]
+        scores = [float(a.score_percentage) for a in p_attempts]
+        dts = [a.submitted_at for a in p_attempts]
+        distinct_students = len({a.student_id for a in p_attempts})
+        avg_score = round(sum(scores) / len(scores), 1)
+        min_score = round(min(scores), 1)
+        max_score = round(max(scores), 1)
+        min_dt = min(dts).isoformat()
+        max_dt = max(dts).isoformat()
+
+        points.append(
+            CohortLongitudinalPoint(
+                period=p_key,
+                period_start=min_dt,
+                period_end=max_dt,
+                evaluations_count=len(p_attempts),
+                participating_students_count=distinct_students,
+                average_score=avg_score,
+                min_score=min_score,
+                max_score=max_score,
+            )
+        )
+
+    return (
+        points,
+        "SUFFICIENT_DATA",
+        f"Longitudinal trend successfully derived across {len(points)} distinct monthly observation windows.",
+    )
 
 
 def _get_authorized_college_id(
@@ -340,9 +484,12 @@ def get_analytics_overview(
         "to_date": to_date,
     }
 
+    coverage_info = _compute_data_coverage(total_students, attempts_by_student, len(all_interventions))
+
     return AnalyticsOverviewResponse(
         institution_id=str(auth_college_id) if auth_college_id else None,
         institution_name=inst_name,
+        data_coverage=coverage_info,
         total_students=total_students,
         total_teachers=total_teachers,
         students_with_sufficient_data=sufficient_count,
@@ -583,15 +730,22 @@ def get_performance_analytics(
         "to_date": to_date,
     }
 
+    coverage_info = _compute_data_coverage(len(filtered_students), attempts_by_student, 0)
+    long_trends, long_status, long_rationale = _compute_cohort_longitudinal_trends(attempts_by_student)
+
     return PerformanceAnalyticsResponse(
         institution_id=str(auth_college_id) if auth_college_id else None,
         institution_name=inst_name,
+        data_coverage=coverage_info,
         overall_performance_distribution=overall_dist,
         recent_performance_distribution=recent_dist,
         trajectory_distribution=trajectory_dist,
         topic_performance=topic_summary,
         branch_summaries=branch_summaries,
         semester_summaries=semester_summaries,
+        longitudinal_trends=long_trends,
+        longitudinal_status=long_status,
+        longitudinal_rationale=long_rationale,
         filters_applied=filters_applied,
     )
 
@@ -655,6 +809,22 @@ def get_learning_needs_analytics(
         if academic_year and sp and sp.academic_year and sp.academic_year != academic_year:
             continue
         filtered_students.append(s)
+
+    student_ids = [s.id for s in filtered_students]
+    from_dt = _parse_iso_date(from_date)
+    to_dt = _parse_iso_date(to_date)
+    attempts_by_student: Dict[uuid.UUID, List[EvaluationAttempt]] = {sid: [] for sid in student_ids}
+    if student_ids:
+        att_stmt = select(EvaluationAttempt).where(EvaluationAttempt.student_id.in_(student_ids))
+        if from_dt:
+            att_stmt = att_stmt.where(EvaluationAttempt.submitted_at >= from_dt)
+        if to_dt:
+            att_stmt = att_stmt.where(EvaluationAttempt.submitted_at <= to_dt)
+        for a in db.execute(att_stmt).scalars().all():
+            if a.student_id in attempts_by_student:
+                attempts_by_student[a.student_id].append(a)
+
+    coverage_info = _compute_data_coverage(len(filtered_students), attempts_by_student, 0)
 
     # Initialize statistics for each gap type
     gap_types = [
@@ -732,6 +902,7 @@ def get_learning_needs_analytics(
     return LearningNeedsAnalyticsResponse(
         institution_id=str(auth_college_id) if auth_college_id else None,
         institution_name=inst_name,
+        data_coverage=coverage_info,
         total_learning_gaps=total_gaps,
         concept_gaps=_build_detail("CONCEPT"),
         answer_writing_gaps=_build_detail("ANSWER_WRITING"),
@@ -829,15 +1000,30 @@ def get_intervention_analytics(
         "to_date": to_date,
     }
 
+    # Compute data coverage for interventions
+    attempts_by_student: Dict[uuid.UUID, List[EvaluationAttempt]] = {sid: [] for sid in student_ids}
+    if student_ids:
+        att_stmt = select(EvaluationAttempt).where(EvaluationAttempt.student_id.in_(student_ids))
+        if from_dt:
+            att_stmt = att_stmt.where(EvaluationAttempt.submitted_at >= from_dt)
+        if to_dt:
+            att_stmt = att_stmt.where(EvaluationAttempt.submitted_at <= to_dt)
+        for a in db.execute(att_stmt).scalars().all():
+            if a.student_id in attempts_by_student:
+                attempts_by_student[a.student_id].append(a)
+    coverage_info = _compute_data_coverage(len(student_ids), attempts_by_student, len(interventions))
+
     return InterventionAnalyticsResponse(
         institution_id=str(auth_college_id) if auth_college_id else None,
         institution_name=inst_name,
+        data_coverage=coverage_info,
         status_counts=status_counts,
         outcome_counts=outcome_counts,
         average_score_delta=avg_delta,
         active_count=active_count,
         completed_count=completed_count,
         language_note="Performance changed after intervention. Non-causal academic observation.",
+        causal_disclaimer="Observed change following intervention — observational; does not establish causation.",
         filters_applied=filters_applied,
     )
 

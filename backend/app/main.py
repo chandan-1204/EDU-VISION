@@ -21,6 +21,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.api.router import api_router
 from app.core.config import settings
+from app.core.redis_client import close_redis_client
 from app.database.database import check_database_connection, engine
 
 # ---------------------------------------------------------------------
@@ -51,6 +52,7 @@ async def lifespan(app: FastAPI):
     yield
 
     logger.info("Shutting down application...")
+    close_redis_client()
     engine.dispose()
     logger.info("Shutdown complete.")
 

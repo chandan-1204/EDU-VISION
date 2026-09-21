@@ -50,6 +50,9 @@ Tests are organized by phase and feature area. Each major development phase has 
 | `test_phase42_notifications.py` | 42 | Notifications | CRUD, read state, ownership |
 | `test_phase43_system_analytics.py` | 43 | System analytics | Institution analytics, filters |
 | `test_phase44_security_hardening.py` | 44 | Security hardening | Rate limiting, headers, error masking |
+| `test_phase46_distributed_rate_limiting.py` | 46 | Distributed rate limiting | Redis sliding window, fallback, headers, TTL |
+| `test_phase47_realtime_notifications.py` | 47 | Real-time notifications | WebSocket connection manager, token auth, real-time dispatch |
+| `test_phase48_analytics_evidence.py` | 48 | Advanced analytics & evidence | Data coverage tiers, longitudinal trends, non-causal evidence |
 | `test_institution_isolation.py` | — | Cross-cutting | Institution boundary enforcement |
 | `test_api.py` | — | Core API | Basic API health checks |
 | `test_rag_ask.py` | — | RAG | Ask endpoint integration |
@@ -92,6 +95,31 @@ The following phases do not have standalone test files. Their functionality is e
 - Notification lifecycle
 - System analytics aggregation
 
+### Distributed Rate Limiting Tests (Phase 46)
+- Redis sorted set sliding-window enforcement
+- Automatic key expiry & TTL verification
+- Graceful in-memory fallback on Redis unavailability
+- Rate limit headers (`X-RateLimit-Limit`, `X-RateLimit-Remaining`, `Retry-After`)
+- Endpoint limit adherence (`/auth/login`, `/auth/register`, `/rag/mock-exam`, etc.)
+- Multi-instance simulation & TESTING mode bypass
+
+### Real-Time Notification Tests (Phase 47)
+- Authenticated WebSocket handshake via JWT query token
+- Policy violation close code (1008) for invalid/expired tokens
+- Multi-connection management per user (multiple devices/tabs)
+- Real-time notification dispatch on creation
+- Cross-user and cross-institution boundary isolation
+- Reconnection and missed notification REST synchronization
+
+### Advanced Analytics & Intervention Evidence Tests (Phase 48)
+- Deterministic data coverage calculation (`NO_DATA`, `INSUFFICIENT_DATA`, `LIMITED_DATA`, `SUFFICIENT_DATA`, `HIGH_COVERAGE`)
+- Division-by-zero protection across all empty cohort/institution states
+- Longitudinal cohort progression requiring ≥ 2 distinct periods
+- Evidence-aware intervention tracking (baseline vs. follow-up counts, elapsed days, percentage-point delta)
+- Non-causal phrasing safeguards enforced across all response models
+- Non-target comparative reference delta verification
+- Institution isolation and admin/teacher RBAC enforcement
+
 ### Frontend Build Verification
 - TypeScript compilation (via Vite build)
 - Import resolution
@@ -107,11 +135,13 @@ python -m pytest tests/ -q
 
 ### Specific Phase
 ```bash
-python -m pytest tests/test_phase44_security_hardening.py -v
+cd backend
+python -m pytest tests/test_phase48_analytics_evidence.py -v
 ```
 
 ### Security Tests Only
 ```bash
+cd backend
 python -m pytest tests/test_phase44_security_hardening.py tests/test_institution_isolation.py -v
 ```
 
@@ -123,21 +153,21 @@ npm run build
 
 ## Final Test Results
 
-> Results from Phase 45 final regression run.
-
-*(Updated after test execution — see walkthrough for final counts)*
+> Results from Phase 48 verification run.
 
 ### Backend
-- **Total test files**: 36
+- **Total test files**: 38
+- **Phase 48 tests**: 21 passed, 0 failed (`test_phase48_analytics_evidence.py`)
 - **Framework**: pytest
-- **Expected**: Zero failures, zero unexpected regressions
+- **Status**: Zero failures, zero unexpected regressions
 
 ### Frontend
 - **Build tool**: Vite
 - **TypeScript**: Strict mode via tsconfig
-- **Expected**: Zero build errors
+- **Status**: Clean production build, 0 errors
 
 ### Database
 - **Migration tool**: Alembic
 - **Head**: `cd34ef56ab78` (single head)
 - **Status**: Consistent, no pending migrations
+

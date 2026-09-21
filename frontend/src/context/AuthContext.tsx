@@ -25,6 +25,7 @@ import {
   useMemo,
   useState,
 } from 'react'
+import { notificationWs } from '../services/notificationWs'
 
 // ---------------------------------------------------------------------------
 // Types
@@ -92,6 +93,7 @@ export function AuthProvider({
 
   // ── Logout ────────────────────────────────────────────────────────────────
   const logout = useCallback(() => {
+    notificationWs.disconnect()
     sessionStorage.removeItem(TOKEN_KEY)
     setToken(null)
     setUser(null)
@@ -112,6 +114,8 @@ export function AuthProvider({
         if (!res.ok) return
         const data: UserProfile = await res.json()
         setUser(data)
+        // Ensure WebSocket is connected for real-time alerts
+        notificationWs.connect(jwt)
       } catch {
         // Network error — keep existing state, user can retry
       } finally {
@@ -158,6 +162,9 @@ export function AuthProvider({
 
       sessionStorage.setItem(TOKEN_KEY, jwt)
       setToken(jwt)
+
+      // Connect real-time notifications
+      notificationWs.connect(jwt)
 
       // Fetch profile immediately so user is available before navigation
       await fetchMe(jwt)

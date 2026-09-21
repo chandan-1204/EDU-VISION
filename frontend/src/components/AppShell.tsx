@@ -8,6 +8,7 @@ import {
   markAllNotificationsAsRead,
   markNotificationAsRead,
 } from '../services/api'
+import { notificationWs } from '../services/notificationWs'
 
 type NavFn = (p: string) => void
 
@@ -37,9 +38,39 @@ export function AppShell({ children, active, onNav, title }: {
 
   useEffect(() => {
     if (!user) return
+
+    // Baseline unread count query
     getUnreadNotificationCount()
       .then(res => setUnreadCount(res.unread_count))
       .catch(() => {})
+
+    // Real-time WebSocket event listener
+    const unsubWs = notificationWs.subscribe(event => {
+      if (event.type === 'INITIAL_SYNC' || event.type === 'UNREAD_COUNT_SYNC') {
+        setUnreadCount(event.unread_count)
+      } else if (event.type === 'NEW_NOTIFICATION') {
+        setUnreadCount(event.unread_count)
+        setRecentNotifs(prev => [
+          event.notification,
+          ...prev.filter(n => n.id !== event.notification.id),
+        ].slice(0, 6))
+      }
+    })
+
+    // On reconnect: sync missed notifications
+    const unsubReconnect = notificationWs.onReconnect(() => {
+      getUnreadNotificationCount()
+        .then(res => setUnreadCount(res.unread_count))
+        .catch(() => {})
+      getNotifications({ limit: 6 })
+        .then(res => setRecentNotifs(res))
+        .catch(() => {})
+    })
+
+    return () => {
+      unsubWs()
+      unsubReconnect()
+    }
   }, [user])
 
   useEffect(() => {

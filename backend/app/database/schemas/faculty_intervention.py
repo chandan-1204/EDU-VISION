@@ -204,24 +204,49 @@ class InstitutionInterventionHistoryResponse(BaseModel):
 # ---------------------------------------------------------------------------
 
 class InterventionOutcomeItem(BaseModel):
-    """Outcome comparison for an individual completed faculty intervention."""
+    """
+    Phase 39 & Phase 48: Outcome comparison for an individual completed faculty intervention.
+    Distinguishes baseline, intervention, and follow-up evidence dimensions.
+    Non-causal and observational by design.
+    """
     intervention_id: str
     intervention_type: str
     topic: Optional[str] = None
     severity: str
     status: str
     completed_at: Optional[str] = None
-    attempts_before_count: int
-    attempts_after_count: int
+    attempts_before_count: int = 0
+    attempts_after_count: int = 0
+    baseline_evaluations_count: int = 0
+    followup_evaluations_count: int = 0
     average_score_before: Optional[float] = None
     average_score_after: Optional[float] = None
     score_delta: Optional[float] = None
+    percentage_point_delta: Optional[float] = None
+    days_between_baseline_and_followup: Optional[int] = None
+    evidence_quality: str = Field(
+        default="INSUFFICIENT",
+        description="HIGH, MODERATE, LIMITED, or INSUFFICIENT based on sample size and observation count.",
+    )
+    target_gap_resolved: Optional[bool] = None
+    comparison_non_target_delta: Optional[float] = Field(
+        default=None,
+        description="Observational score change on non-target topics for comparative reference.",
+    )
     outcome_category: str = Field(description="IMPROVED, STABLE, DECLINED, or INSUFFICIENT_DATA")
     trajectory_change: Optional[str] = None
     topic_score_before: Optional[float] = None
     topic_score_after: Optional[float] = None
     topic_delta: Optional[float] = None
     explanation: str = Field(description="Non-causal objective description of performance changes.")
+    causal_disclaimer: str = Field(
+        default="Observed change following intervention — observational; does not establish causation.",
+        description="Mandatory non-causal safeguard.",
+    )
+    methodology_note: str = Field(
+        default="Observational pre/post comparison. External factors such as curriculum progression, student self-study, and general practice are not controlled.",
+        description="Methodological transparency disclosure.",
+    )
 
 
 class StudentInterventionOutcomesResponse(BaseModel):
@@ -238,7 +263,19 @@ class StudentInterventionOutcomesResponse(BaseModel):
     average_score_after: Optional[float] = None
     average_delta: Optional[float] = None
     outcome_confidence: str = Field(description="HIGH, MEDIUM, LOW, or INSUFFICIENT_DATA")
+    overall_evidence_quality: str = Field(
+        default="INSUFFICIENT",
+        description="HIGH, MODERATE, LIMITED, or INSUFFICIENT",
+    )
     data_sufficiency: str = Field(description="sufficient, moderate, or insufficient")
+    causal_disclaimer: str = Field(
+        default="Observed change following intervention — observational; does not establish causation.",
+        description="Mandatory non-causal safeguard.",
+    )
+    methodology_note: str = Field(
+        default="Observational pre/post comparison. External factors such as curriculum progression, student self-study, and general practice are not controlled.",
+        description="Methodological transparency disclosure.",
+    )
     outcomes: List[InterventionOutcomeItem] = Field(default_factory=list)
     evaluated_at: str
 
@@ -250,3 +287,7 @@ class FacultyTrackingKpisResponse(BaseModel):
     students_improved_count: int = 0
     students_requiring_followup_count: int = 0
     insufficient_followup_count: int = 0
+    causal_disclaimer: str = Field(
+        default="Cohort intervention outcomes are observational; changes following interventions do not establish causation.",
+        description="Mandatory non-causal safeguard.",
+    )

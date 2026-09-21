@@ -1094,15 +1094,24 @@ export interface InterventionOutcomeItem {
   completed_at?: string | null
   attempts_before_count: number
   attempts_after_count: number
+  baseline_evaluations_count?: number
+  followup_evaluations_count?: number
   average_score_before?: number | null
   average_score_after?: number | null
   score_delta?: number | null
+  percentage_point_delta?: number | null
+  days_between_baseline_and_followup?: number | null
+  evidence_quality?: 'HIGH' | 'MODERATE' | 'LIMITED' | 'INSUFFICIENT'
+  target_gap_resolved?: boolean | null
+  comparison_non_target_delta?: number | null
   outcome_category: 'IMPROVED' | 'STABLE' | 'DECLINED' | 'INSUFFICIENT_DATA'
   trajectory_change?: string | null
   topic_score_before?: number | null
   topic_score_after?: number | null
   topic_delta?: number | null
   explanation: string
+  causal_disclaimer?: string
+  methodology_note?: string
 }
 
 export interface StudentInterventionOutcomesResponse {
@@ -1118,7 +1127,10 @@ export interface StudentInterventionOutcomesResponse {
   average_score_after?: number | null
   average_delta?: number | null
   outcome_confidence: 'HIGH' | 'MEDIUM' | 'LOW' | 'INSUFFICIENT_DATA'
+  overall_evidence_quality?: 'HIGH' | 'MODERATE' | 'LIMITED' | 'INSUFFICIENT'
   data_sufficiency: 'sufficient' | 'moderate' | 'insufficient'
+  causal_disclaimer?: string
+  methodology_note?: string
   outcomes: InterventionOutcomeItem[]
   evaluated_at: string
 }
@@ -1129,6 +1141,7 @@ export interface FacultyTrackingKpisResponse {
   students_improved_count: number
   students_requiring_followup_count: number
   insufficient_followup_count: number
+  causal_disclaimer?: string
 }
 
 /**
@@ -1745,9 +1758,37 @@ export interface AnalyticsFilterParams {
   college_id?: string
 }
 
+export interface AnalyticsDataCoverage {
+  total_students: number
+  students_with_evaluations: number
+  students_without_evaluations: number
+  evaluation_count: number
+  evaluation_coverage_percentage: number
+  intervention_count: number
+  earliest_evaluation_date?: string | null
+  latest_evaluation_date?: string | null
+  time_span_days?: number | null
+  minimum_sample_threshold: number
+  data_completeness_status: 'NO_DATA' | 'INSUFFICIENT_DATA' | 'LIMITED_DATA' | 'SUFFICIENT_DATA' | 'HIGH_COVERAGE'
+  analytics_confidence: 'NONE' | 'INSUFFICIENT' | 'LOW' | 'MEDIUM' | 'HIGH'
+  confidence_rationale: string
+}
+
+export interface CohortLongitudinalPoint {
+  period: string
+  period_start: string
+  period_end: string
+  evaluations_count: number
+  participating_students_count: number
+  average_score: number
+  min_score: number
+  max_score: number
+}
+
 export interface AnalyticsOverviewResponse {
   institution_id?: string | null
   institution_name: string
+  data_coverage?: AnalyticsDataCoverage
   total_students: number
   total_teachers: number
   students_with_sufficient_data: number
@@ -1824,6 +1865,7 @@ export interface AnalyticsOverviewResponse {
 export interface PerformanceAnalyticsResponse {
   institution_id?: string | null
   institution_name: string
+  data_coverage?: AnalyticsDataCoverage
   overall_performance_distribution: Record<string, number>
   recent_performance_distribution: Record<string, number>
   trajectory_distribution: Record<string, number>
@@ -1845,6 +1887,9 @@ export interface PerformanceAnalyticsResponse {
     sufficient_data_count: number
     average_score?: number | null
   }>
+  longitudinal_trends?: CohortLongitudinalPoint[]
+  longitudinal_status?: string
+  longitudinal_rationale?: string
   filters_applied: Record<string, any>
 }
 
@@ -1861,6 +1906,7 @@ export interface GapTypeDetail {
 export interface LearningNeedsAnalyticsResponse {
   institution_id?: string | null
   institution_name: string
+  data_coverage?: AnalyticsDataCoverage
   total_learning_gaps: number
   concept_gaps: GapTypeDetail
   answer_writing_gaps: GapTypeDetail
@@ -1874,6 +1920,7 @@ export interface LearningNeedsAnalyticsResponse {
 export interface InterventionAnalyticsResponse {
   institution_id?: string | null
   institution_name: string
+  data_coverage?: AnalyticsDataCoverage
   status_counts: {
     recommended: number
     acknowledged: number
@@ -1891,6 +1938,7 @@ export interface InterventionAnalyticsResponse {
   active_count: number
   completed_count: number
   language_note: string
+  causal_disclaimer?: string
   filters_applied: Record<string, any>
 }
 

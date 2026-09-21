@@ -3493,8 +3493,27 @@ export default function TeacherDashboardPage({ onNav }: { onNav: NavFn }) {
                         padding: 20,
                         border: '1px solid #e2e8f0',
                       }}>
-                        <div style={{ fontSize: 13, fontWeight: 700, color: '#475569', textTransform: 'uppercase', letterSpacing: '0.5px', marginBottom: 14 }}>
+                        <div style={{ fontSize: 13, fontWeight: 700, color: '#475569', textTransform: 'uppercase', letterSpacing: '0.5px', marginBottom: 12 }}>
                           📊 Empirical Progress Loop Summary
+                        </div>
+
+                        {/* Phase 48: Non-Causal Safeguard Alert */}
+                        <div style={{
+                          marginBottom: 16,
+                          padding: '12px 16px',
+                          borderRadius: 12,
+                          background: '#eff6ff',
+                          border: '1px solid #bfdbfe',
+                          color: '#1e40af',
+                          fontSize: 12.5,
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: 10,
+                        }}>
+                          <span style={{ fontSize: 16 }}>ℹ️</span>
+                          <div>
+                            <strong>Observational Evidence:</strong> {studentOutcomes?.causal_disclaimer || "Observed change following intervention — observational; does not establish causation."}
+                          </div>
                         </div>
 
                         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: 12 }}>
@@ -3600,6 +3619,19 @@ export default function TeacherDashboardPage({ onNav }: { onNav: NavFn }) {
                                     </div>
 
                                     <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                                      {outc.evidence_quality && (
+                                        <span style={{
+                                          fontSize: 10.5,
+                                          fontWeight: 700,
+                                          padding: '2px 7px',
+                                          borderRadius: 6,
+                                          background: outc.evidence_quality === 'HIGH' ? '#ecfdf5' : outc.evidence_quality === 'MODERATE' ? '#eff6ff' : '#f8fafc',
+                                          color: outc.evidence_quality === 'HIGH' ? '#047857' : outc.evidence_quality === 'MODERATE' ? '#1d4ed8' : '#64748b',
+                                          border: '1px solid currentColor',
+                                        }}>
+                                          Evidence: {outc.evidence_quality}
+                                        </span>
+                                      )}
                                       <span style={{
                                         fontSize: 11,
                                         fontWeight: 800,
@@ -3618,9 +3650,10 @@ export default function TeacherDashboardPage({ onNav }: { onNav: NavFn }) {
                                     </div>
                                   </div>
 
-                                  {/* Score comparison */}
+                                  {/* Score comparison & Evidence Observations */}
                                   <div style={{
                                     display: 'flex',
+                                    flexWrap: 'wrap',
                                     alignItems: 'center',
                                     gap: 16,
                                     padding: '10px 14px',
@@ -3628,9 +3661,9 @@ export default function TeacherDashboardPage({ onNav }: { onNav: NavFn }) {
                                     borderRadius: 10,
                                     fontSize: 13,
                                   }}>
-                                    <span>Pre-Intervention: <strong>{outc.average_score_before !== null ? `${outc.average_score_before}%` : 'N/A'}</strong> ({outc.attempts_before_count} attempts)</span>
+                                    <span>Baseline: <strong>{outc.average_score_before !== null ? `${outc.average_score_before}%` : 'N/A'}</strong> ({outc.attempts_before_count} attempts)</span>
                                     <span>→</span>
-                                    <span>Post-Intervention: <strong>{outc.average_score_after !== null ? `${outc.average_score_after}%` : 'Awaiting evaluations'}</strong> ({outc.attempts_after_count} attempts)</span>
+                                    <span>Follow-up: <strong>{outc.average_score_after !== null ? `${outc.average_score_after}%` : 'Awaiting evaluations'}</strong> ({outc.attempts_after_count} attempts)</span>
                                     {typeof outc.score_delta === 'number' && (
                                       <span style={{
                                         fontWeight: 800,
@@ -3642,11 +3675,24 @@ export default function TeacherDashboardPage({ onNav }: { onNav: NavFn }) {
                                         {outc.score_delta >= 0 ? `+${outc.score_delta}%` : `${outc.score_delta}%`}
                                       </span>
                                     )}
+                                    {outc.days_between_baseline_and_followup !== null && outc.days_between_baseline_and_followup !== undefined && (
+                                      <span style={{ fontSize: 11.5, color: '#64748b' }}>
+                                        ⏱️ {outc.days_between_baseline_and_followup} days between baseline and follow-up
+                                      </span>
+                                    )}
+                                    {outc.comparison_non_target_delta !== null && outc.comparison_non_target_delta !== undefined && (
+                                      <span style={{ fontSize: 11.5, color: '#6366f1', background: '#eef2ff', padding: '2px 6px', borderRadius: 4 }}>
+                                        Non-target topic ref: {outc.comparison_non_target_delta >= 0 ? `+${outc.comparison_non_target_delta}%` : `${outc.comparison_non_target_delta}%`}
+                                      </span>
+                                    )}
                                   </div>
 
                                   {/* Non-causal observation */}
-                                  <div style={{ fontSize: 12, color: '#475569', fontStyle: 'italic' }}>
-                                    ℹ️ {outc.explanation}
+                                  <div style={{ fontSize: 12, color: '#475569', fontStyle: 'italic', display: 'flex', flexDirection: 'column', gap: 2 }}>
+                                    <div>ℹ️ {outc.explanation}</div>
+                                    <div style={{ fontSize: 11, color: '#94a3b8' }}>
+                                      {outc.causal_disclaimer || "Observed change following intervention — observational; does not establish causation."}
+                                    </div>
                                   </div>
                                 </div>
                               )

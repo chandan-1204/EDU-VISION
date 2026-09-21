@@ -8,6 +8,7 @@ import {
   markNotificationAsRead,
 } from '../services/api'
 import { useAuth } from '../context/AuthContext'
+import { notificationWs } from '../services/notificationWs'
 
 type NavFn = (page: string) => void
 
@@ -41,6 +42,29 @@ export default function NotificationCenterPage({ onNav }: { onNav: NavFn }) {
 
   useEffect(() => {
     fetchNotifications()
+
+    // Real-time WebSocket event listener
+    const unsubWs = notificationWs.subscribe(event => {
+      if (event.type === 'NEW_NOTIFICATION') {
+        setNotifications(prev => [
+          event.notification,
+          ...prev.filter(n => n.id !== event.notification.id),
+        ])
+        setUnreadCount(event.unread_count)
+      } else if (event.type === 'UNREAD_COUNT_SYNC' || event.type === 'INITIAL_SYNC') {
+        setUnreadCount(event.unread_count)
+      }
+    })
+
+    // On reconnection: catch up on any missed notifications
+    const unsubReconnect = notificationWs.onReconnect(() => {
+      fetchNotifications()
+    })
+
+    return () => {
+      unsubWs()
+      unsubReconnect()
+    }
   }, [])
 
   const handleMarkAsRead = async (id: string, e?: React.MouseEvent) => {

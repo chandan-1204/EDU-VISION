@@ -496,15 +496,23 @@ def calculate_student_intervention_outcomes(
                     completed_at=interv.completed_at.isoformat() if interv.completed_at else None,
                     attempts_before_count=len(before_attempts),
                     attempts_after_count=0,
+                    baseline_evaluations_count=len(before_attempts),
+                    followup_evaluations_count=0,
                     average_score_before=avg_before,
                     average_score_after=None,
                     score_delta=None,
+                    percentage_point_delta=None,
+                    days_between_baseline_and_followup=None,
+                    evidence_quality="INSUFFICIENT",
+                    comparison_non_target_delta=None,
                     outcome_category="INSUFFICIENT_DATA",
                     trajectory_change=None,
                     topic_score_before=None,
                     topic_score_after=None,
                     topic_delta=None,
-                    explanation="Insufficient post-intervention evaluation attempts recorded to evaluate progress.",
+                    explanation="Insufficient post-intervention evaluations recorded to evaluate observational progress.",
+                    causal_disclaimer="Observed change following intervention — observational; does not establish causation.",
+                    methodology_note="Observational pre/post comparison. External factors such as curriculum progression, student self-study, and general practice are not controlled.",
                 )
             )
             continue
@@ -516,6 +524,24 @@ def calculate_student_intervention_outcomes(
         )
         avg_after = round(sum(a.score_percentage for a in after_attempts) / len(after_attempts), 2)
 
+        # Elapsed days calculation
+        days_elapsed: Optional[int] = None
+        if before_attempts and after_attempts:
+            last_baseline_dt = max(a.submitted_at for a in before_attempts if a.submitted_at)
+            first_followup_dt = min(a.submitted_at for a in after_attempts if a.submitted_at)
+            if last_baseline_dt and first_followup_dt:
+                days_elapsed = max(0, (first_followup_dt - last_baseline_dt).days)
+
+        # Evidence quality classification
+        if not before_attempts or not after_attempts:
+            ev_quality = "INSUFFICIENT"
+        elif len(before_attempts) >= 2 and len(after_attempts) >= 2:
+            ev_quality = "HIGH"
+        elif len(before_attempts) >= 2 or len(after_attempts) >= 2:
+            ev_quality = "MODERATE"
+        else:
+            ev_quality = "LIMITED"
+
         if avg_before is not None:
             delta = round(avg_after - avg_before, 2)
             valid_deltas.append(delta)
@@ -525,35 +551,39 @@ def calculate_student_intervention_outcomes(
             if delta >= 3.0:
                 category = "IMPROVED"
                 explanation = (
-                    f"Student performance changed from {avg_before}% to {avg_after}% "
-                    f"(+{delta}%) across evaluations following the intervention."
+                    f"Observed change: Student score changed from {avg_before}% to {avg_after}% "
+                    f"(+{delta} percentage points) across evaluations following the intervention. "
+                    "Observational result; does not establish causation."
                 )
                 traj = "Improving"
             elif -3.0 <= delta < 3.0:
                 category = "STABLE"
                 sign = "+" if delta >= 0 else ""
                 explanation = (
-                    f"Student performance remained stable around {avg_after}% "
-                    f"({sign}{delta}%) across evaluations following the intervention."
+                    f"Observed change: Student score remained stable around {avg_after}% "
+                    f"({sign}{delta} percentage points) across evaluations following the intervention. "
+                    "Observational result; does not establish causation."
                 )
                 traj = "Stable"
             else:
                 category = "DECLINED"
                 explanation = (
-                    f"Student performance changed from {avg_before}% to {avg_after}% "
-                    f"({delta}%) across evaluations following the intervention."
+                    f"Observed change: Student score changed from {avg_before}% to {avg_after}% "
+                    f"({delta} percentage points) across evaluations following the intervention. "
+                    "Observational result; does not establish causation."
                 )
                 traj = "Declining"
         else:
             delta = None
             category = "INSUFFICIENT_DATA"
-            explanation = "No baseline evaluations submitted prior to intervention."
+            explanation = "No baseline evaluations submitted prior to intervention. Observational baseline unavailable."
             traj = None
 
-        # Topic specific analysis
+        # Topic specific analysis & comparative non-target evidence
         t_before: Optional[float] = None
         t_after: Optional[float] = None
         t_delta: Optional[float] = None
+        non_target_delta: Optional[float] = None
 
         if interv.topic:
             top_query = interv.topic.strip().lower()
@@ -563,6 +593,14 @@ def calculate_student_intervention_outcomes(
                 t_before = round(sum(a.score_percentage for a in topic_bef) / len(topic_bef), 2)
                 t_after = round(sum(a.score_percentage for a in topic_aft) / len(topic_aft), 2)
                 t_delta = round(t_after - t_before, 2)
+
+            # Reference comparison: non-target topics
+            non_top_bef = [a for a in before_attempts if a.topic and top_query not in a.topic.lower()]
+            non_top_aft = [a for a in after_attempts if a.topic and top_query not in a.topic.lower()]
+            if non_top_bef and non_top_aft:
+                nt_before = sum(a.score_percentage for a in non_top_bef) / len(non_top_bef)
+                nt_after = sum(a.score_percentage for a in non_top_aft) / len(non_top_aft)
+                non_target_delta = round(nt_after - nt_before, 2)
 
         outcome_items.append(
             InterventionOutcomeItem(
@@ -574,15 +612,23 @@ def calculate_student_intervention_outcomes(
                 completed_at=interv.completed_at.isoformat() if interv.completed_at else None,
                 attempts_before_count=len(before_attempts),
                 attempts_after_count=len(after_attempts),
+                baseline_evaluations_count=len(before_attempts),
+                followup_evaluations_count=len(after_attempts),
                 average_score_before=avg_before,
                 average_score_after=avg_after,
                 score_delta=delta,
+                percentage_point_delta=delta,
+                days_between_baseline_and_followup=days_elapsed,
+                evidence_quality=ev_quality,
+                comparison_non_target_delta=non_target_delta,
                 outcome_category=category,
                 trajectory_change=traj,
                 topic_score_before=t_before,
                 topic_score_after=t_after,
                 topic_delta=t_delta,
                 explanation=explanation,
+                causal_disclaimer="Observed change following intervention — observational; does not establish causation.",
+                methodology_note="Observational pre/post comparison. External factors such as curriculum progression, student self-study, and general practice are not controlled.",
             )
         )
 
@@ -597,12 +643,14 @@ def calculate_student_intervention_outcomes(
         avg_d = round(sum(valid_deltas) / len(valid_deltas), 2)
         confidence = "HIGH" if len(valid_deltas) >= 2 else "MEDIUM"
         data_suff = "sufficient"
+        overall_ev = "HIGH" if any(o.evidence_quality == "HIGH" for o in outcome_items) else "MODERATE"
     else:
         avg_b = None
         avg_a = None
         avg_d = None
         confidence = "INSUFFICIENT_DATA"
         data_suff = "insufficient"
+        overall_ev = "INSUFFICIENT"
 
     return StudentInterventionOutcomesResponse(
         student_id=str(student_user.id),
@@ -617,7 +665,10 @@ def calculate_student_intervention_outcomes(
         average_score_after=avg_a,
         average_delta=avg_d,
         outcome_confidence=confidence,
+        overall_evidence_quality=overall_ev,
         data_sufficiency=data_suff,
+        causal_disclaimer="Observed change following intervention — observational; does not establish causation.",
+        methodology_note="Observational pre/post comparison. External factors such as curriculum progression, student self-study, and general practice are not controlled.",
         outcomes=outcome_items,
         evaluated_at=datetime.now(timezone.utc).isoformat(),
     )

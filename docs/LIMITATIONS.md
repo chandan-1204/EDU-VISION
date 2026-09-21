@@ -5,21 +5,21 @@
 
 ---
 
-## 1. Rate Limiting
+## 1. Rate Limiting [RESOLVED — Phase 46]
 
-**In-memory sliding window rate limiter** is suitable for single-instance deployment. For multi-instance production behind a load balancer, the limiter should be replaced with a shared store (e.g., Redis) to ensure consistent rate enforcement across instances.
+Distributed sliding-window rate limiting is implemented with **Redis-backed sorted sets (ZSET)**, providing consistent rate enforcement across multiple backend instances with automatic TTL key expiry. A thread-safe in-memory sliding-window limiter remains active as an automatic graceful fallback when Redis is unconfigured or unreachable.
 
-## 2. Real-Time Notifications
+## 2. Real-Time Notifications [RESOLVED — Phase 47]
 
-Current notifications are **application-level alerts stored in PostgreSQL** and retrieved via polling (`GET /notifications`). They are not real-time push notifications. For real-time delivery, WebSocket or Server-Sent Events (SSE) integration would be required.
+Real-time notification delivery is implemented via an **authenticated WebSocket endpoint** (`/api/v1/notifications/ws`). **PostgreSQL remains the persistent source of truth** for all notifications. Real-time events, unread count synchronization, automatic exponential-backoff reconnection, and offline notification catch-up are fully supported with strict user and institution isolation. The REST API polling mechanism remains intact as a reliable fallback.
 
-## 3. Analytics Data Dependency
+## 3. Analytics Data Dependency [RESOLVED — Phase 48]
 
-Institution analytics depend on **available evaluation data**. Newly created institutions with no student evaluations will show empty analytics. Analytics accuracy improves as students complete more evaluations over time.
+A deterministic **Analytics Data Coverage & Evidence Quality Layer** explicitly exposes data completeness and statistical confidence rather than masking sparse or missing data. Analytics endpoints expose `total_students`, `students_with_evaluations`, `students_without_evaluations`, `evaluation_count`, `evaluation_coverage_percentage`, `time_span_days`, and minimum sample thresholds. Completeness tiers (`NO_DATA`, `INSUFFICIENT_DATA`, `LIMITED_DATA`, `SUFFICIENT_DATA`, `HIGH_COVERAGE`) and confidence ratings (`NONE`, `INSUFFICIENT`, `LOW`, `MEDIUM`, `HIGH`) are derived using transparent, deterministic rules without LLMs. Zero-evaluation cohorts safely return valid responses with explicit null/empty metrics and zero-division protection. Longitudinal trends are only produced when $\ge 2$ distinct observation periods exist, avoiding misleading single-point lines.
 
-## 4. Intervention Outcomes — Non-Causal
+## 4. Intervention Outcomes — Non-Causal [RESOLVED & FORMALIZED — Phase 48]
 
-Intervention outcome metrics (before/after score comparison) are **observational and non-causal**. A positive score delta following an intervention does not prove causation. The system uses language like "observed following" rather than "caused by."
+Intervention progress tracking is formalized as an **evidence-aware observational evaluation** rather than a causal claim. The system explicitly separates **Baseline** (pre-intervention observations, baseline average), **Intervention** (lifecycle dates, duration, target topic/gap), and **Follow-up** (post-intervention evaluations, observed percentage-point delta, elapsed days, and reference non-target topic comparisons). The API schemas and dashboards strictly mandate non-causal language (`"Observed change following intervention — observational; does not establish causation"`) and provide clear evidence quality ratings (`HIGH`, `MODERATE`, `LIMITED`, `INSUFFICIENT`). Unless a formal randomized controlled study design is introduced in the future, intervention metrics remain strictly observational and non-causal.
 
 ## 5. PDF Report Generation
 
@@ -45,9 +45,9 @@ Document embeddings are stored in **ChromaDB** (local file-based vector database
 
 The frontend uses a **state-machine-based client-side router** rather than a dedicated routing library (e.g., React Router). This means browser URL history and deep-linking are limited. Users cannot bookmark specific pages (except `/admin` and `/notifications` which have URL-based detection).
 
-## 11. Concurrent Rate Limiter Memory
+## 11. Concurrent Rate Limiter Memory [RESOLVED — Phase 46]
 
-The in-memory rate limiter stores request timestamps in Python dictionaries. Under extremely high concurrent traffic, memory usage grows proportionally. The automatic purge mechanism limits this, but dedicated rate limiting infrastructure is recommended for high-traffic production deployments.
+Rate limiter state is offloaded to **Redis sorted sets with automatic key TTL expiry (`EXPIRE`)**, ensuring stale entries do not accumulate in Python process memory. The in-memory fallback retains bounded LRU pruning for single-instance scenarios.
 
 ## 12. Internationalization (i18n)
 

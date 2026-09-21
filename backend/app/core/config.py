@@ -14,7 +14,7 @@ Usage:
 """
 
 from functools import lru_cache
-from typing import List
+from typing import List, Optional
 
 from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -52,7 +52,11 @@ class Settings(BaseSettings):
     )
     RATE_LIMIT_ENABLED: bool = Field(
         default=True,
-        description="Enable in-memory rate limiting across sensitive endpoints.",
+        description="Enable rate limiting across sensitive endpoints.",
+    )
+    RATE_LIMIT_STORAGE: str = Field(
+        default="redis",
+        description="Rate limiter storage backend: 'redis' or 'memory'. Falls back to memory if redis unavailable.",
     )
     DEBUG: bool = Field(default=False, description="Enable debug mode (verbose errors, auto-reload).")
     HOST: str = Field(default="127.0.0.1", description="Uvicorn bind host.")
@@ -65,6 +69,20 @@ class Settings(BaseSettings):
         default=52428800,  # 50 MB
         description="Maximum allowed file upload size in bytes.",
     )
+
+    # ------------------------------------------------------------------ #
+    #  Redis / Distributed Cache                                           #
+    # ------------------------------------------------------------------ #
+    REDIS_URL: Optional[str] = Field(
+        default="redis://localhost:6379/0",
+        description="Redis connection URL for distributed rate limiting and pub/sub.",
+    )
+    REDIS_HOST: str = Field(default="localhost", description="Redis server hostname.")
+    REDIS_PORT: int = Field(default=6379, description="Redis server port.")
+    REDIS_DB: int = Field(default=0, description="Redis database index.")
+    REDIS_PASSWORD: Optional[str] = Field(default=None, description="Redis authentication password if required.")
+    REDIS_SOCKET_TIMEOUT: float = Field(default=1.0, description="Redis socket read/write timeout in seconds.")
+    REDIS_SOCKET_CONNECT_TIMEOUT: float = Field(default=1.0, description="Redis socket connection timeout in seconds.")
 
     # ------------------------------------------------------------------ #
     #  Security                                                            #

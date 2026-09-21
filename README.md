@@ -30,9 +30,10 @@ EDU-VISION is a full-stack academic intelligence platform that transforms raw st
 |-------|-----------|
 | Frontend | React 18, TypeScript, Vite |
 | Backend | Python 3.13, FastAPI, SQLAlchemy 2.x, Pydantic v2 |
-| Database | PostgreSQL |
+| Database | PostgreSQL (Relational Source of Truth) |
+| Caching & Pub/Sub | Redis (Distributed Rate Limiting & Real-Time Events) |
 | Vector Store | ChromaDB |
-| Authentication | JWT (HS256), OTP verification |
+| Authentication | JWT (HS256), OTP verification, WebSocket Token Auth |
 | AI/ML | LLM integration, text embedding, OCR |
 
 ## Architecture
@@ -40,9 +41,10 @@ EDU-VISION is a full-stack academic intelligence platform that transforms raw st
 See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for detailed architecture documentation.
 
 ```
-Frontend (React/Vite) → REST API → FastAPI Backend
-                                      ├── PostgreSQL (relational data)
-                                      └── ChromaDB (vector embeddings)
+Frontend (React/Vite) ──REST API / WebSocket──> FastAPI Backend
+                                                ├── PostgreSQL (relational source of truth)
+                                                ├── Redis (rate limiter & pub/sub)
+                                                └── ChromaDB (vector embeddings)
 ```
 
 ## Major Modules
@@ -164,7 +166,10 @@ See [`docs/LIMITATIONS.md`](docs/LIMITATIONS.md) for known limitations.
 
 ## Project Status
 
-✅ **Phase 45 Complete** — Final integration, testing, and project readiness audit.
+✅ **Phase 48 Complete** — Advanced Analytics & Intervention Evidence.
 
-All major pipeline stages implemented and verified:
+All major pipeline stages implemented, hardened, and verified:
 - Authentication → RBAC → Documents → RAG → Student Intelligence → Teacher Intelligence → Admin → Analytics → Security
+- **Phase 46**: Redis-backed distributed sliding-window rate limiting with TTL and automatic fallback.
+- **Phase 47**: Authenticated real-time WebSocket notifications with PostgreSQL as persistent source of truth.
+- **Phase 48**: Deterministic analytics data quality tiers, longitudinal progression trends, evidence-aware interventions, and non-causal safeguards.
