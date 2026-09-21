@@ -12,15 +12,14 @@ Phase 46:
   - Preserves exact endpoints, limits, and TESTING bypass behavior
 """
 
-from __future__ import annotations
-
 import logging
 import threading
 import time
 import uuid
 from typing import Optional
 
-from fastapi import HTTPException, Request, Response, status
+from fastapi import HTTPException, Response, status
+from starlette.requests import Request
 from redis.exceptions import RedisError
 
 from app.core.config import settings

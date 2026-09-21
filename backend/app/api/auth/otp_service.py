@@ -19,6 +19,7 @@ from sqlalchemy.orm import Session
 
 from app.database.models.email_otp import EmailOTP
 from app.database.models.user import User
+from app.core.email_service import send_otp_email
 
 logger = logging.getLogger(__name__)
 
@@ -70,6 +71,21 @@ def generate_and_store_otp(
     db.refresh(new_otp)
 
     logger.info("Generated new verification OTP for user_id=%s (expires in %s minutes)", user.id, expires_minutes)
+
+    # Automatically dispatch real-time verification email from official address (eduvision2027@gmail.com)
+    try:
+        user_email = getattr(user, "email", None)
+        user_name = getattr(user, "full_name", None)
+        if user_email:
+            send_otp_email(
+                to_email=user_email,
+                otp_code=otp_code,
+                recipient_name=user_name,
+                purpose="Account Verification",
+            )
+    except Exception as email_err:
+        logger.warning("Failed to dispatch OTP verification email for user_id=%s: %s", getattr(user, "id", None), email_err)
+
     return otp_code
 
 

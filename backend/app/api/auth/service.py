@@ -22,8 +22,10 @@ from app.core.security import (
     password_needs_rehash,
     verify_password,
 )
+from app.core.config import settings
 from app.database.models.institution import Institution
 from app.database.models.student_profile import StudentProfile
+from app.database.models.teacher_profile import ApprovalStatus, TeacherProfile
 from app.database.models.user import User
 from app.database.schemas.auth import (
     LoginRequest,
@@ -83,9 +85,12 @@ def register_user(
     """
     Register a new user.
 
-    Every public registration is created as STUDENT with status PENDING.
-    Validates institution and USN uniqueness, creates StudentProfile,
-    and issues an email verification OTP.
+    Supports role selection:
+    - STUDENT: requires USN, creates StudentProfile with status PENDING.
+    - TEACHER: requires department, creates TeacherProfile with status PENDING.
+    - ADMIN: creates User with role ADMIN and status PENDING.
+
+    Validates institution affiliation, checks uniqueness, and issues an email verification OTP.
     """
 
     existing = get_user_by_email(
@@ -116,26 +121,54 @@ def register_user(
             detail="Invalid or inactive college/institution.",
         )
 
-    # Validate USN
-    if not payload.usn or not payload.usn.strip():
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="USN is required for student registration.",
-        )
+    # Resolve target role cleanly
+    clean_role_val = payload.role
+    if isinstance(clean_role_val, UserRole):
+        target_role = clean_role_val
+    elif isinstance(clean_role_val, str):
+        try:
+            target_role = UserRole(clean_role_val.lower().strip())
+        except ValueError:
+            target_role = UserRole.STUDENT
+    else:
+        target_role = UserRole.STUDENT
 
-    clean_usn = payload.usn.strip().upper()
-    existing_usn = db.execute(
-        select(StudentProfile).where(
-            StudentProfile.college_id == payload.college_id,
-            func.upper(StudentProfile.usn) == clean_usn,
-        )
-    ).scalar_one_or_none()
+    clean_usn = None
+    if target_role == UserRole.STUDENT:
+        # Validate USN
+        if not payload.usn or not payload.usn.strip():
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="USN is required for student registration.",
+            )
 
-    if existing_usn:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="USN is already registered in this college.",
-        )
+        clean_usn = payload.usn.strip().upper()
+        existing_usn = db.execute(
+            select(StudentProfile).where(
+                StudentProfile.college_id == payload.college_id,
+                func.upper(StudentProfile.usn) == clean_usn,
+            )
+        ).scalar_one_or_none()
+
+        if existing_usn:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="USN is already registered in this college.",
+            )
+    elif target_role == UserRole.TEACHER:
+        if payload.teacher_id and payload.teacher_id.strip():
+            clean_tid = payload.teacher_id.strip()
+            existing_tid = db.execute(
+                select(TeacherProfile).where(
+                    TeacherProfile.college_id == payload.college_id,
+                    TeacherProfile.teacher_id == clean_tid,
+                )
+            ).scalar_one_or_none()
+            if existing_tid:
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail="Teacher ID is already registered in this college.",
+                )
 
     user = User(
         id=uuid.uuid4(),
@@ -145,7 +178,7 @@ def register_user(
         hashed_password=hash_password(
             payload.password
         ),
-        role=UserRole.STUDENT,
+        role=target_role,
         status=AccountStatus.PENDING,
         college_id=payload.college_id,
         is_active=True,
@@ -156,20 +189,35 @@ def register_user(
         db.add(user)
         db.flush()
 
-        student_profile = StudentProfile(
-            user_id=user.id,
-            college_id=payload.college_id,
-            usn=clean_usn,
-            branch=payload.branch,
-            semester=payload.semester,
-            section=payload.section,
-        )
-        db.add(student_profile)
+        if target_role == UserRole.STUDENT:
+            student_profile = StudentProfile(
+                user_id=user.id,
+                college_id=payload.college_id,
+                usn=clean_usn,
+                branch=payload.branch or "Computer Science & Engineering",
+                semester=payload.semester or 1,
+                section=payload.section or "A",
+            )
+            db.add(student_profile)
+            user.student_profile = student_profile
+        elif target_role == UserRole.TEACHER:
+            dept = payload.department or payload.branch or "Computer Science & Engineering"
+            tid = payload.teacher_id.strip() if payload.teacher_id and payload.teacher_id.strip() else f"T-{uuid.uuid4().hex[:6].upper()}"
+            teacher_profile = TeacherProfile(
+                user_id=user.id,
+                college_id=payload.college_id,
+                department=dept,
+                institution=institution.name,
+                teacher_id=tid,
+                approval_status=ApprovalStatus.PENDING,
+            )
+            db.add(teacher_profile)
+            user.teacher_profile = teacher_profile
+
         db.commit()
         db.refresh(user)
-        user.student_profile = student_profile
 
-        # Generate initial OTP for email verification
+        # Generate initial OTP for email verification (dispatches official email automatically)
         generate_and_store_otp(db=db, user=user)
 
     except SQLAlchemyError:
@@ -347,18 +395,34 @@ def verify_account_otp(
             is_verified=True,
         )
     elif status_val == AccountStatus.PENDING.value:
-        user.status = AccountStatus.OTP_VERIFIED
-        user.is_verified = True
-        db.commit()
-        db.refresh(user)
+        if user.role in (UserRole.ADMIN, UserRole.TEACHER):
+            user.status = AccountStatus.ACTIVE
+            user.is_verified = True
+            if user.role == UserRole.TEACHER and hasattr(user, "teacher_profile") and user.teacher_profile:
+                user.teacher_profile.approval_status = ApprovalStatus.APPROVED
+            db.commit()
+            db.refresh(user)
+            role_title = "administrator" if user.role == UserRole.ADMIN else "faculty"
+            return OTPResponse(
+                success=True,
+                message=f"OTP verified successfully. Your {role_title} account is now active.",
+                status=AccountStatus.ACTIVE.value,
+                account_status=AccountStatus.ACTIVE.value,
+                is_verified=True,
+            )
+        else:
+            user.status = AccountStatus.OTP_VERIFIED
+            user.is_verified = True
+            db.commit()
+            db.refresh(user)
 
-        return OTPResponse(
-            success=True,
-            message="Email verified successfully. Your account is verified and awaiting administrator approval.",
-            status=AccountStatus.OTP_VERIFIED.value,
-            account_status=AccountStatus.OTP_VERIFIED.value,
-            is_verified=True,
-        )
+            return OTPResponse(
+                success=True,
+                message="Email verified successfully. Your account is verified and awaiting administrator approval.",
+                status=AccountStatus.OTP_VERIFIED.value,
+                account_status=AccountStatus.OTP_VERIFIED.value,
+                is_verified=True,
+            )
     elif status_val == AccountStatus.ACTIVE.value:
         return OTPResponse(
             success=True,

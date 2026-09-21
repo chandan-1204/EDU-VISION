@@ -18,11 +18,14 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException as StarletteHTTPException
+import uuid
+from sqlalchemy import select
 
 from app.api.router import api_router
 from app.core.config import settings
 from app.core.redis_client import close_redis_client
-from app.database.database import check_database_connection, engine
+from app.database.database import check_database_connection, engine, SessionLocal
+from app.database.models.institution import Institution
 
 # ---------------------------------------------------------------------
 # Logging
@@ -46,6 +49,23 @@ async def lifespan(app: FastAPI):
 
     if check_database_connection():
         logger.info("Database connected.")
+        try:
+            with SessionLocal() as db:
+                existing_sz = db.execute(
+                    select(Institution).where(Institution.code == "SZ")
+                ).scalar_one_or_none()
+                if not existing_sz:
+                    sz_inst = Institution(
+                        id=uuid.UUID("61ffdc5b-3ba8-4b42-9d9a-396c2b30c30d"),
+                        code="SZ",
+                        name="Sampoorna Institute of Technology and Research",
+                        is_active=True,
+                    )
+                    db.add(sz_inst)
+                    db.commit()
+                    logger.info("Auto-seeded default institution 'SZ' (Sampoorna Institute of Technology and Research).")
+        except Exception as e:
+            logger.warning("Could not auto-seed default institutions: %s", e)
     else:
         logger.warning("Database connection failed.")
 

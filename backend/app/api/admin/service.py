@@ -4,8 +4,11 @@ app/api/admin/service.py
 Admin service layer.
 """
 
+import logging
 import uuid
 from typing import Any, Dict, List, Optional
+
+logger = logging.getLogger(__name__)
 
 from fastapi import HTTPException, status
 from sqlalchemy import func, or_, select
@@ -84,6 +87,7 @@ def get_user_by_uuid(
 
 import secrets
 from app.api.auth.otp_service import generate_and_store_otp
+from app.core.email_service import send_account_approved_email
 from app.core.roles import AccountStatus, UserRole
 from app.core.security import hash_password
 from app.database.models.institution import Institution
@@ -379,6 +383,21 @@ def update_user_status(
 
     db.commit()
     db.refresh(target_user)
+
+    # If approved and activated, send official confirmation email
+    if payload.status == AccountStatus.ACTIVE:
+        try:
+            inst_name = target_user.institution.name if target_user.institution else None
+            role_title = target_user.role.value if hasattr(target_user.role, "value") else str(target_user.role)
+            send_account_approved_email(
+                to_email=target_user.email,
+                recipient_name=target_user.full_name,
+                role=role_title,
+                institution_name=inst_name,
+            )
+        except Exception as ex:
+            logger.warning("Failed to dispatch account approved email for user_id=%s: %s", target_user.id, ex)
+
     return target_user
 
 

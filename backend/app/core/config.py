@@ -130,6 +130,37 @@ class Settings(BaseSettings):
     CORS_ALLOW_HEADERS: List[str] = Field(default=["*"])
 
     # ------------------------------------------------------------------ #
+    #  Email / SMTP Configuration                                         #
+    # ------------------------------------------------------------------ #
+    SMTP_HOST: str = Field(default="smtp.gmail.com", description="SMTP server hostname.")
+    SMTP_PORT: int = Field(default=587, description="SMTP server port (e.g. 587 for TLS, 465 for SSL).")
+    SMTP_USERNAME: Optional[str] = Field(
+        default="eduvision2027@gmail.com",
+        description="Primary SMTP authentication username/email.",
+    )
+    SMTP_PASSWORD: Optional[str] = Field(
+        default=None,
+        description="Primary SMTP authentication password / Google App Password.",
+    )
+    SMTP_FROM_EMAIL: str = Field(
+        default="eduvision2027@gmail.com",
+        description="Official sender email address displayed in From header.",
+    )
+    SMTP_FROM_NAME: str = Field(
+        default="EDU VISION",
+        description="Official sender display name in From header.",
+    )
+    SMTP_TLS: bool = Field(default=True, description="Enable STARTTLS encryption.")
+    SMTP_FALLBACK_USERNAME: Optional[str] = Field(
+        default=None,
+        description="Secondary/relay SMTP username for fallback authentication.",
+    )
+    SMTP_FALLBACK_PASSWORD: Optional[str] = Field(
+        default=None,
+        description="Secondary/relay SMTP password for fallback authentication.",
+    )
+
+    # ------------------------------------------------------------------ #
     #  Pydantic-settings v2 configuration                                  #
     # ------------------------------------------------------------------ #
     model_config = SettingsConfigDict(

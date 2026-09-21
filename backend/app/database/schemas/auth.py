@@ -49,11 +49,15 @@ class RegisterRequest(BaseModel):
         min_length=8,
     )
 
+    role: UserRole | str = UserRole.STUDENT
     college_id: uuid.UUID | None = None
     usn: str | None = None
     branch: str | None = None
     semester: int | None = None
     section: str | None = None
+    department: str | None = None
+    teacher_id: str | None = None
+    designation: str | None = None
 
     @model_validator(mode="after")
     def validate_password(self):
