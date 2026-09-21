@@ -58,6 +58,7 @@ export interface AuthState {
 export interface AuthContextValue extends AuthState {
   login: (email: string, password: string) => Promise<void>
   logout: () => void
+  refreshUser: () => Promise<void>
 }
 
 // ---------------------------------------------------------------------------
@@ -172,10 +173,17 @@ export function AuthProvider({
     [BASE_URL, fetchMe],
   )
 
+  // ── Refresh user profile ──────────────────────────────────────────────────
+  const refreshUser = useCallback(async () => {
+    if (token) {
+      await fetchMe(token)
+    }
+  }, [fetchMe, token])
+
   // ── Context value ─────────────────────────────────────────────────────────
   const value = useMemo<AuthContextValue>(
-    () => ({ token, user, loading, login, logout }),
-    [token, user, loading, login, logout],
+    () => ({ token, user, loading, login, logout, refreshUser }),
+    [token, user, loading, login, logout, refreshUser],
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>

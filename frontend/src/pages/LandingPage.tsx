@@ -410,7 +410,7 @@ export default function LandingPage({ onNav }: { onNav:NavFn }) {
           </div>
           <div style={{ borderTop:'1px solid rgba(255,255,255,.08)', paddingTop:24, display:'flex', justifyContent:'space-between', alignItems:'center', flexWrap:'wrap', gap:10 }}>
             <span style={{ fontSize:13, color:'#475569' }}>© 2026 EDU VISION. All rights reserved.</span>
-            <span style={{ fontSize:13, color:'#475569' }}>Built with ❤️ for VTU students · Powered by <span style={{ background:'linear-gradient(135deg,#06b6d4,#6366f1)', WebkitBackgroundClip:'text', WebkitTextFillColor:'transparent', backgroundClip:'text', fontWeight:600 }}>AI</span></span>
+            <span style={{ fontSize:13, color:'#475569' }}>Built for VTU students · Powered by <span style={{ background:'linear-gradient(135deg,#06b6d4,#6366f1)', WebkitBackgroundClip:'text', WebkitTextFillColor:'transparent', backgroundClip:'text', fontWeight:600 }}>AI</span></span>
           </div>
         </div>
       </footer>

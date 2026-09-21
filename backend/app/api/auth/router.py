@@ -4,7 +4,7 @@ app/api/auth/router.py
 Authentication API routes.
 """
 
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordRequestForm
 from sqlalchemy.orm import Session
 
@@ -21,6 +21,7 @@ from app.core.rate_limit import (
     register_rate_limiter,
     resend_otp_rate_limiter,
 )
+from app.core.security import hash_password, verify_password
 from app.database.database import get_db
 from app.database.models.user import User
 from app.database.schemas.auth import (
@@ -31,7 +32,12 @@ from app.database.schemas.auth import (
     TokenResponse,
     VerifyOTPRequest,
 )
-from app.database.schemas.user import UserResponse
+from app.database.schemas.user import (
+    ChangePasswordRequest,
+    UpdateProfileRequest,
+    UserResponse,
+)
+
 
 router = APIRouter(
     prefix="/auth",
@@ -183,3 +189,64 @@ def get_current_profile(
     return UserResponse.from_user(
         current_user
     )
+
+
+@router.patch(
+    "/me",
+    response_model=UserResponse,
+    summary="Update authenticated user profile",
+)
+def update_current_profile(
+    payload: UpdateProfileRequest,
+    current_user: User = Depends(get_current_active_user),
+    db: Session = Depends(get_db),
+):
+    """
+    Update profile details for the authenticated user.
+    Permits updating full_name, phone_number, and student metadata (semester, section, branch).
+    """
+    if payload.full_name is not None:
+        current_user.full_name = payload.full_name.strip()
+    if payload.phone_number is not None:
+        current_user.phone_number = payload.phone_number.strip() or None
+
+    # If student, update student_profile attributes if supplied
+    if current_user.student_profile is not None:
+        sp = current_user.student_profile
+        if payload.semester is not None:
+            sp.semester = payload.semester
+        if payload.section is not None:
+            sp.section = payload.section.strip().upper() or None
+        if payload.branch is not None:
+            sp.branch = payload.branch.strip() or None
+
+    db.add(current_user)
+    db.commit()
+    db.refresh(current_user)
+    return UserResponse.from_user(current_user)
+
+
+@router.post(
+    "/change-password",
+    status_code=status.HTTP_200_OK,
+    summary="Change account password",
+)
+def change_account_password(
+    payload: ChangePasswordRequest,
+    current_user: User = Depends(get_current_active_user),
+    db: Session = Depends(get_db),
+):
+    """
+    Change password for the authenticated user.
+    Requires validating current password before storing new bcrypt hash.
+    """
+    if not verify_password(payload.current_password, current_user.hashed_password):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Current password is incorrect.",
+        )
+
+    current_user.hashed_password = hash_password(payload.new_password)
+    db.add(current_user)
+    db.commit()
+    return {"message": "Password changed successfully."}

@@ -16,6 +16,9 @@ from typing import List
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
+from datetime import datetime
+from pydantic import BaseModel
+
 from app.api.auth.dependencies import (
     get_current_active_user,
     require_teacher,
@@ -35,6 +38,7 @@ from app.api.students.recommendation_service import (
 from app.core.roles import UserRole
 from app.database.database import get_db
 from app.database.models.user import User
+from app.database.repositories.evaluation_attempt_repository import get_attempts_for_student
 from app.database.schemas.learner_profile import LearnerProfileResponse
 from app.database.schemas.learning_gaps import StudentLearningGapsResponse
 from app.database.schemas.performance_profile import StudentPerformanceProfile
@@ -43,6 +47,17 @@ from app.database.schemas.recommendations import (
     StudentRecommendationsResponse,
 )
 from app.database.schemas.user import UserResponse
+
+
+class StudentActivityItem(BaseModel):
+    """Represents a recent learning or assessment activity for the student."""
+    id: str
+    title: str
+    activity_type: str
+    score_percentage: float | None = None
+    submitted_at: datetime
+    status: str = "completed"
+
 
 router = APIRouter(
     prefix="/students",
@@ -236,6 +251,41 @@ def get_my_recommendation_detail(
             detail="Recommendation not found.",
         )
     return rec
+
+
+@router.get(
+    "/me/activities",
+    response_model=List[StudentActivityItem],
+    summary="Get authenticated student's recent activities",
+)
+def get_my_recent_activities(
+    current_user: User = Depends(get_current_active_user),
+    db: Session = Depends(get_db),
+) -> List[StudentActivityItem]:
+    """
+    Return the authenticated student's recent learning and assessment activities.
+    Returns an empty list if no activities have occurred yet.
+    """
+    if current_user.role != UserRole.STUDENT:
+        return []
+
+    attempts = get_attempts_for_student(db, current_user.id, limit=10)
+    activities: List[StudentActivityItem] = []
+    for att in attempts:
+        topic_name = getattr(att, "topic", None) or "Curriculum Assessment"
+        score = getattr(att, "score_percentage", None)
+        activities.append(
+            StudentActivityItem(
+                id=str(att.id),
+                title=f"Completed {topic_name}",
+                activity_type="assessment",
+                score_percentage=round(score, 1) if score is not None else None,
+                submitted_at=att.submitted_at,
+                status="completed",
+            )
+        )
+    return activities
+
 
 
 

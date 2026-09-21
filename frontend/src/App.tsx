@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { AuthProvider, useAuth } from './context/AuthContext'
 import LandingPage          from './pages/LandingPage'
 import LoginPage            from './pages/LoginPage'
@@ -15,13 +15,17 @@ import TeacherDashboardPage from './pages/TeacherDashboardPage'
 import AdminDashboardPage   from './pages/AdminDashboardPage'
 import LibraryPage          from './pages/LibraryPage'
 import NotificationCenterPage from './pages/NotificationCenterPage'
+import ProfilePage          from './pages/ProfilePage'
+import SettingsPage         from './pages/SettingsPage'
 import { AppShell }         from './components/AppShell'
+import { getSettings, applyGlobalPreferences } from './services/settingsStore'
 
 type Page =
   | 'landing' | 'login' | 'register' | 'chatbot'
   | 'dashboard' | 'admin-dashboard' | 'rag' | 'testgen' | 'testresults'
   | 'performance' | 'career' | 'library' | 'profile' | 'settings'
   | 'notifications'
+
 
 // ---------------------------------------------------------------------------
 // Coming soon placeholder
@@ -86,6 +90,8 @@ function AppRouter({ page, nav }: { page: Page; nav: (p: string) => void }) {
   if (page === 'testresults') return <TestResultsPage   onNav={nav} />
   if (page === 'performance') return <PerformancePage   onNav={nav} />
   if (page === 'career')      return <CareerPage        onNav={nav} />
+  if (page === 'profile')     return <ProfilePage       onNav={nav} />
+  if (page === 'settings')    return <SettingsPage      onNav={nav} />
 
   return <ComingSoon page={page} onNav={nav} />
 }
@@ -96,15 +102,33 @@ function AppRouter({ page, nav }: { page: Page; nav: (p: string) => void }) {
 
 export default function App() {
   const [page, setPage] = useState<Page>(() => {
-    if (typeof window !== 'undefined' && window.location.pathname.startsWith('/admin')) {
-      return 'admin-dashboard'
-    }
-    if (typeof window !== 'undefined' && window.location.pathname.startsWith('/notifications')) {
-      return 'notifications'
+    if (typeof window !== 'undefined') {
+      const path = window.location.pathname.replace(/^\//, '')
+      const hash = window.location.hash.replace(/^#\/?/, '')
+      const target = hash || path
+
+      if (target.startsWith('admin')) return 'admin-dashboard'
+      if (target.startsWith('notifications')) return 'notifications'
+      if (target.startsWith('profile')) return 'profile'
+      if (target.startsWith('settings')) return 'settings'
+      if (['chatbot', 'rag', 'testgen', 'testresults', 'performance', 'career', 'library'].includes(target)) {
+        return target as Page
+      }
     }
     return 'landing'
   })
-  const nav = (p: string) => setPage(p as Page)
+
+  // Apply stored theme and accessibility preferences on load
+  useEffect(() => {
+    applyGlobalPreferences(getSettings())
+  }, [])
+
+  const nav = (p: string) => {
+    setPage(p as Page)
+    if (typeof window !== 'undefined') {
+      window.location.hash = `#/${p}`
+    }
+  }
 
   return (
     <AuthProvider onNav={nav}>
@@ -112,3 +136,4 @@ export default function App() {
     </AuthProvider>
   )
 }
+

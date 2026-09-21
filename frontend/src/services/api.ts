@@ -1997,6 +1997,112 @@ export const getAdminAnalyticsActivity = async (
   return apiFetch<AcademicActivityResponse>(`/admin/analytics/activity${buildQueryString(params)}`)
 }
 
+// ---------------------------------------------------------------------------
+// RAG Chat & Student Performance API (Phase 49)
+// ---------------------------------------------------------------------------
+
+export interface ChatSourceItem {
+  source: string
+  page: number
+}
+
+export interface ChatApiResponse {
+  answer: string
+  sources: ChatSourceItem[]
+  context?: string
+}
+
+export async function sendChatMessage(
+  question: string,
+  documentId?: string,
+): Promise<ChatApiResponse> {
+  return apiFetch<ChatApiResponse>('/rag/chat', {
+    method: 'POST',
+    body: JSON.stringify({ question, document_id: documentId || null }),
+  })
+}
+
+export interface StudentTopicProficiency {
+  topic: string
+  evaluations_count: number
+  average_score: number
+  proficiency_level: string
+}
+
+export interface StudentPerformanceProfileResponse {
+  student_id: string
+  usn: string
+  full_name: string
+  branch: string
+  semester: number
+  section: string
+  total_evaluations: number
+  overall_score: number | null
+  recent_score: number | null
+  score_trend: number | null
+  improvement_direction: string
+  topic_breakdown: StudentTopicProficiency[]
+  scheme_alignment: {
+    aligned_schemes: string[]
+    primary_scheme: string
+    alignment_confidence: number
+  } | null
+}
+
+export async function fetchMyPerformanceProfile(): Promise<StudentPerformanceProfileResponse> {
+  return apiFetch<StudentPerformanceProfileResponse>('/students/me/performance-profile')
+}
+
+// ---------------------------------------------------------------------------
+// Profile & Account Management API
+// ---------------------------------------------------------------------------
+
+export interface UpdateProfilePayload {
+  full_name?: string
+  phone_number?: string | null
+  semester?: number
+  section?: string | null
+  branch?: string | null
+}
+
+export async function updateMyProfile(payload: UpdateProfilePayload): Promise<UserProfile> {
+  return apiFetch<UserProfile>('/auth/me', {
+    method: 'PATCH',
+    body: JSON.stringify(payload),
+  })
+}
+
+export interface ChangePasswordPayload {
+  current_password: string
+  new_password: string
+}
+
+export async function changePassword(payload: ChangePasswordPayload): Promise<{ message: string }> {
+  return apiFetch<{ message: string }>('/auth/change-password', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  })
+}
+
+export interface StudentActivityItem {
+  id: string
+  title: string
+  activity_type: string
+  score_percentage: number | null
+  submitted_at: string
+  status: string
+}
+
+export async function fetchMyActivities(): Promise<StudentActivityItem[]> {
+  try {
+    return await apiFetch<StudentActivityItem[]>('/students/me/activities')
+  } catch {
+    return []
+  }
+}
+
+
+
 
 
 

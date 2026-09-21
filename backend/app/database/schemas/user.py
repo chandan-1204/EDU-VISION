@@ -153,3 +153,60 @@ class UserSummary(BaseModel):
     full_name: str
     email: EmailStr
     role: UserRole
+
+
+# ---------------------------------------------------------------------
+# Profile & Account Update Schemas
+# ---------------------------------------------------------------------
+
+
+class UpdateProfileRequest(BaseModel):
+    """Payload for updating the authenticated user's profile."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    full_name: str | None = Field(
+        default=None,
+        min_length=2,
+        max_length=255,
+        description="Updated full name.",
+    )
+    phone_number: str | None = Field(
+        default=None,
+        max_length=20,
+        description="Updated phone number.",
+    )
+    semester: int | None = Field(
+        default=None,
+        ge=1,
+        le=8,
+        description="Updated semester (1 to 8) for students.",
+    )
+    section: str | None = Field(
+        default=None,
+        max_length=10,
+        description="Updated class section (e.g. 'A', 'B') for students.",
+    )
+    branch: str | None = Field(
+        default=None,
+        max_length=100,
+        description="Updated branch for students.",
+    )
+
+
+class ChangePasswordRequest(BaseModel):
+    """Payload for updating the authenticated user's password."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    current_password: str = Field(
+        ...,
+        min_length=1,
+        description="Current password for identity verification.",
+    )
+    new_password: str = Field(
+        ...,
+        min_length=8,
+        max_length=128,
+        description="New secure password.",
+    )

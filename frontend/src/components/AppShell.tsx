@@ -118,10 +118,10 @@ export function AppShell({ children, active, onNav, title }: {
   }
 
   return (
-    <div style={{ display: 'flex', height: '100vh', fontFamily: 'Inter,sans-serif', background: '#f0f4ff', overflow: 'hidden' }}>
+    <div style={{ display: 'flex', height: '100vh', fontFamily: 'Inter,sans-serif', background: 'var(--bg-app, #f0f4ff)', overflow: 'hidden' }}>
 
       {/* ── SIDEBAR ── */}
-      <aside style={{ width: collapsed ? 68 : 232, flexShrink: 0, background: '#fff', borderRight: '1px solid rgba(226,232,240,.8)', display: 'flex', flexDirection: 'column', transition: 'width .25s cubic-bezier(.4,0,.2,1)', overflow: 'hidden' }}>
+      <aside style={{ width: collapsed ? 68 : 232, flexShrink: 0, background: 'var(--bg-card, #fff)', borderRight: '1px solid var(--border-color, rgba(226,232,240,.8))', display: 'flex', flexDirection: 'column', transition: 'width .25s cubic-bezier(.4,0,.2,1)', overflow: 'hidden' }}>
         {/* Logo */}
         <div style={{ padding: collapsed ? '18px 0' : '18px 16px', display: 'flex', alignItems: 'center', justifyContent: collapsed ? 'center' : 'space-between', borderBottom: '1px solid rgba(226,232,240,.6)', flexShrink: 0 }}>
           {!collapsed && <Logo />}
@@ -382,7 +382,13 @@ export function AppShell({ children, active, onNav, title }: {
             )}
 
             {/* Avatar */}
-            <div style={{ width: 36, height: 36, borderRadius: '50%', background: 'linear-gradient(135deg,#06b6d4,#6366f1)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 15, cursor: 'pointer', boxShadow: '0 3px 10px rgba(99,102,241,.3)' }}>👤</div>
+            <div
+              onClick={() => onNav('profile')}
+              title="My Profile"
+              style={{ width: 36, height: 36, borderRadius: '50%', background: 'linear-gradient(135deg,#06b6d4,#6366f1)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 15, cursor: 'pointer', boxShadow: '0 3px 10px rgba(99,102,241,.3)' }}
+            >
+              👤
+            </div>
           </div>
         </header>
 
