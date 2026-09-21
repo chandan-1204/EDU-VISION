@@ -64,8 +64,11 @@ async def lifespan(app: FastAPI):
                     db.add(sz_inst)
                     db.commit()
                     logger.info("Auto-seeded default institution 'SZ' (Sampoorna Institute of Technology and Research).")
+            # Auto-seed verified default administrators
+            from app.database.seed_admins import seed_default_admins
+            seed_default_admins()
         except Exception as e:
-            logger.warning("Could not auto-seed default institutions: %s", e)
+            logger.warning("Could not auto-seed default institutions or administrators: %s", e)
     else:
         logger.warning("Database connection failed.")
 
