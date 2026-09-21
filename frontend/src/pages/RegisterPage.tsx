@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react'
-import { Logo, GradBtn, DarkPanel, GoogleIcon, MsIcon, GhIcon } from '../components/Shared'
+import { Logo, FullLogo, GradBtn, DarkPanel, GoogleIcon, MsIcon, GhIcon } from '../components/Shared'
 import { verifyOtp, resendOtp } from '../services/api'
 
 type NavFn = (p: string) => void
@@ -662,6 +662,9 @@ export default function RegisterPage({ onNav }: { onNav: NavFn }) {
 
       {/* ── RIGHT VISUAL PANEL ── */}
       <DarkPanel>
+        <div style={{ marginBottom: 24 }}>
+          <FullLogo dark height={46} />
+        </div>
         <div style={{ position: 'relative', display: 'inline-block' }}>
           <div style={{ position: 'relative', display: 'flex', alignItems: 'center', justifyContent: 'center', width: 300, height: 300 }}>
             <div style={{ position: 'absolute', inset: 0, borderRadius: '50%', background: 'radial-gradient(circle,rgba(99,102,241,.16) 0%,rgba(6,182,212,.09) 52%,transparent 72%)', animation: 'pulseG 3s ease-in-out infinite' }} />

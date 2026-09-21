@@ -42,11 +42,14 @@ function ChatBubble({ msg }: { msg: Msg }) {
         fontSize: 14, color: isAI ? '#fff' : '#475569',
       }}>
         {isAI ? (
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
-            <path d="M12 3C8 3 5 6 5 9.5C5 11.2 5.7 12.7 6.8 13.8C6.4 14.5 6.2 15.2 6.2 16C6.2 18.8 8.3 21 11 21.5C11 21.5 11.4 22 12 22C12.6 22 13 21.5 13 21.5C15.7 21 17.8 18.8 17.8 16C17.8 15.2 17.6 14.5 17.2 13.8C18.3 12.7 19 11.2 19 9.5C19 6 16 3 12 3Z" fill="white"/>
-          </svg>
+          <img
+            src="/edu_vision_ai_bot.png"
+            alt="AI Assistant"
+            style={{ width: '100%', height: '100%', objectFit: 'cover', borderRadius: '50%' }}
+          />
         ) : '👤'}
       </div>
+
 
       <div style={{ maxWidth: '75%' }}>
         <div style={{ fontSize: 11, color: '#94a3b8', fontWeight: 600, marginBottom: 5, textAlign: isAI ? 'left' : 'right' }}>
@@ -269,9 +272,11 @@ export default function ChatbotPage({ onNav }: { onNav: NavFn }) {
           {/* Header */}
           <div style={{ padding: '14px 22px', borderBottom: '1px solid rgba(226,232,240,.8)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', background: 'rgba(255,255,255,.7)' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-              <div style={{ width: 38, height: 38, borderRadius: 12, background: 'linear-gradient(135deg,#06b6d4,#6366f1)', display: 'flex', alignItems: 'center', justifyContent: 'center', boxShadow: '0 3px 10px rgba(99,102,241,.3)' }}>
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none"><path d="M12 3C8 3 5 6 5 9.5C5 11.2 5.7 12.7 6.8 13.8C6.4 14.5 6.2 15.2 6.2 16C6.2 18.8 8.3 21 11 21.5C11 21.5 11.4 22 12 22C12.6 22 13 21.5 13 21.5C15.7 21 17.8 18.8 17.8 16C17.8 15.2 17.6 14.5 17.2 13.8C18.3 12.7 19 11.2 19 9.5C19 6 16 3 12 3Z" fill="white"/></svg>
-              </div>
+              <img
+                src="/edu_vision_ai_bot.png"
+                alt="EDU VISION AI"
+                style={{ width: 40, height: 40, borderRadius: 12, objectFit: 'cover', boxShadow: '0 3px 12px rgba(6,182,212,.35)' }}
+              />
               <div>
                 <div style={{ fontSize: 14.5, fontWeight: 700, color: '#0f172a' }}>EDU VISION Academic Intelligence</div>
                 <div style={{ fontSize: 11.5, color: '#64748b' }}>Connected to VTU RAG Knowledge Base &bull; <span style={{ color: '#6366f1', fontWeight: 600 }}>{roleBadge}</span></div>
@@ -287,11 +292,14 @@ export default function ChatbotPage({ onNav }: { onNav: NavFn }) {
           <div style={{ flex: 1, overflowY: 'auto', padding: '24px 28px' }}>
             {msgs.length === 0 ? (
               <div style={{ height: '100%', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', textAlign: 'center', padding: '0 20px' }}>
-                <div style={{ width: 68, height: 68, borderRadius: 20, background: 'linear-gradient(135deg,rgba(6,182,212,.15),rgba(99,102,241,.15))', border: '1px solid rgba(99,102,241,.2)', display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: 18 }}>
-                  <svg width="32" height="32" viewBox="0 0 24 24" fill="none">
-                    <path d="M12 3C8 3 5 6 5 9.5C5 11.2 5.7 12.7 6.8 13.8C6.4 14.5 6.2 15.2 6.2 16C6.2 18.8 8.3 21 11 21.5C11 21.5 11.4 22 12 22C12.6 22 13 21.5 13 21.5C15.7 21 17.8 18.8 17.8 16C17.8 15.2 17.6 14.5 17.2 13.8C18.3 12.7 19 11.2 19 9.5C19 6 16 3 12 3Z" fill="#6366f1"/>
-                  </svg>
+                <div style={{ width: 80, height: 80, borderRadius: 24, padding: 4, background: 'linear-gradient(135deg,rgba(6,182,212,.2),rgba(99,102,241,.2))', border: '1.5px solid rgba(99,102,241,.3)', display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: 18, boxShadow: '0 8px 24px rgba(6,182,212,.25)' }}>
+                  <img
+                    src="/edu_vision_ai_bot.png"
+                    alt="AI Mascot"
+                    style={{ width: '100%', height: '100%', borderRadius: 20, objectFit: 'cover' }}
+                  />
                 </div>
+
 
                 <h2 style={{ fontSize: 20, fontWeight: 800, color: '#0f172a', marginBottom: 6 }}>
                   Welcome, {user?.full_name || 'Academic Scholar'}!

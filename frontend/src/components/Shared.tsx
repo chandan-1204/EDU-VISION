@@ -1,25 +1,116 @@
 import { useState } from 'react'
 
 // ─── Logo ────────────────────────────────────────────────────────────────────
-export function Logo({ dark = false }: { dark?: boolean }) {
+export function Logo({
+  dark = false,
+  size = 'default',
+}: {
+  dark?: boolean
+  size?: 'default' | 'large' | 'compact'
+}) {
+  if (size === 'compact') {
+    return (
+      <img
+        src="/edu_vision_icon.png"
+        alt="EDU VISION"
+        style={{ width: 34, height: 34, objectFit: 'contain', borderRadius: 8, flexShrink: 0 }}
+      />
+    )
+  }
+
+  const iconDim = size === 'large' ? 42 : 34
   return (
     <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-      <div style={{ width: 36, height: 36, borderRadius: 10, background: 'linear-gradient(135deg,#06b6d4,#6366f1)', display: 'flex', alignItems: 'center', justifyContent: 'center', boxShadow: '0 4px 14px rgba(99,102,241,.35)', flexShrink: 0 }}>
-        <svg width="19" height="19" viewBox="0 0 24 24" fill="none">
-          <path d="M12 3C8 3 5 6 5 9.5C5 11.2 5.7 12.7 6.8 13.8C6.4 14.5 6.2 15.2 6.2 16C6.2 18.8 8.3 21 11 21.5C11 21.5 11.4 22 12 22C12.6 22 13 21.5 13 21.5C15.7 21 17.8 18.8 17.8 16C17.8 15.2 17.6 14.5 17.2 13.8C18.3 12.7 19 11.2 19 9.5C19 6 16 3 12 3Z" fill="white" />
-        </svg>
-      </div>
+      <img
+        src="/edu_vision_icon.png"
+        alt="EDU VISION Emblem"
+        style={{
+          width: iconDim,
+          height: iconDim,
+          objectFit: 'contain',
+          borderRadius: 8,
+          flexShrink: 0,
+          filter: 'drop-shadow(0 3px 8px rgba(6,182,212,.35))',
+        }}
+      />
       <div>
-        <div style={{ fontSize: 17, fontWeight: 800, letterSpacing: '-0.3px', background: 'linear-gradient(135deg,#06b6d4,#3b82f6,#6366f1)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent', backgroundClip: 'text' }}>
+        <div style={{
+          fontSize: size === 'large' ? 19 : 16.5,
+          fontWeight: 800,
+          letterSpacing: '-0.3px',
+          background: dark
+            ? 'linear-gradient(135deg,#38bdf8,#818cf8,#c084fc)'
+            : 'linear-gradient(135deg,#0284c7 0%,#2563eb 50%,#4f46e5 100%)',
+          WebkitBackgroundClip: 'text',
+          WebkitTextFillColor: 'transparent',
+          backgroundClip: 'text',
+          lineHeight: 1.15,
+        }}>
           EDU VISION
         </div>
-        <div style={{ fontSize: 10, color: dark ? 'rgba(148,163,184,.7)' : '#94a3b8', fontWeight: 500, letterSpacing: '0.3px' }}>
-          AI Academic Platform
+        <div style={{
+          fontSize: size === 'large' ? 10.5 : 9,
+          color: dark ? 'rgba(148,163,184,.85)' : '#64748b',
+          fontWeight: 700,
+          letterSpacing: '0.4px',
+          textTransform: 'uppercase',
+          marginTop: 1,
+        }}>
+          Learn • Grow • Belong
         </div>
       </div>
     </div>
   )
 }
+
+// ─── Full Horizontal Logo with Tagline ───────────────────────────────────────
+export function FullLogo({
+  dark = false,
+  height = 42,
+}: {
+  dark?: boolean
+  height?: number
+}) {
+  return (
+    <img
+      src={dark ? '/edu_vision_logo_dark.png' : '/edu_vision_logo_light.png'}
+      alt="EDU VISION — Learn • Grow • Belong"
+      style={{
+        height,
+        width: 'auto',
+        maxWidth: '100%',
+        objectFit: 'contain',
+        display: 'block',
+      }}
+    />
+  )
+}
+
+// ─── AI Mascot Avatar ───────────────────────────────────────────────────────
+export function AIBotAvatar({
+  size = 40,
+  glow = true,
+}: {
+  size?: number
+  glow?: boolean
+}) {
+  return (
+    <img
+      src="/edu_vision_ai_bot.png"
+      alt="EDU-VISION AI Assistant"
+      style={{
+        width: size,
+        height: size,
+        borderRadius: '50%',
+        objectFit: 'cover',
+        boxShadow: glow ? '0 4px 16px rgba(6,182,212,.4)' : 'none',
+        border: '2px solid rgba(255,255,255,.9)',
+        flexShrink: 0,
+      }}
+    />
+  )
+}
+
 
 // ─── AI Brain ────────────────────────────────────────────────────────────────
 export function AIBrain({ size = 380 }: { size?: number }) {

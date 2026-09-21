@@ -126,10 +126,13 @@ export function AppShell({ children, active, onNav, title }: {
         <div style={{ padding: collapsed ? '18px 0' : '18px 16px', display: 'flex', alignItems: 'center', justifyContent: collapsed ? 'center' : 'space-between', borderBottom: '1px solid rgba(226,232,240,.6)', flexShrink: 0 }}>
           {!collapsed && <Logo />}
           {collapsed && (
-            <div style={{ width: 34, height: 34, borderRadius: 10, background: 'linear-gradient(135deg,#06b6d4,#6366f1)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-              <svg width="17" height="17" viewBox="0 0 24 24" fill="none"><path d="M12 3C8 3 5 6 5 9.5C5 11.2 5.7 12.7 6.8 13.8C6.4 14.5 6.2 15.2 6.2 16C6.2 18.8 8.3 21 11 21.5C11 21.5 11.4 22 12 22C12.6 22 13 21.5 13 21.5C15.7 21 17.8 18.8 17.8 16C17.8 15.2 17.6 14.5 17.2 13.8C18.3 12.7 19 11.2 19 9.5C19 6 16 3 12 3Z" fill="white"/></svg>
-            </div>
+            <img
+              src="/edu_vision_icon.png"
+              alt="EDU VISION"
+              style={{ width: 34, height: 34, objectFit: 'contain', borderRadius: 8, filter: 'drop-shadow(0 2px 6px rgba(6,182,212,.35))' }}
+            />
           )}
+
           <button onClick={() => setCollapsed(!collapsed)} style={{ border: 'none', background: 'none', cursor: 'pointer', color: '#94a3b8', display: 'flex', padding: 4, borderRadius: 7, flexShrink: 0 }}>
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
               {collapsed ? <path d="M9 18l6-6-6-6"/> : <path d="M15 18l-6-6 6-6"/>}
@@ -399,12 +402,29 @@ export function AppShell({ children, active, onNav, title }: {
       </div>
 
       {/* Floating AI button */}
-      <button onClick={() => onNav('chatbot')} title="Open AI Chatbot"
-        style={{ position: 'fixed', bottom: 28, right: 28, width: 54, height: 54, borderRadius: '50%', border: 'none', cursor: 'pointer', background: 'linear-gradient(135deg,#06b6d4,#3b82f6,#6366f1)', boxShadow: '0 6px 24px rgba(99,102,241,.5)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 200, animation: 'pulseG 3s ease-in-out infinite' }}>
-        <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
-          <path d="M12 3C8 3 5 6 5 9.5C5 11.2 5.7 12.7 6.8 13.8C6.4 14.5 6.2 15.2 6.2 16C6.2 18.8 8.3 21 11 21.5C11 21.5 11.4 22 12 22C12.6 22 13 21.5 13 21.5C15.7 21 17.8 18.8 17.8 16C17.8 15.2 17.6 14.5 17.2 13.8C18.3 12.7 19 11.2 19 9.5C19 6 16 3 12 3Z" fill="white"/>
-        </svg>
+      <button
+        onClick={() => onNav('chatbot')}
+        title="Open EDU-VISION AI Assistant"
+        style={{
+          position: 'fixed', bottom: 26, right: 26, width: 60, height: 60,
+          borderRadius: '50%', border: '2.5px solid #ffffff', cursor: 'pointer',
+          background: 'linear-gradient(135deg,#06b6d4,#3b82f6,#6366f1)',
+          boxShadow: '0 8px 26px rgba(6,182,212,.45)',
+          display: 'flex', alignItems: 'center', justifyContent: 'center',
+          zIndex: 200, animation: 'pulseG 3.5s ease-in-out infinite',
+          padding: 0, overflow: 'hidden',
+          transition: 'transform .2s',
+        }}
+        onMouseEnter={e => { e.currentTarget.style.transform = 'scale(1.08)' }}
+        onMouseLeave={e => { e.currentTarget.style.transform = 'scale(1)' }}
+      >
+        <img
+          src="/edu_vision_ai_bot.png"
+          alt="AI Assistant"
+          style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+        />
       </button>
     </div>
   )
 }
+

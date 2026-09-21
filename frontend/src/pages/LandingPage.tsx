@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Logo, AIBrain } from '../components/Shared'
+import { Logo, FullLogo, AIBrain } from '../components/Shared'
 
 type NavFn = (p: string) => void
 
@@ -383,8 +383,12 @@ export default function LandingPage({ onNav }: { onNav:NavFn }) {
         <div style={{ maxWidth:1280, margin:'0 auto' }}>
           <div style={{ display:'grid', gridTemplateColumns:'repeat(auto-fit,minmax(170px,1fr))', gap:36, marginBottom:44 }}>
             <div>
-              <div style={{ marginBottom:14 }}><Logo dark/></div>
-              <p style={{ fontSize:13, color:'#64748b', lineHeight:1.7, maxWidth:200 }}>AI-powered academic platform for the next generation of learners.</p>
+              <div style={{ marginBottom: 16 }}>
+                <FullLogo dark height={44} />
+              </div>
+              <p style={{ fontSize: 13, color: '#94a3b8', lineHeight: 1.7, maxWidth: 220 }}>
+                AI-powered academic platform for the next generation of VTU learners.
+              </p>
               <div style={{ display:'flex', gap:9, marginTop:18 }}>
                 {['𝕏','in','📘','📷'].map((s,i)=>(
                   <div key={i} style={{ width:33, height:33, borderRadius:9, fontSize:13, background:'rgba(255,255,255,.07)', border:'1px solid rgba(255,255,255,.1)', display:'flex', alignItems:'center', justifyContent:'center', cursor:'pointer', color:'#94a3b8' }}>{s}</div>

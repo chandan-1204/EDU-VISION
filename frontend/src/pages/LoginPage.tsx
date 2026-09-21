@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import { Logo, AIBrain, GradBtn, SocialBtn, DarkPanel, GoogleIcon, MsIcon, GhIcon } from '../components/Shared'
+import { Logo, FullLogo, AIBrain, GradBtn, SocialBtn, DarkPanel, GoogleIcon, MsIcon, GhIcon } from '../components/Shared'
 import { useAuth } from '../context/AuthContext'
 
 type NavFn = (p: string) => void
@@ -153,7 +153,10 @@ export default function LoginPage({ onNav }: { onNav: NavFn }) {
 
       {/* ── RIGHT ── */}
       <DarkPanel>
-        <AIBrain size={340} />
+        <div style={{ marginBottom: 24 }}>
+          <FullLogo dark height={46} />
+        </div>
+        <AIBrain size={320} />
         <h2 style={{ marginTop: 30, fontSize: 24, fontWeight: 800, color: '#fff', letterSpacing: '-0.4px', lineHeight: 1.28 }}>
           Your AI-Powered<br />
           <span style={{ background: 'linear-gradient(135deg,#06b6d4,#3b82f6,#a78bfa)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent', backgroundClip: 'text' }}>Academic Companion</span>
