@@ -29,7 +29,11 @@ import {
   getCohortAcademicReport,
   getStudentAcademicReport,
   exportCohortAcademicReportJson,
+  exportCohortAcademicReportPdf,
   exportStudentAcademicReportJson,
+  exportStudentAcademicReportPdf,
+  getTeacherAssignments,
+  type TeacherAssignedOfferingItem,
   type TeacherDashboardSummaryResponse,
   type TeacherStudentListResponse,
   type TeacherStudentListItem,
@@ -156,8 +160,13 @@ export default function TeacherDashboardPage({ onNav }: { onNav: NavFn }) {
   const [branch, setBranch] = useState('')
   const [classification, setClassification] = useState('')
   const [hasGaps, setHasGaps] = useState<string>('')
+  const [selectedOfferingId, setSelectedOfferingId] = useState<string>('')
   const [page, setPage] = useState(1)
   const pageSize = 10
+
+  // Phase 50: Teaching Assignments state
+  const [assignments, setAssignments] = useState<TeacherAssignedOfferingItem[]>([])
+  const [assignmentsLoading, setAssignmentsLoading] = useState(false)
 
   // Faculty Action Center state
   const [interventionsData, setInterventionsData] = useState<CohortInterventionsResponse | null>(null)
@@ -193,6 +202,7 @@ export default function TeacherDashboardPage({ onNav }: { onNav: NavFn }) {
   const [studentReportLoading, setStudentReportLoading] = useState(false)
   const [studentReportError, setStudentReportError] = useState<string | null>(null)
   const [exportLoading, setExportLoading] = useState(false)
+  const [pdfExportLoading, setPdfExportLoading] = useState(false)
 
   // 360 Modal state
   const [selectedStudentId, setSelectedStudentId] = useState<string | null>(null)
@@ -233,6 +243,7 @@ export default function TeacherDashboardPage({ onNav }: { onNav: NavFn }) {
       if (classification.trim()) params.classification = classification.trim()
       if (hasGaps === 'true') params.has_gaps = true
       if (hasGaps === 'false') params.has_gaps = false
+      if (selectedOfferingId) params.offering_id = selectedOfferingId
 
       const data = await getTeacherStudents(params)
       setStudentsData(data)
@@ -241,7 +252,24 @@ export default function TeacherDashboardPage({ onNav }: { onNav: NavFn }) {
     } finally {
       setStudentsLoading(false)
     }
-  }, [page, search, branch, classification, hasGaps])
+  }, [page, search, branch, classification, hasGaps, selectedOfferingId])
+
+  // ── Phase 50: Fetch Teaching Assignments ──────────────────────────────────
+  const fetchAssignments = useCallback(async () => {
+    setAssignmentsLoading(true)
+    try {
+      const data = await getTeacherAssignments()
+      setAssignments(data.assignments || [])
+    } catch (err) {
+      console.error('Failed to load assignments', err)
+    } finally {
+      setAssignmentsLoading(false)
+    }
+  }, [])
+
+  useEffect(() => {
+    fetchAssignments()
+  }, [fetchAssignments])
 
   // ── Fetch Interventions (Faculty Action Center) ───────────────────────────
   const fetchInterventions = useCallback(async () => {
@@ -376,6 +404,44 @@ export default function TeacherDashboardPage({ onNav }: { onNav: NavFn }) {
       alert(err instanceof Error ? err.message : 'Failed to export student report')
     } finally {
       setExportLoading(false)
+    }
+  }
+
+  const handleExportCohortPdf = async () => {
+    setPdfExportLoading(true)
+    try {
+      await exportCohortAcademicReportPdf({
+        branch: reportBranch || undefined,
+        semester: reportSemester ? Number(reportSemester) : undefined,
+        section: reportSection || undefined,
+        classification: reportClassification || undefined,
+        from_date: reportFromDate || undefined,
+        to_date: reportToDate || undefined,
+      })
+      setActionSuccessMsg('Cohort academic report downloaded successfully as PDF.')
+      setTimeout(() => setActionSuccessMsg(null), 4000)
+    } catch (err) {
+      alert(err instanceof Error ? err.message : 'Failed to download cohort PDF report')
+    } finally {
+      setPdfExportLoading(false)
+    }
+  }
+
+  const handleExportStudentPdf = async (stId: string) => {
+    if (!stId) return
+    setPdfExportLoading(true)
+    try {
+      await exportStudentAcademicReportPdf(
+        stId,
+        reportFromDate || undefined,
+        reportToDate || undefined
+      )
+      setActionSuccessMsg('Student 360° academic report downloaded successfully as PDF.')
+      setTimeout(() => setActionSuccessMsg(null), 4000)
+    } catch (err) {
+      alert(err instanceof Error ? err.message : 'Failed to download student PDF report')
+    } finally {
+      setPdfExportLoading(false)
     }
   }
 
@@ -606,6 +672,7 @@ export default function TeacherDashboardPage({ onNav }: { onNav: NavFn }) {
             Quick Jump:
           </span>
           {[
+            { id: 'teacher-assignments-section', label: '📚 My Classes' },
             { id: 'teacher-kpis', label: '📊 Cohort Metrics' },
             { id: 'teacher-action-center', label: '⚡ Action Center' },
             { id: 'teacher-progress-loop', label: '📋 Progress Loop' },
@@ -644,6 +711,128 @@ export default function TeacherDashboardPage({ onNav }: { onNav: NavFn }) {
               {item.label}
             </button>
           ))}
+        </div>
+
+        {/* ─── My Teaching Assignments (Phase 50) ─────────────────────────── */}
+        <div id="teacher-assignments-section" style={{
+          background: 'linear-gradient(135deg, rgba(255,255,255,0.98), rgba(248,250,252,0.95))',
+          borderRadius: 20,
+          padding: '22px 26px',
+          border: '1px solid #e2e8f0',
+          boxShadow: '0 4px 20px rgba(15,23,42,0.03)',
+        }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12, marginBottom: 14 }}>
+            <div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <span style={{ fontSize: 20 }}>📚</span>
+                <h2 style={{ margin: 0, fontSize: 18, fontWeight: 700, color: '#0f172a' }}>My Teaching Assignments</h2>
+                <span style={{ background: '#e0e7ff', color: '#4338ca', fontSize: 11, fontWeight: 700, padding: '2px 8px', borderRadius: 12 }}>
+                  {assignments.length} {assignments.length === 1 ? 'Class Offering' : 'Class Offerings'}
+                </span>
+              </div>
+              <p style={{ margin: '4px 0 0', fontSize: 13, color: '#64748b' }}>
+                Granular academic access control: student data, dossiers, interventions, and reports are scoped to your assigned offerings.
+              </p>
+            </div>
+
+            {assignments.length > 0 && (
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <label htmlFor="assignment-scope-select" style={{ fontSize: 13, fontWeight: 600, color: '#475569' }}>Filter Offering:</label>
+                <select
+                  id="assignment-scope-select"
+                  value={selectedOfferingId}
+                  onChange={(e) => setSelectedOfferingId(e.target.value)}
+                  style={{
+                    padding: '8px 14px',
+                    borderRadius: 10,
+                    border: '1px solid #cbd5e1',
+                    background: 'white',
+                    fontSize: 13,
+                    fontWeight: 600,
+                    color: '#1e293b',
+                    cursor: 'pointer',
+                  }}
+                >
+                  <option value="">All My Classes ({summary?.total_students || 0} students)</option>
+                  {assignments.map(a => (
+                    <option key={a.offering_id} value={a.offering_id}>
+                      {a.subject_code} - {a.subject_name} ({a.section_name} • Sem {a.semester_number})
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+          </div>
+
+          {assignmentsLoading ? (
+            <div style={{ padding: '20px 0', textAlign: 'center', color: '#64748b', fontSize: 13 }}>
+              Loading teaching assignments...
+            </div>
+          ) : assignments.length === 0 ? (
+            <div style={{
+              background: 'rgba(245, 158, 11, 0.08)',
+              border: '1px solid rgba(245, 158, 11, 0.25)',
+              borderRadius: 14,
+              padding: '16px 20px',
+              display: 'flex',
+              alignItems: 'flex-start',
+              gap: 14,
+            }}>
+              <span style={{ fontSize: 24 }}>⚠️</span>
+              <div>
+                <div style={{ fontSize: 14, fontWeight: 700, color: '#92400e', marginBottom: 2 }}>
+                  No Active Teaching Assignments
+                </div>
+                <div style={{ fontSize: 13, color: '#b45309', lineHeight: 1.4 }}>
+                  You have not been assigned to any class offerings or subjects yet. Under the Phase 50 academic authorization model, student dossiers and reports are accessible only for assigned classes. Please contact your college administrator to assign your subjects and sections.
+                </div>
+              </div>
+            </div>
+          ) : (
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))', gap: 12 }}>
+              {assignments.map(a => {
+                const isSelected = selectedOfferingId === a.offering_id
+                return (
+                  <div
+                    key={a.assignment_id}
+                    onClick={() => setSelectedOfferingId(isSelected ? '' : a.offering_id)}
+                    style={{
+                      padding: '14px 16px',
+                      borderRadius: 12,
+                      border: isSelected ? '2px solid #4f46e5' : '1px solid #e2e8f0',
+                      background: isSelected ? 'rgba(99, 102, 241, 0.05)' : 'white',
+                      cursor: 'pointer',
+                      transition: 'all 0.15s',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: 6,
+                      boxShadow: isSelected ? '0 4px 12px rgba(99,102,241,0.1)' : '0 1px 3px rgba(0,0,0,0.02)',
+                    }}
+                  >
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                      <span style={{ fontSize: 11, fontWeight: 700, color: '#4f46e5', background: 'rgba(99,102,241,0.1)', padding: '2px 7px', borderRadius: 6 }}>
+                        {a.subject_code}
+                      </span>
+                      <span style={{ fontSize: 11, color: '#64748b', fontWeight: 600 }}>
+                        {a.academic_year}
+                      </span>
+                    </div>
+                    <div style={{ fontSize: 14, fontWeight: 700, color: '#0f172a' }}>
+                      {a.subject_name}
+                    </div>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 12, color: '#64748b', borderTop: '1px solid #f1f5f9', paddingTop: 6 }}>
+                      <span>
+                        <strong>{a.department_code}</strong> • Sem {a.semester_number} • Sec {a.section_name}
+                      </span>
+                      <span style={{ fontWeight: 700, color: '#059669' }}>
+                        👥 {a.enrolled_students_count} students
+                      </span>
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
+          )}
         </div>
 
         {/* ─── Cohort KPI Cards ───────────────────────────────────────────── */}
@@ -2140,46 +2329,89 @@ export default function TeacherDashboardPage({ onNav }: { onNav: NavFn }) {
               </button>
 
               {reportView === 'cohort' ? (
-                <button
-                  onClick={handleExportCohort}
-                  disabled={exportLoading || cohortReportLoading}
-                  style={{
-                    padding: '7px 14px',
-                    borderRadius: 8,
-                    border: '1px solid #4f46e5',
-                    background: '#eef2ff',
-                    color: '#4338ca',
-                    fontSize: 12,
-                    fontWeight: 700,
-                    cursor: 'pointer',
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: 6,
-                  }}
-                >
-                  {exportLoading ? 'Exporting...' : '⬇️ Export Cohort JSON'}
-                </button>
+                <div style={{ display: 'flex', gap: 6 }}>
+                  <button
+                    onClick={handleExportCohort}
+                    disabled={exportLoading || pdfExportLoading || cohortReportLoading}
+                    style={{
+                      padding: '7px 14px',
+                      borderRadius: 8,
+                      border: '1px solid #4f46e5',
+                      background: '#eef2ff',
+                      color: '#4338ca',
+                      fontSize: 12,
+                      fontWeight: 700,
+                      cursor: 'pointer',
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 6,
+                    }}
+                  >
+                    {exportLoading ? 'Exporting...' : '⬇️ Export Cohort JSON'}
+                  </button>
+                  <button
+                    onClick={handleExportCohortPdf}
+                    disabled={exportLoading || pdfExportLoading || cohortReportLoading}
+                    style={{
+                      padding: '7px 14px',
+                      borderRadius: 8,
+                      border: '1px solid #0284c7',
+                      background: '#f0f9ff',
+                      color: '#0284c7',
+                      fontSize: 12,
+                      fontWeight: 700,
+                      cursor: 'pointer',
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 6,
+                    }}
+                  >
+                    {pdfExportLoading ? 'Generating PDF...' : '📄 Download Cohort PDF'}
+                  </button>
+                </div>
               ) : (
-                <button
-                  onClick={() => reportStudentId && handleExportStudent(reportStudentId)}
-                  disabled={exportLoading || studentReportLoading || !reportStudentId}
-                  style={{
-                    padding: '7px 14px',
-                    borderRadius: 8,
-                    border: '1px solid #4f46e5',
-                    background: '#eef2ff',
-                    color: '#4338ca',
-                    fontSize: 12,
-                    fontWeight: 700,
-                    cursor: reportStudentId ? 'pointer' : 'not-allowed',
-                    opacity: reportStudentId ? 1 : 0.6,
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: 6,
-                  }}
-                >
-                  {exportLoading ? 'Exporting...' : '⬇️ Export 360° JSON'}
-                </button>
+                <div style={{ display: 'flex', gap: 6 }}>
+                  <button
+                    onClick={() => reportStudentId && handleExportStudent(reportStudentId)}
+                    disabled={exportLoading || pdfExportLoading || studentReportLoading || !reportStudentId}
+                    style={{
+                      padding: '7px 14px',
+                      borderRadius: 8,
+                      border: '1px solid #4f46e5',
+                      background: '#eef2ff',
+                      color: '#4338ca',
+                      fontSize: 12,
+                      fontWeight: 700,
+                      cursor: reportStudentId ? 'pointer' : 'not-allowed',
+                      opacity: reportStudentId ? 1 : 0.6,
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 6,
+                    }}
+                  >
+                    {exportLoading ? 'Exporting...' : '⬇️ Export 360° JSON'}
+                  </button>
+                  <button
+                    onClick={() => reportStudentId && handleExportStudentPdf(reportStudentId)}
+                    disabled={exportLoading || pdfExportLoading || studentReportLoading || !reportStudentId}
+                    style={{
+                      padding: '7px 14px',
+                      borderRadius: 8,
+                      border: '1px solid #0284c7',
+                      background: '#f0f9ff',
+                      color: '#0284c7',
+                      fontSize: 12,
+                      fontWeight: 700,
+                      cursor: reportStudentId ? 'pointer' : 'not-allowed',
+                      opacity: reportStudentId ? 1 : 0.6,
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 6,
+                    }}
+                  >
+                    {pdfExportLoading ? 'Generating PDF...' : '📄 Download PDF'}
+                  </button>
+                </div>
               )}
             </div>
           </div>
@@ -2502,6 +2734,7 @@ export default function TeacherDashboardPage({ onNav }: { onNav: NavFn }) {
                     <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
                       <button
                         onClick={() => handleExportStudent(studentReport.student_identity.id)}
+                        disabled={exportLoading || pdfExportLoading}
                         style={{
                           padding: '8px 16px',
                           borderRadius: 8,
@@ -2513,7 +2746,23 @@ export default function TeacherDashboardPage({ onNav }: { onNav: NavFn }) {
                           cursor: 'pointer',
                         }}
                       >
-                        ⬇️ Download 360° JSON
+                        {exportLoading ? 'Exporting...' : '⬇️ Download 360° JSON'}
+                      </button>
+                      <button
+                        onClick={() => handleExportStudentPdf(studentReport.student_identity.id)}
+                        disabled={exportLoading || pdfExportLoading}
+                        style={{
+                          padding: '8px 16px',
+                          borderRadius: 8,
+                          border: '1px solid #0284c7',
+                          background: '#0284c7',
+                          color: 'white',
+                          fontSize: 12,
+                          fontWeight: 700,
+                          cursor: 'pointer',
+                        }}
+                      >
+                        {pdfExportLoading ? 'Generating PDF...' : '📄 Download PDF'}
                       </button>
                       <button
                         onClick={() => openStudentDetail(studentReport.student_identity.id)}

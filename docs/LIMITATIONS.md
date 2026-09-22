@@ -21,13 +21,14 @@ A deterministic **Analytics Data Coverage & Evidence Quality Layer** explicitly 
 
 Intervention progress tracking is formalized as an **evidence-aware observational evaluation** rather than a causal claim. The system explicitly separates **Baseline** (pre-intervention observations, baseline average), **Intervention** (lifecycle dates, duration, target topic/gap), and **Follow-up** (post-intervention evaluations, observed percentage-point delta, elapsed days, and reference non-target topic comparisons). The API schemas and dashboards strictly mandate non-causal language (`"Observed change following intervention — observational; does not establish causation"`) and provide clear evidence quality ratings (`HIGH`, `MODERATE`, `LIMITED`, `INSUFFICIENT`). Unless a formal randomized controlled study design is introduced in the future, intervention metrics remain strictly observational and non-causal.
 
-## 5. PDF Report Generation
+## 5. PDF Report Generation [RESOLVED — Phase 49]
 
-Academic reports are generated as **structured JSON** and can be exported as downloadable JSON files. Native **PDF report generation** (styled/formatted PDF export) is not included. External tools or libraries would be needed to convert JSON reports to formatted PDF documents.
+Native, styled, professional academic PDF reporting is implemented via **ReportLab in-memory document generation** (`io.BytesIO`). Both **Individual Student 360° Academic Intelligence Reports** and **Institution-Scoped Cohort Intelligence Reports** are downloadable as formatted PDF documents (`GET /api/v1/teacher/students/{student_id}/academic-report/pdf` and `GET /api/v1/teacher/reports/cohort/pdf`). The generator directly consumes verified Phase 40 and Phase 48 structured models without recalculating metrics or triggering redundant database queries. Documents feature deterministic two-pass page numbering (`NumberedCanvas`), branded typography, KPI metric cards, topic mastery tables, learning gap diagnoses, personalized directives, historical faculty interventions, Phase 48 evidence quality indicators, and mandatory observational non-causal safeguards. Zero temporary files are written to disk. Existing structured JSON reporting and export endpoints remain completely preserved.
 
-## 6. Teacher-Class Assignment
 
-The platform does not implement **explicit teacher-to-class assignment** (e.g., "Teacher X teaches Section A of Subject Y"). Instead, teachers have institution-scoped access to all students within their college. A formal class assignment system would enable more granular teacher-student access control.
+## 6. Teacher-Class Assignment [RESOLVED — Phase 50]
+
+Normalized academic hierarchy and granular teacher-class-subject assignment scoping are fully implemented. The normalized domain model (`Department`, `AcademicYear`, `AcademicSemester`, `AcademicSection`, `Subject`, `ClassOffering`, `StudentEnrollment`, `TeacherAssignment`) replaces institution-wide teacher visibility with strict class-offering scoping. A teacher can only access, assess, track interventions for, and generate reports on students who are actively enrolled in at least one class offering assigned to that teacher. Unassigned teachers or teachers attempting to access students from other sections/subjects/colleges are rejected with `403 Forbidden`. The Admin Academic Management API and frontend dashboards provide intuitive controls to configure departments, subjects, sections, offerings, enrollments, and teacher assignments. Super Admin retains global visibility; College Admin retains institution-wide visibility; Students retain self-only access.
 
 ## 7. Single-Sign-On (SSO)
 

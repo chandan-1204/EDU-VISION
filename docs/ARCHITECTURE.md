@@ -429,4 +429,116 @@ Resolves **Limitation #3** (*Analytics Data Dependency*) and **Limitation #4** (
 - Standard disclaimer: `"Observed change following intervention — observational; does not establish causation"`.
 - Explicit documentation that external factors (concurrent coursework, self-study, exam difficulty variation) may contribute to observed score variations.
 
+---
+
+## 19. Professional Academic PDF Reporting (Phase 49)
+
+### Motivation & Context
+Resolves **Limitation #5** (*PDF Report Generation*) from `docs/LIMITATIONS.md`. Academic reports were previously available solely as structured JSON and downloadable JSON files. Phase 49 introduces native, styled, production-grade PDF reporting while fully preserving all existing JSON capabilities.
+
+### Architecture & Service Layer (`pdf_report_service.py`)
+
+#### 1. In-Memory Generation & Zero Disk Clutter
+- PDFs are generated strictly in-memory via `io.BytesIO` using ReportLab 4.2.5.
+- Responses stream directly to authorized clients as `Response(content=pdf_bytes, media_type="application/pdf")`.
+- No temporary PDF files are created or persisted on disk, eliminating path traversal risks and filesystem clutter.
+
+#### 2. Re-use of Phase 40 & Phase 48 Intelligence
+- The PDF generator consumes existing structured Pydantic models (`StudentAcademicReportResponse`, `CohortAcademicReportResponse`).
+- Zero business logic duplication: analytics, competency mastery, learner diagnostics, gap detection, recommendations, and intervention metrics are re-used directly without re-querying the database.
+
+#### 3. Two-Pass Dynamic Numbering (`NumberedCanvas`)
+- Implements ReportLab's two-pass canvas pattern to determine total page count dynamically.
+- Draws uniform running footers (`"Page X of Y"` alongside confidentiality and platform stamps) and running headers on subsequent pages without margin clipping.
+
+#### 4. Design Hierarchy & Visual Layout
+- **Brand System**: Dark Navy (`#0F172A`), Primary Slate (`#1E293B`), Indigo Accent (`#4338CA`), Light Slate backgrounds (`#F8FAFC`, `#F1F5F9`), and calibrated status colors (Emerald, Amber, Red).
+- **Report Elements**:
+  - **Header Block**: Logo, Institution Name, Report Type, Generation Timestamp, and Evidence Sufficiency badge.
+  - **Student Academic Identity**: Key-value grid of student USN, department, semester, section, and academic year.
+  - **Performance Summary & Classification**: KPI metric cards (Overall Mastery, Recent Velocity, Trend, Evaluation Count) and diagnostic classification banners.
+  - **Topic Mastery Breakdown**: Tabular overview of curriculum topics, attempts, average scores, and status badges.
+  - **Learning Profile & Diagnosed Gaps**: Prioritized gaps with severity tags, pedagogical diagnosis, and targeted remediation.
+  - **Personalized Recommendations**: Prescribed directives and study resources.
+  - **Faculty Interventions Dossier**: Chronological log of faculty interventions and statuses.
+  - **Intervention Outcomes & Evidence Quality**: Pre/post evaluation counts, percentage-point deltas, and Phase 48 evidence quality tiers (`HIGH`, `MODERATE`, `LIMITED`, `INSUFFICIENT`).
+  - **Cohort Intelligence**: Total enrolled, evaluated count, coverage %, learner distribution table, trajectory breakdown, prevalent gaps, cohort intervention summary, attention roster, and enrichment roster.
+
+#### 5. Mandatory Observational Non-Causal Safeguards
+- Highlighted callout box on every generated student and cohort PDF:
+  > *"Observed score and performance changes following faculty interventions represent observational comparisons and do not establish causation. External factors such as curriculum progression, student self-study, and unmeasured academic variables are not controlled in observational pre/post metrics."*
+- Strictly prevents misleading causal claims (e.g. "intervention caused improvement").
+
+#### 6. Endpoints Added
+- `GET /api/v1/teacher/students/{student_id}/academic-report/pdf`
+- `GET /api/v1/teacher/reports/cohort/pdf`
+
+---
+
+### Phase 50: Teacher-Class-Subject Assignment & Granular Academic Access Control
+
+#### 1. Overview & Problem Addressed
+Previously (Known Limitation #6), faculty members had institution-wide visibility over all students registered in their college. Phase 50 establishes a **normalized academic organizational structure** and enforces **granular, assignment-scoped academic access control**. Faculty members now only have access to students actively enrolled in class offerings assigned to them.
+
+#### 2. Normalized Academic Domain Models (`backend/app/database/models/academic_assignment.py`)
+```
+Institution (Multi-tenant isolation)
+  └── Department (e.g. CSE, ECE)
+       └── Academic Year (e.g. 2025-2026)
+            └── Academic Semester (Sem 1 to 8)
+                 └── Academic Section (e.g. Section A, Section B)
+                      ├── Subject (e.g. 21CS51 - Database Systems)
+                      └── Class Offering (Dept + Year + Sem + Section + Subject)
+                           ├── Student Enrollment (Student User ↔ Class Offering)
+                           └── Teacher Assignment (Teacher User ↔ Class Offering)
+```
+
+- **`Department`**: Belongs to an institution; uniquely identified by `code` within `college_id`.
+- **`AcademicYear`**: Defines calendar/academic cycles (`name`, `start_date`, `end_date`).
+- **`AcademicSemester`**: Represents academic term (`semester_number` 1-8).
+- **`AcademicSection`**: Section identifier tied to department and institution (e.g., Section "A", "B").
+- **`Subject`**: Course module tied to optional department and semester number.
+- **`ClassOffering`**: Central nexus binding Department, Academic Year, Semester, Section, Subject, and Institution.
+- **`StudentEnrollment`**: M:N mapping of Student User to Class Offering with lifecycle status (`ACTIVE`, `COMPLETED`, `DROPPED`). Composite unique constraint on `(offering_id, student_id)`.
+- **`TeacherAssignment`**: M:N mapping of Teacher User to Class Offering with `role_description` (`Primary Faculty`, `Lab Faculty`). Composite unique constraint on `(offering_id, teacher_id)`.
+
+#### 3. Granular Authorization Pipeline (`backend/app/api/academic/assignment_service.py`)
+Access to student records, dossiers, performance metrics, diagnosed learning gaps, recommendations, faculty interventions, and academic reports (JSON & PDF) is strictly gated by `verify_teacher_student_access(db, current_user, student_user_id, student_college_id)`:
+1. **Super Admin**: Global access across all institutions.
+2. **Student**: Self-access only; accessing another student's record returns `403 Forbidden`.
+3. **Cross-Institution**: Accessing a student from another college returns `403 Forbidden`.
+4. **College Admin**: Access granted for all students within their own college.
+5. **Teacher**: Must be actively assigned to at least one class offering in which the student is actively enrolled. If not enrolled in any of the teacher's assigned classes, the request is immediately rejected with `403 Forbidden`.
+
+#### 4. Anti-N+1 Indexed Join Optimization
+To prevent performance degradation with large student cohorts, scoping queries execute single indexed join queries leveraging composite indexes:
+- `idx_teacher_assignments_lookup`: `(college_id, teacher_id, is_active)`
+- `idx_student_enrollments_lookup`: `(college_id, student_id, is_active)`
+- `idx_class_offerings_composite`: `(college_id, department_id, academic_year_id, semester_id, section_id, subject_id)`
+
+#### 5. Endpoints Added & Secured
+- **Teacher Endpoints**:
+  - `GET /api/v1/teacher/assignments`: Returns active offerings assigned to the teacher with enrolled student counts.
+  - `GET /api/v1/teacher/students?offering_id={id}`: Filterable student directory strictly scoped to assigned offerings.
+  - Gated student endpoints: `/teacher/students/{id}`, `/teacher/students/{id}/interventions`, `/teacher/students/{id}/academic-report`, `/teacher/students/{id}/academic-report/pdf` (return `403 Forbidden` if unassigned).
+- **Admin Academic REST API**:
+  - `/api/v1/admin/academic/departments` (GET, POST, PUT)
+  - `/api/v1/admin/academic/years` (GET, POST, PUT)
+  - `/api/v1/admin/academic/semesters` (GET, POST, PUT)
+  - `/api/v1/admin/academic/sections` (GET, POST, PUT)
+  - `/api/v1/admin/academic/subjects` (GET, POST, PUT)
+  - `/api/v1/admin/academic/offerings` (GET, POST, PUT)
+  - `/api/v1/admin/academic/enrollments` & `/bulk` (GET, POST, PUT)
+  - `/api/v1/admin/academic/teacher-assignments` (GET, POST, PUT)
+
+#### 6. Frontend Integrations
+- **Teacher Dashboard**: Added "My Teaching Assignments" scope selector card with active assignment badges and dynamic offering filtering.
+- **Admin Dashboard**: Added "Academic Structure & Assignments" tab with 4 sub-views:
+  1. Class Offerings & Faculty Assignments (offerings table, assign faculty modal, enroll student modal).
+  2. Student Course Enrollments (roster table, status badges, enrollment modal).
+  3. Departments & Subjects (department and course catalog tables with creation modals).
+  4. Sections & Semesters (section and academic cycle managers with creation modals).
+
+
+
 

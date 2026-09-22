@@ -16,6 +16,9 @@ from typing import Optional
 from fastapi import APIRouter, Depends, Query, Response, status
 from sqlalchemy.orm import Session
 
+from app.api.academic.assignment_service import (
+    get_teacher_assigned_offerings_details,
+)
 from app.api.auth.dependencies import require_teacher
 from app.api.teacher.intervention_service import (
     get_cohort_interventions,
@@ -23,7 +26,9 @@ from app.api.teacher.intervention_service import (
 )
 from app.api.teacher.report_service import (
     export_cohort_academic_report,
+    export_cohort_academic_report_pdf,
     export_student_academic_report,
+    export_student_academic_report_pdf,
     generate_cohort_academic_report,
     generate_student_academic_report,
 )
@@ -57,6 +62,9 @@ from app.database.schemas.faculty_intervention import (
     TrackedInterventionItem,
     UpdateInterventionRequest,
 )
+from app.database.schemas.academic_structure import (
+    TeacherAssignedOfferingsResponse,
+)
 from app.database.schemas.teacher_dashboard import (
     TeacherDashboardSummaryResponse,
     TeacherStudentDetailResponse,
@@ -67,6 +75,22 @@ router = APIRouter(
     prefix="/teacher",
     tags=["Teacher Intelligence"],
 )
+
+
+@router.get(
+    "/assignments",
+    response_model=TeacherAssignedOfferingsResponse,
+    summary="Get active teaching assignments for the authenticated teacher",
+)
+def get_teacher_assignments_endpoint(
+    current_user: User = Depends(require_teacher),
+    db: Session = Depends(get_db),
+) -> TeacherAssignedOfferingsResponse:
+    """
+    Retrieve active class offerings, subjects, sections, semesters, and years assigned
+    to the authenticated teacher with enrolled student counts.
+    """
+    return get_teacher_assigned_offerings_details(db, current_user)
 
 
 @router.get(
@@ -98,6 +122,7 @@ def get_institution_students(
     branch: Optional[str] = Query(None, description="Filter by branch (e.g. CSE)"),
     semester: Optional[int] = Query(None, ge=1, le=8, description="Filter by semester (1-8)"),
     section: Optional[str] = Query(None, description="Filter by section (e.g. A, B)"),
+    offering_id: Optional[uuid.UUID] = Query(None, description="Filter by specific class offering"),
     classification: Optional[str] = Query(None, description="Filter by learner classification"),
     min_score: Optional[float] = Query(None, ge=0.0, le=100.0, description="Minimum overall score"),
     max_score: Optional[float] = Query(None, ge=0.0, le=100.0, description="Maximum overall score"),
@@ -111,6 +136,7 @@ def get_institution_students(
     """
     Query students within the teacher's institution with optional academic filters
     and institution-scoped text search.
+    For TEACHER role, automatically constrained to assigned class offerings.
     """
     return list_teacher_students(
         db,
@@ -118,6 +144,7 @@ def get_institution_students(
         branch=branch,
         semester=semester,
         section=section,
+        offering_id=offering_id,
         classification=classification,
         min_score=min_score,
         max_score=max_score,
@@ -464,6 +491,77 @@ def export_cohort_academic_report_endpoint(
         to_date=to_date,
     )
     return export_cohort_academic_report(report)
+
+
+@router.get(
+    "/students/{student_id}/academic-report/pdf",
+    summary="Download student 360° academic report as styled PDF",
+    response_class=Response,
+    responses={
+        200: {
+            "content": {"application/pdf": {}},
+            "description": "Styled PDF binary for individual student 360° academic report",
+        }
+    },
+)
+def export_student_academic_report_pdf_endpoint(
+    student_id: uuid.UUID,
+    from_date: Optional[str] = Query(None, description="Start date filter (YYYY-MM-DD)"),
+    to_date: Optional[str] = Query(None, description="End date filter (YYYY-MM-DD)"),
+    current_user: User = Depends(require_teacher),
+    db: Session = Depends(get_db),
+) -> Response:
+    """
+    Generate downloadable formatted PDF for student 360° academic report with safe filename.
+    Strictly preserves institution isolation, teacher authorization, and non-causal disclosures.
+    """
+    report = generate_student_academic_report(
+        db=db,
+        current_user=current_user,
+        student_id=student_id,
+        from_date=from_date,
+        to_date=to_date,
+    )
+    return export_student_academic_report_pdf(report)
+
+
+@router.get(
+    "/reports/cohort/pdf",
+    summary="Download institution cohort academic report as styled PDF",
+    response_class=Response,
+    responses={
+        200: {
+            "content": {"application/pdf": {}},
+            "description": "Styled PDF binary for institution cohort academic report",
+        }
+    },
+)
+def export_cohort_academic_report_pdf_endpoint(
+    branch: Optional[str] = Query(None, description="Filter by branch (e.g. CSE)"),
+    semester: Optional[int] = Query(None, ge=1, le=8, description="Filter by semester"),
+    section: Optional[str] = Query(None, description="Filter by section (e.g. A)"),
+    classification: Optional[str] = Query(None, description="Filter by learner classification"),
+    from_date: Optional[str] = Query(None, description="Start date filter (YYYY-MM-DD)"),
+    to_date: Optional[str] = Query(None, description="End date filter (YYYY-MM-DD)"),
+    current_user: User = Depends(require_teacher),
+    db: Session = Depends(get_db),
+) -> Response:
+    """
+    Generate downloadable formatted PDF for institution cohort academic report with safe filename.
+    Strictly preserves institution isolation, teacher authorization, and non-causal disclosures.
+    """
+    report = generate_cohort_academic_report(
+        db=db,
+        current_user=current_user,
+        branch=branch,
+        semester=semester,
+        section=section,
+        classification=classification,
+        from_date=from_date,
+        to_date=to_date,
+    )
+    return export_cohort_academic_report_pdf(report)
+
 
 
 

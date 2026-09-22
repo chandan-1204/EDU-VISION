@@ -29,6 +29,21 @@ import {
   updateAdminInstitution,
   updateAdminStudentStatus,
   updateAdminTeacherStatus,
+  getAdminDepartments,
+  createAdminDepartment,
+  getAdminAcademicYears,
+  createAdminAcademicYear,
+  getAdminSemesters,
+  getAdminSections,
+  createAdminSection,
+  getAdminSubjects,
+  createAdminSubject,
+  getAdminOfferings,
+  createAdminOffering,
+  getAdminEnrollments,
+  createAdminEnrollment,
+  getAdminTeacherAssignments,
+  createAdminTeacherAssignment,
   type AdminAcademicOverview,
   type AdminInstitution,
   type AdminStudent,
@@ -38,11 +53,19 @@ import {
   type LearningNeedsAnalyticsResponse,
   type InterventionAnalyticsResponse,
   type AcademicActivityResponse,
+  type DepartmentItem,
+  type AcademicYearItem,
+  type AcademicSemesterItem,
+  type AcademicSectionItem,
+  type SubjectItem,
+  type ClassOfferingDetailItem,
+  type StudentEnrollmentItem,
+  type TeacherAssignmentItem,
 } from '../services/api'
 
 type NavFn = (p: string) => void
 
-type AdminTab = 'overview' | 'analytics' | 'students' | 'teachers' | 'institution'
+type AdminTab = 'overview' | 'academic' | 'analytics' | 'students' | 'teachers' | 'institution'
 
 export default function AdminDashboardPage({ onNav }: { onNav: NavFn }) {
   const { user } = useAuth()
@@ -85,6 +108,52 @@ export default function AdminDashboardPage({ onNav }: { onNav: NavFn }) {
   const [teacherSearch, setTeacherSearch] = useState('')
   const [teacherStatus, setTeacherStatus] = useState('')
   const [teacherBranch, setTeacherBranch] = useState('')
+
+  // Phase 50: Academic Structure & Assignment states
+  const [academicOfferings, setAcademicOfferings] = useState<ClassOfferingDetailItem[]>([])
+  const [academicDepartments, setAcademicDepartments] = useState<DepartmentItem[]>([])
+  const [academicYears, setAcademicYears] = useState<AcademicYearItem[]>([])
+  const [academicSemesters, setAcademicSemesters] = useState<AcademicSemesterItem[]>([])
+  const [academicSections, setAcademicSections] = useState<AcademicSectionItem[]>([])
+  const [academicSubjects, setAcademicSubjects] = useState<SubjectItem[]>([])
+  const [academicEnrollments, setAcademicEnrollments] = useState<StudentEnrollmentItem[]>([])
+  const [academicAssignments, setAcademicAssignments] = useState<TeacherAssignmentItem[]>([])
+  const [academicLoading, setAcademicLoading] = useState<boolean>(false)
+  const [academicSubTab, setAcademicSubTab] = useState<'offerings' | 'departments' | 'sections' | 'enrollments'>('offerings')
+
+  // Academic Modals
+  const [showOfferingModal, setShowOfferingModal] = useState(false)
+  const [offeringDeptId, setOfferingDeptId] = useState('')
+  const [offeringYearId, setOfferingYearId] = useState('')
+  const [offeringSemId, setOfferingSemId] = useState('')
+  const [offeringSecId, setOfferingSecId] = useState('')
+  const [offeringSubId, setOfferingSubId] = useState('')
+
+  const [showAssignTeacherModal, setShowAssignTeacherModal] = useState(false)
+  const [assignOfferingId, setAssignOfferingId] = useState('')
+  const [assignTeacherId, setAssignTeacherId] = useState('')
+  const [assignRoleDesc, setAssignRoleDesc] = useState('Primary Faculty')
+
+  const [showEnrollStudentModal, setShowEnrollStudentModal] = useState(false)
+  const [enrollOfferingId, setEnrollOfferingId] = useState('')
+  const [enrollStudentId, setEnrollStudentId] = useState('')
+
+  const [showDeptModal, setShowDeptModal] = useState(false)
+  const [newDeptCode, setNewDeptCode] = useState('')
+  const [newDeptName, setNewDeptName] = useState('')
+
+  const [showSubModal, setShowSubModal] = useState(false)
+  const [newSubCode, setNewSubCode] = useState('')
+  const [newSubName, setNewSubName] = useState('')
+  const [newSubDeptId, setNewSubDeptId] = useState('')
+  const [newSubSem, setNewSubSem] = useState<number>(1)
+
+  const [showSecModal, setShowSecModal] = useState(false)
+  const [newSecName, setNewSecName] = useState('')
+  const [newSecDeptId, setNewSecDeptId] = useState('')
+
+  const [showYearModal, setShowYearModal] = useState(false)
+  const [newYearName, setNewYearName] = useState('')
 
   // Lifecycle confirmation modal state
   const [statusModal, setStatusModal] = useState<{
@@ -212,6 +281,40 @@ export default function AdminDashboardPage({ onNav }: { onNav: NavFn }) {
     }
   }, [teacherSearch, teacherStatus, teacherBranch])
 
+  // ── Phase 50: Fetch Academic Domain Data ─────────────────────────────
+  const fetchAcademicData = useCallback(async () => {
+    setAcademicLoading(true)
+    try {
+      const [offerings, depts, years, sems, secs, subs, enrollments, assignments, stuList, teaList] = await Promise.all([
+        getAdminOfferings(),
+        getAdminDepartments(),
+        getAdminAcademicYears(),
+        getAdminSemesters(),
+        getAdminSections(),
+        getAdminSubjects(),
+        getAdminEnrollments(),
+        getAdminTeacherAssignments(),
+        students.length === 0 ? getAdminStudents({}) : Promise.resolve(students),
+        teachers.length === 0 ? getAdminTeachers({}) : Promise.resolve(teachers),
+      ])
+      setAcademicOfferings(offerings)
+      setAcademicDepartments(depts)
+      setAcademicYears(years)
+      setAcademicSemesters(sems)
+      setAcademicSections(secs)
+      setAcademicSubjects(subs)
+      setAcademicEnrollments(enrollments)
+      setAcademicAssignments(assignments)
+      if (students.length === 0) setStudents(stuList)
+      if (teachers.length === 0) setTeachers(teaList)
+    } catch (err) {
+      console.error('Failed to load academic data', err)
+      setErrorMsg(err instanceof Error ? err.message : 'Failed to load academic structure data')
+    } finally {
+      setAcademicLoading(false)
+    }
+  }, [students, teachers])
+
   useEffect(() => {
     fetchOverviewData()
   }, [fetchOverviewData])
@@ -223,8 +326,10 @@ export default function AdminDashboardPage({ onNav }: { onNav: NavFn }) {
       fetchTeachersData()
     } else if (activeTab === 'analytics') {
       fetchAnalyticsData()
+    } else if (activeTab === 'academic') {
+      fetchAcademicData()
     }
-  }, [activeTab, fetchStudentsData, fetchTeachersData, fetchAnalyticsData])
+  }, [activeTab, fetchStudentsData, fetchTeachersData, fetchAnalyticsData, fetchAcademicData])
 
   // Handle Lifecycle Status Change Execution
   const handleExecuteStatusChange = async () => {
@@ -266,6 +371,160 @@ export default function AdminDashboardPage({ onNav }: { onNav: NavFn }) {
     }
   }
 
+  // ── Phase 50 Academic CRUD Action Handlers ──────────────────────────────
+  const handleCreateOffering = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!offeringDeptId || !offeringYearId || !offeringSemId || !offeringSecId || !offeringSubId) {
+      setErrorMsg('All structure fields (Department, Year, Semester, Section, Subject) are required.')
+      return
+    }
+    try {
+      await createAdminOffering({
+        department_id: offeringDeptId,
+        academic_year_id: offeringYearId,
+        semester_id: offeringSemId,
+        section_id: offeringSecId,
+        subject_id: offeringSubId,
+      })
+      setSuccessMsg('Class offering created successfully.')
+      setShowOfferingModal(false)
+      setOfferingDeptId('')
+      setOfferingYearId('')
+      setOfferingSemId('')
+      setOfferingSecId('')
+      setOfferingSubId('')
+      await fetchAcademicData()
+    } catch (err: any) {
+      setErrorMsg(err.message || 'Failed to create class offering.')
+    }
+  }
+
+  const handleAssignTeacher = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!assignOfferingId || !assignTeacherId) {
+      setErrorMsg('Offering and Teacher selection are required.')
+      return
+    }
+    try {
+      await createAdminTeacherAssignment({
+        offering_id: assignOfferingId,
+        teacher_id: assignTeacherId,
+        role_description: assignRoleDesc || 'Primary Faculty',
+      })
+      setSuccessMsg('Teacher assigned to class offering successfully.')
+      setShowAssignTeacherModal(false)
+      setAssignOfferingId('')
+      setAssignTeacherId('')
+      await fetchAcademicData()
+    } catch (err: any) {
+      setErrorMsg(err.message || 'Failed to assign teacher.')
+    }
+  }
+
+  const handleEnrollStudent = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!enrollOfferingId || !enrollStudentId) {
+      setErrorMsg('Offering and Student selection are required.')
+      return
+    }
+    try {
+      await createAdminEnrollment({
+        offering_id: enrollOfferingId,
+        student_id: enrollStudentId,
+      })
+      setSuccessMsg('Student enrolled in class offering successfully.')
+      setShowEnrollStudentModal(false)
+      setEnrollOfferingId('')
+      setEnrollStudentId('')
+      await fetchAcademicData()
+    } catch (err: any) {
+      setErrorMsg(err.message || 'Failed to enroll student.')
+    }
+  }
+
+  const handleCreateDepartment = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!newDeptCode || !newDeptName) {
+      setErrorMsg('Department code and name are required.')
+      return
+    }
+    try {
+      await createAdminDepartment({
+        code: newDeptCode.trim().toUpperCase(),
+        name: newDeptName.trim(),
+      })
+      setSuccessMsg('Department created successfully.')
+      setShowDeptModal(false)
+      setNewDeptCode('')
+      setNewDeptName('')
+      await fetchAcademicData()
+    } catch (err: any) {
+      setErrorMsg(err.message || 'Failed to create department.')
+    }
+  }
+
+  const handleCreateSubject = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!newSubCode || !newSubName) {
+      setErrorMsg('Subject code and name are required.')
+      return
+    }
+    try {
+      await createAdminSubject({
+        code: newSubCode.trim().toUpperCase(),
+        name: newSubName.trim(),
+        department_id: newSubDeptId || undefined,
+        semester_number: newSubSem ? Number(newSubSem) : undefined,
+      })
+      setSuccessMsg('Subject created successfully.')
+      setShowSubModal(false)
+      setNewSubCode('')
+      setNewSubName('')
+      await fetchAcademicData()
+    } catch (err: any) {
+      setErrorMsg(err.message || 'Failed to create subject.')
+    }
+  }
+
+  const handleCreateSection = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!newSecName || !newSecDeptId) {
+      setErrorMsg('Department and Section name are required.')
+      return
+    }
+    try {
+      await createAdminSection({
+        name: newSecName.trim().toUpperCase(),
+        department_id: newSecDeptId,
+      })
+      setSuccessMsg('Section created successfully.')
+      setShowSecModal(false)
+      setNewSecName('')
+      await fetchAcademicData()
+    } catch (err: any) {
+      setErrorMsg(err.message || 'Failed to create section.')
+    }
+  }
+
+  const handleCreateYear = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!newYearName) {
+      setErrorMsg('Academic Year name is required.')
+      return
+    }
+    try {
+      await createAdminAcademicYear({
+        name: newYearName.trim(),
+      })
+      setSuccessMsg('Academic Year created successfully.')
+      setShowYearModal(false)
+      setNewYearName('')
+      await fetchAcademicData()
+    } catch (err: any) {
+      setErrorMsg(err.message || 'Failed to create academic year.')
+    }
+  }
+
   const primaryInstitution = institutions.length > 0 ? institutions[0] : null
 
   return (
@@ -303,6 +562,8 @@ export default function AdminDashboardPage({ onNav }: { onNav: NavFn }) {
                 fetchOverviewData()
                 if (activeTab === 'students') fetchStudentsData()
                 if (activeTab === 'teachers') fetchTeachersData()
+                if (activeTab === 'analytics') fetchAnalyticsData()
+                if (activeTab === 'academic') fetchAcademicData()
               }}
               style={{
                 display: 'flex',
@@ -366,7 +627,8 @@ export default function AdminDashboardPage({ onNav }: { onNav: NavFn }) {
         {/* ── NAVIGATION TABS ── */}
         <div style={{ display: 'flex', gap: 6, borderBottom: '1px solid #e2e8f0', marginBottom: 28, overflowX: 'auto' }}>
           {[
-            { id: 'overview', label: '📊 Overview & Academic Structure' },
+            { id: 'overview', label: '📊 Overview' },
+            { id: 'academic', label: '🏫 Academic Structure & Assignments' },
             { id: 'analytics', label: '📈 System-Wide Analytics' },
             { id: 'students', label: '🎓 Student Management' },
             { id: 'teachers', label: '👨‍🏫 Teacher Management' },
@@ -541,7 +803,498 @@ export default function AdminDashboardPage({ onNav }: { onNav: NavFn }) {
         )}
 
         {/* ═════════════════════════════════════════════════════════════════ */}
-        {/* TAB 2: SYSTEM-WIDE ANALYTICS (PHASE 43)                          */}
+        {/* TAB 2: ACADEMIC STRUCTURE & ASSIGNMENTS (PHASE 50)               */}
+        {/* ═════════════════════════════════════════════════════════════════ */}
+        {!loading && activeTab === 'academic' && (
+          <div>
+            {/* Top Sub-Navigation Bar & Action Controls */}
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20, flexWrap: 'wrap', gap: 12 }}>
+              <div style={{ display: 'flex', gap: 6, background: '#f1f5f9', padding: 4, borderRadius: 10, overflowX: 'auto' }}>
+                {[
+                  { id: 'offerings', label: `Class Offerings (${academicOfferings.length})` },
+                  { id: 'enrollments', label: `Student Enrollments (${academicEnrollments.length})` },
+                  { id: 'departments', label: `Departments & Subjects (${academicDepartments.length}/${academicSubjects.length})` },
+                  { id: 'sections', label: `Sections & Years (${academicSections.length}/${academicYears.length})` },
+                ].map(sub => (
+                  <button
+                    key={sub.id}
+                    onClick={() => setAcademicSubTab(sub.id as any)}
+                    style={{
+                      padding: '8px 16px',
+                      borderRadius: 8,
+                      border: 'none',
+                      fontSize: 13,
+                      fontWeight: academicSubTab === sub.id ? 700 : 500,
+                      background: academicSubTab === sub.id ? '#ffffff' : 'transparent',
+                      color: academicSubTab === sub.id ? '#4f46e5' : '#64748b',
+                      boxShadow: academicSubTab === sub.id ? '0 1px 3px rgba(0,0,0,0.08)' : 'none',
+                      cursor: 'pointer',
+                      transition: 'all 0.15s ease',
+                      whiteSpace: 'nowrap',
+                    }}
+                  >
+                    {sub.label}
+                  </button>
+                ))}
+              </div>
+
+              {/* Action Buttons based on active sub-tab */}
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                {academicSubTab === 'offerings' && (
+                  <>
+                    <button
+                      onClick={() => setShowOfferingModal(true)}
+                      style={{ padding: '8px 14px', borderRadius: 8, border: 'none', background: '#4f46e5', color: '#fff', fontSize: 13, fontWeight: 600, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 6 }}
+                    >
+                      ➕ Create Class Offering
+                    </button>
+                    <button
+                      onClick={() => {
+                        setAssignOfferingId(academicOfferings[0]?.id || '')
+                        setShowAssignTeacherModal(true)
+                      }}
+                      disabled={academicOfferings.length === 0}
+                      style={{ padding: '8px 14px', borderRadius: 8, border: '1px solid #c7d2fe', background: '#eef2ff', color: '#4338ca', fontSize: 13, fontWeight: 600, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 6 }}
+                    >
+                      👨‍🏫 Assign Faculty
+                    </button>
+                  </>
+                )}
+                {academicSubTab === 'enrollments' && (
+                  <button
+                    onClick={() => {
+                      setEnrollOfferingId(academicOfferings[0]?.id || '')
+                      setShowEnrollStudentModal(true)
+                    }}
+                    disabled={academicOfferings.length === 0}
+                    style={{ padding: '8px 14px', borderRadius: 8, border: 'none', background: '#4f46e5', color: '#fff', fontSize: 13, fontWeight: 600, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 6 }}
+                  >
+                    🎓 Enroll Student
+                  </button>
+                )}
+                {academicSubTab === 'departments' && (
+                  <>
+                    <button
+                      onClick={() => setShowDeptModal(true)}
+                      style={{ padding: '8px 14px', borderRadius: 8, border: '1px solid #cbd5e1', background: '#fff', color: '#334155', fontSize: 13, fontWeight: 600, cursor: 'pointer' }}
+                    >
+                      ➕ Add Department
+                    </button>
+                    <button
+                      onClick={() => {
+                        setNewSubDeptId(academicDepartments[0]?.id || '')
+                        setShowSubModal(true)
+                      }}
+                      style={{ padding: '8px 14px', borderRadius: 8, border: 'none', background: '#4f46e5', color: '#fff', fontSize: 13, fontWeight: 600, cursor: 'pointer' }}
+                    >
+                      ➕ Add Subject
+                    </button>
+                  </>
+                )}
+                {academicSubTab === 'sections' && (
+                  <>
+                    <button
+                      onClick={() => setShowYearModal(true)}
+                      style={{ padding: '8px 14px', borderRadius: 8, border: '1px solid #cbd5e1', background: '#fff', color: '#334155', fontSize: 13, fontWeight: 600, cursor: 'pointer' }}
+                    >
+                      ➕ Add Academic Year
+                    </button>
+                    <button
+                      onClick={() => {
+                        setNewSecDeptId(academicDepartments[0]?.id || '')
+                        setShowSecModal(true)
+                      }}
+                      style={{ padding: '8px 14px', borderRadius: 8, border: 'none', background: '#4f46e5', color: '#fff', fontSize: 13, fontWeight: 600, cursor: 'pointer' }}
+                    >
+                      ➕ Add Section
+                    </button>
+                  </>
+                )}
+              </div>
+            </div>
+
+            {academicLoading && (
+              <div style={{ textAlign: 'center', padding: '50px 0', color: '#6366f1' }}>
+                <div style={{ display: 'inline-block', width: 32, height: 32, border: '3px solid rgba(99,102,241,0.2)', borderTopColor: '#6366f1', borderRadius: '50%', animation: 'spin 1s linear infinite' }} />
+                <p style={{ fontSize: 13.5, color: '#64748b', marginTop: 10 }}>Loading academic structure and teaching assignments...</p>
+              </div>
+            )}
+
+            {/* Sub-View 1: Class Offerings */}
+            {!academicLoading && academicSubTab === 'offerings' && (
+              <div>
+                {academicOfferings.length === 0 ? (
+                  <div style={{ background: '#ffffff', borderRadius: 14, padding: 36, textAlign: 'center', border: '1px dashed #cbd5e1' }}>
+                    <span style={{ fontSize: 40, display: 'block', marginBottom: 12 }}>🏫</span>
+                    <h3 style={{ fontSize: 17, fontWeight: 700, color: '#1e293b', margin: '0 0 8px' }}>No Class Offerings Configured</h3>
+                    <p style={{ fontSize: 13.5, color: '#64748b', maxWidth: 520, margin: '0 auto 20px', lineHeight: 1.5 }}>
+                      Class offerings bind a Department, Academic Year, Semester, Section, and Subject together. Once created, faculty can be assigned and students enrolled for granular academic access control.
+                    </p>
+                    <button
+                      onClick={() => setShowOfferingModal(true)}
+                      style={{ padding: '9px 18px', borderRadius: 8, border: 'none', background: '#4f46e5', color: '#fff', fontSize: 13, fontWeight: 600, cursor: 'pointer' }}
+                    >
+                      ➕ Create First Class Offering
+                    </button>
+                  </div>
+                ) : (
+                  <div style={{ background: '#ffffff', borderRadius: 14, border: '1px solid #e2e8f0', overflow: 'hidden', boxShadow: '0 1px 3px rgba(0,0,0,0.05)' }}>
+                    <div style={{ overflowX: 'auto' }}>
+                      <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', fontSize: 13 }}>
+                        <thead>
+                          <tr style={{ background: '#f8fafc', borderBottom: '1px solid #e2e8f0', color: '#475569', fontSize: 12, textTransform: 'uppercase', letterSpacing: '0.4px' }}>
+                            <th style={{ padding: '12px 16px' }}>Subject & Code</th>
+                            <th style={{ padding: '12px 16px' }}>Department</th>
+                            <th style={{ padding: '12px 16px' }}>Year / Sem / Sec</th>
+                            <th style={{ padding: '12px 16px' }}>Assigned Faculty</th>
+                            <th style={{ padding: '12px 16px', textAlign: 'center' }}>Enrollments</th>
+                            <th style={{ padding: '12px 16px', textAlign: 'right' }}>Actions</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {academicOfferings.map(offering => {
+                            const offeringAssignments = academicAssignments.filter(a => a.offering_id === offering.id && a.is_active)
+                            return (
+                              <tr key={offering.id} style={{ borderBottom: '1px solid #f1f5f9' }}>
+                                <td style={{ padding: '14px 16px' }}>
+                                  <div style={{ fontWeight: 700, color: '#0f172a' }}>{offering.subject_name || 'Subject'}</div>
+                                  <div style={{ fontSize: 11.5, color: '#6366f1', fontFamily: 'monospace', marginTop: 2 }}>{offering.subject_code}</div>
+                                </td>
+                                <td style={{ padding: '14px 16px', color: '#334155' }}>
+                                  {offering.department_name || offering.department_code || 'Dept'}
+                                </td>
+                                <td style={{ padding: '14px 16px' }}>
+                                  <div style={{ color: '#0f172a', fontWeight: 600 }}>{offering.academic_year_name}</div>
+                                  <div style={{ fontSize: 12, color: '#64748b' }}>Sem {offering.semester_number} • Section {offering.section_name}</div>
+                                </td>
+                                <td style={{ padding: '14px 16px' }}>
+                                  {offeringAssignments.length > 0 ? (
+                                    <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                                      {offeringAssignments.map(asgn => (
+                                        <span
+                                          key={asgn.id}
+                                          style={{
+                                            display: 'inline-flex',
+                                            alignItems: 'center',
+                                            gap: 4,
+                                            background: '#ecfdf5',
+                                            color: '#047857',
+                                            padding: '2px 8px',
+                                            borderRadius: 6,
+                                            fontSize: 12,
+                                            fontWeight: 600,
+                                          }}
+                                        >
+                                          👨‍🏫 {asgn.teacher_name || 'Faculty'} {asgn.role_description ? `(${asgn.role_description})` : ''}
+                                        </span>
+                                      ))}
+                                    </div>
+                                  ) : (
+                                    <button
+                                      onClick={() => {
+                                        setAssignOfferingId(offering.id)
+                                        setShowAssignTeacherModal(true)
+                                      }}
+                                      style={{
+                                        border: '1px dashed #cbd5e1',
+                                        background: '#f8fafc',
+                                        color: '#64748b',
+                                        padding: '4px 10px',
+                                        borderRadius: 6,
+                                        fontSize: 11.5,
+                                        cursor: 'pointer',
+                                      }}
+                                    >
+                                      + Assign Faculty
+                                    </button>
+                                  )}
+                                </td>
+                                <td style={{ padding: '14px 16px', textAlign: 'center' }}>
+                                  <span style={{
+                                    background: '#eff6ff',
+                                    color: '#2563eb',
+                                    padding: '4px 10px',
+                                    borderRadius: 12,
+                                    fontSize: 12,
+                                    fontWeight: 700,
+                                  }}>
+                                    {offering.enrolled_students_count} students
+                                  </span>
+                                </td>
+                                <td style={{ padding: '14px 16px', textAlign: 'right' }}>
+                                  <div style={{ display: 'flex', gap: 6, justifyContent: 'flex-end' }}>
+                                    <button
+                                      onClick={() => {
+                                        setAssignOfferingId(offering.id)
+                                        setShowAssignTeacherModal(true)
+                                      }}
+                                      title="Assign Faculty"
+                                      style={{ padding: '4px 8px', borderRadius: 6, border: '1px solid #cbd5e1', background: '#fff', fontSize: 11.5, cursor: 'pointer' }}
+                                    >
+                                      + Faculty
+                                    </button>
+                                    <button
+                                      onClick={() => {
+                                        setEnrollOfferingId(offering.id)
+                                        setShowEnrollStudentModal(true)
+                                      }}
+                                      title="Enroll Student"
+                                      style={{ padding: '4px 8px', borderRadius: 6, border: '1px solid #4f46e5', background: '#eef2ff', color: '#4f46e5', fontSize: 11.5, fontWeight: 600, cursor: 'pointer' }}
+                                    >
+                                      + Student
+                                    </button>
+                                  </div>
+                                </td>
+                              </tr>
+                            )
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* Sub-View 2: Student Enrollments */}
+            {!academicLoading && academicSubTab === 'enrollments' && (
+              <div>
+                {academicEnrollments.length === 0 ? (
+                  <div style={{ background: '#ffffff', borderRadius: 14, padding: 36, textAlign: 'center', border: '1px dashed #cbd5e1' }}>
+                    <span style={{ fontSize: 40, display: 'block', marginBottom: 12 }}>🎓</span>
+                    <h3 style={{ fontSize: 17, fontWeight: 700, color: '#1e293b', margin: '0 0 8px' }}>No Active Student Enrollments</h3>
+                    <p style={{ fontSize: 13.5, color: '#64748b', maxWidth: 520, margin: '0 auto 20px', lineHeight: 1.5 }}>
+                      Enrolling students in class offerings establishes granular academic scoping. Teachers assigned to that offering will automatically be granted authorization to assess, advise, and review those enrolled students.
+                    </p>
+                    <button
+                      onClick={() => {
+                        setEnrollOfferingId(academicOfferings[0]?.id || '')
+                        setShowEnrollStudentModal(true)
+                      }}
+                      disabled={academicOfferings.length === 0}
+                      style={{ padding: '9px 18px', borderRadius: 8, border: 'none', background: '#4f46e5', color: '#fff', fontSize: 13, fontWeight: 600, cursor: 'pointer' }}
+                    >
+                      ➕ Enroll Student in Class
+                    </button>
+                  </div>
+                ) : (
+                  <div style={{ background: '#ffffff', borderRadius: 14, border: '1px solid #e2e8f0', overflow: 'hidden', boxShadow: '0 1px 3px rgba(0,0,0,0.05)' }}>
+                    <div style={{ overflowX: 'auto' }}>
+                      <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', fontSize: 13 }}>
+                        <thead>
+                          <tr style={{ background: '#f8fafc', borderBottom: '1px solid #e2e8f0', color: '#475569', fontSize: 12, textTransform: 'uppercase', letterSpacing: '0.4px' }}>
+                            <th style={{ padding: '12px 16px' }}>Student Name</th>
+                            <th style={{ padding: '12px 16px' }}>USN</th>
+                            <th style={{ padding: '12px 16px' }}>Class Offering</th>
+                            <th style={{ padding: '12px 16px' }}>Status</th>
+                            <th style={{ padding: '12px 16px' }}>Enrolled Date</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {academicEnrollments.map(enr => {
+                            const offering = academicOfferings.find(o => o.id === enr.offering_id)
+                            return (
+                              <tr key={enr.id} style={{ borderBottom: '1px solid #f1f5f9' }}>
+                                <td style={{ padding: '14px 16px', fontWeight: 600, color: '#0f172a' }}>
+                                  {enr.student_name || 'Student'}
+                                </td>
+                                <td style={{ padding: '14px 16px', fontFamily: 'monospace', color: '#6366f1' }}>
+                                  {enr.student_usn || 'N/A'}
+                                </td>
+                                <td style={{ padding: '14px 16px' }}>
+                                  {offering ? (
+                                    <div>
+                                      <span style={{ fontWeight: 600, color: '#0f172a' }}>{offering.subject_code} - {offering.subject_name}</span>
+                                      <div style={{ fontSize: 11.5, color: '#64748b' }}>
+                                        {offering.department_code} • Sec {offering.section_name} • Sem {offering.semester_number}
+                                      </div>
+                                    </div>
+                                  ) : (
+                                    <span style={{ fontSize: 12, color: '#94a3b8' }}>{enr.offering_id.slice(0, 8)}...</span>
+                                  )}
+                                </td>
+                                <td style={{ padding: '14px 16px' }}>
+                                  <span style={{
+                                    background: enr.is_active ? '#ecfdf5' : '#fef2f2',
+                                    color: enr.is_active ? '#047857' : '#b91c1c',
+                                    padding: '3px 8px',
+                                    borderRadius: 6,
+                                    fontSize: 11.5,
+                                    fontWeight: 700,
+                                    textTransform: 'uppercase',
+                                  }}>
+                                    {enr.enrollment_status}
+                                  </span>
+                                </td>
+                                <td style={{ padding: '14px 16px', color: '#64748b', fontSize: 12 }}>
+                                  {enr.enrolled_at ? new Date(enr.enrolled_at).toLocaleDateString() : 'N/A'}
+                                </td>
+                              </tr>
+                            )
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* Sub-View 3: Departments & Subjects */}
+            {!academicLoading && academicSubTab === 'departments' && (
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(420px, 1fr))', gap: 20 }}>
+                {/* Departments Card */}
+                <div style={{ background: '#ffffff', borderRadius: 14, border: '1px solid #e2e8f0', padding: 20, boxShadow: '0 1px 3px rgba(0,0,0,0.05)' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
+                    <h3 style={{ fontSize: 16, fontWeight: 700, color: '#0f172a', margin: 0 }}>Departments ({academicDepartments.length})</h3>
+                    <button
+                      onClick={() => setShowDeptModal(true)}
+                      style={{ padding: '6px 12px', borderRadius: 6, border: 'none', background: '#4f46e5', color: '#fff', fontSize: 12, fontWeight: 600, cursor: 'pointer' }}
+                    >
+                      + Add
+                    </button>
+                  </div>
+                  {academicDepartments.length === 0 ? (
+                    <p style={{ fontSize: 13, color: '#94a3b8', fontStyle: 'italic' }}>No departments registered yet.</p>
+                  ) : (
+                    <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
+                      <thead>
+                        <tr style={{ background: '#f8fafc', color: '#475569', fontSize: 11.5, textTransform: 'uppercase' }}>
+                          <th style={{ padding: '8px 12px', textAlign: 'left' }}>Code</th>
+                          <th style={{ padding: '8px 12px', textAlign: 'left' }}>Name</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {academicDepartments.map(dept => (
+                          <tr key={dept.id} style={{ borderBottom: '1px solid #f1f5f9' }}>
+                            <td style={{ padding: '10px 12px', fontWeight: 700, color: '#6366f1', fontFamily: 'monospace' }}>{dept.code}</td>
+                            <td style={{ padding: '10px 12px', color: '#1e293b' }}>{dept.name}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  )}
+                </div>
+
+                {/* Subjects Card */}
+                <div style={{ background: '#ffffff', borderRadius: 14, border: '1px solid #e2e8f0', padding: 20, boxShadow: '0 1px 3px rgba(0,0,0,0.05)' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
+                    <h3 style={{ fontSize: 16, fontWeight: 700, color: '#0f172a', margin: 0 }}>Subjects / Courses ({academicSubjects.length})</h3>
+                    <button
+                      onClick={() => {
+                        setNewSubDeptId(academicDepartments[0]?.id || '')
+                        setShowSubModal(true)
+                      }}
+                      style={{ padding: '6px 12px', borderRadius: 6, border: 'none', background: '#4f46e5', color: '#fff', fontSize: 12, fontWeight: 600, cursor: 'pointer' }}
+                    >
+                      + Add
+                    </button>
+                  </div>
+                  {academicSubjects.length === 0 ? (
+                    <p style={{ fontSize: 13, color: '#94a3b8', fontStyle: 'italic' }}>No subjects registered yet.</p>
+                  ) : (
+                    <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
+                      <thead>
+                        <tr style={{ background: '#f8fafc', color: '#475569', fontSize: 11.5, textTransform: 'uppercase' }}>
+                          <th style={{ padding: '8px 12px', textAlign: 'left' }}>Code</th>
+                          <th style={{ padding: '8px 12px', textAlign: 'left' }}>Subject Name</th>
+                          <th style={{ padding: '8px 12px', textAlign: 'center' }}>Sem</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {academicSubjects.map(sub => (
+                          <tr key={sub.id} style={{ borderBottom: '1px solid #f1f5f9' }}>
+                            <td style={{ padding: '10px 12px', fontWeight: 700, color: '#6366f1', fontFamily: 'monospace' }}>{sub.code}</td>
+                            <td style={{ padding: '10px 12px', color: '#1e293b' }}>{sub.name}</td>
+                            <td style={{ padding: '10px 12px', textAlign: 'center', color: '#64748b' }}>{sub.semester_number || '-'}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {/* Sub-View 4: Sections & Years */}
+            {!academicLoading && academicSubTab === 'sections' && (
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: 20 }}>
+                {/* Academic Years */}
+                <div style={{ background: '#ffffff', borderRadius: 14, border: '1px solid #e2e8f0', padding: 20, boxShadow: '0 1px 3px rgba(0,0,0,0.05)' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
+                    <h3 style={{ fontSize: 16, fontWeight: 700, color: '#0f172a', margin: 0 }}>Academic Years ({academicYears.length})</h3>
+                    <button
+                      onClick={() => setShowYearModal(true)}
+                      style={{ padding: '6px 12px', borderRadius: 6, border: 'none', background: '#4f46e5', color: '#fff', fontSize: 12, fontWeight: 600, cursor: 'pointer' }}
+                    >
+                      + Add
+                    </button>
+                  </div>
+                  {academicYears.length === 0 ? (
+                    <p style={{ fontSize: 13, color: '#94a3b8', fontStyle: 'italic' }}>No academic years defined.</p>
+                  ) : (
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                      {academicYears.map(yr => (
+                        <div key={yr.id} style={{ background: '#f8fafc', border: '1px solid #e2e8f0', padding: '8px 14px', borderRadius: 8, fontSize: 13, fontWeight: 600, color: '#0f172a' }}>
+                          📅 {yr.name}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                {/* Semesters */}
+                <div style={{ background: '#ffffff', borderRadius: 14, border: '1px solid #e2e8f0', padding: 20, boxShadow: '0 1px 3px rgba(0,0,0,0.05)' }}>
+                  <h3 style={{ fontSize: 16, fontWeight: 700, color: '#0f172a', margin: '0 0 16px' }}>Semesters ({academicSemesters.length})</h3>
+                  {academicSemesters.length === 0 ? (
+                    <p style={{ fontSize: 13, color: '#94a3b8', fontStyle: 'italic' }}>No semesters listed.</p>
+                  ) : (
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 8 }}>
+                      {academicSemesters.map(sem => (
+                        <div key={sem.id} style={{ background: '#f8fafc', border: '1px solid #e2e8f0', padding: '10px', borderRadius: 8, textAlign: 'center', fontWeight: 700, color: '#4f46e5', fontSize: 13 }}>
+                          Sem {sem.semester_number}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                {/* Sections */}
+                <div style={{ background: '#ffffff', borderRadius: 14, border: '1px solid #e2e8f0', padding: 20, boxShadow: '0 1px 3px rgba(0,0,0,0.05)' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
+                    <h3 style={{ fontSize: 16, fontWeight: 700, color: '#0f172a', margin: 0 }}>Sections ({academicSections.length})</h3>
+                    <button
+                      onClick={() => {
+                        setNewSecDeptId(academicDepartments[0]?.id || '')
+                        setShowSecModal(true)
+                      }}
+                      style={{ padding: '6px 12px', borderRadius: 6, border: 'none', background: '#4f46e5', color: '#fff', fontSize: 12, fontWeight: 600, cursor: 'pointer' }}
+                    >
+                      + Add
+                    </button>
+                  </div>
+                  {academicSections.length === 0 ? (
+                    <p style={{ fontSize: 13, color: '#94a3b8', fontStyle: 'italic' }}>No sections defined.</p>
+                  ) : (
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                      {academicSections.map(sec => {
+                        const dept = academicDepartments.find(d => d.id === sec.department_id)
+                        return (
+                          <div key={sec.id} style={{ background: '#f8fafc', border: '1px solid #e2e8f0', padding: '8px 14px', borderRadius: 8, fontSize: 13, fontWeight: 600, color: '#0f172a' }}>
+                            Section {sec.name} {dept ? `(${dept.code})` : ''}
+                          </div>
+                        )
+                      })}
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* ═════════════════════════════════════════════════════════════════ */}
+        {/* TAB 3: SYSTEM-WIDE ANALYTICS (PHASE 43)                          */}
         {/* ═════════════════════════════════════════════════════════════════ */}
         {!loading && activeTab === 'analytics' && (
           <div>
@@ -1760,6 +2513,492 @@ export default function AdminDashboardPage({ onNav }: { onNav: NavFn }) {
                   style={{ padding: '8px 16px', borderRadius: 8, border: 'none', background: '#4f46e5', color: '#fff', fontSize: 13, fontWeight: 600, cursor: 'pointer' }}
                 >
                   {instEditModal.isSubmitting ? 'Saving...' : 'Save Changes'}
+                </button>
+              </div>
+            </form>
+          </div>
+        )}
+
+        {/* ═════════════════════════════════════════════════════════════════ */}
+        {/* MODAL: CREATE CLASS OFFERING                                     */}
+        {/* ═════════════════════════════════════════════════════════════════ */}
+        {showOfferingModal && (
+          <div style={{ position: 'fixed', inset: 0, background: 'rgba(15,23,42,0.6)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000, backdropFilter: 'blur(3px)' }}>
+            <form onSubmit={handleCreateOffering} style={{ background: '#ffffff', borderRadius: 16, padding: 24, maxWidth: 500, width: '92%', boxShadow: '0 20px 25px -5px rgba(0,0,0,0.1)' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 16 }}>
+                <span style={{ fontSize: 22 }}>🏫</span>
+                <h3 style={{ fontSize: 17, fontWeight: 700, color: '#0f172a', margin: 0 }}>Create Class Offering</h3>
+              </div>
+
+              <div style={{ marginBottom: 14 }}>
+                <label style={{ display: 'block', fontSize: 12.5, fontWeight: 600, color: '#334155', marginBottom: 4 }}>Department</label>
+                <select
+                  required
+                  value={offeringDeptId}
+                  onChange={e => {
+                    setOfferingDeptId(e.target.value)
+                    setOfferingSecId('')
+                  }}
+                  style={{ width: '100%', padding: '9px 12px', borderRadius: 8, border: '1px solid #cbd5e1', fontSize: 13 }}
+                >
+                  <option value="">-- Select Department --</option>
+                  {academicDepartments.map(d => (
+                    <option key={d.id} value={d.id}>{d.code} - {d.name}</option>
+                  ))}
+                </select>
+              </div>
+
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginBottom: 14 }}>
+                <div>
+                  <label style={{ display: 'block', fontSize: 12.5, fontWeight: 600, color: '#334155', marginBottom: 4 }}>Academic Year</label>
+                  <select
+                    required
+                    value={offeringYearId}
+                    onChange={e => setOfferingYearId(e.target.value)}
+                    style={{ width: '100%', padding: '9px 12px', borderRadius: 8, border: '1px solid #cbd5e1', fontSize: 13 }}
+                  >
+                    <option value="">-- Select Year --</option>
+                    {academicYears.map(y => (
+                      <option key={y.id} value={y.id}>{y.name}</option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label style={{ display: 'block', fontSize: 12.5, fontWeight: 600, color: '#334155', marginBottom: 4 }}>Semester</label>
+                  <select
+                    required
+                    value={offeringSemId}
+                    onChange={e => setOfferingSemId(e.target.value)}
+                    style={{ width: '100%', padding: '9px 12px', borderRadius: 8, border: '1px solid #cbd5e1', fontSize: 13 }}
+                  >
+                    <option value="">-- Select Semester --</option>
+                    {academicSemesters.map(s => (
+                      <option key={s.id} value={s.id}>Semester {s.semester_number}</option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginBottom: 16 }}>
+                <div>
+                  <label style={{ display: 'block', fontSize: 12.5, fontWeight: 600, color: '#334155', marginBottom: 4 }}>Section</label>
+                  <select
+                    required
+                    value={offeringSecId}
+                    onChange={e => setOfferingSecId(e.target.value)}
+                    style={{ width: '100%', padding: '9px 12px', borderRadius: 8, border: '1px solid #cbd5e1', fontSize: 13 }}
+                  >
+                    <option value="">-- Select Section --</option>
+                    {academicSections
+                      .filter(sec => !offeringDeptId || sec.department_id === offeringDeptId)
+                      .map(sec => (
+                        <option key={sec.id} value={sec.id}>Section {sec.name}</option>
+                      ))}
+                  </select>
+                </div>
+                <div>
+                  <label style={{ display: 'block', fontSize: 12.5, fontWeight: 600, color: '#334155', marginBottom: 4 }}>Subject</label>
+                  <select
+                    required
+                    value={offeringSubId}
+                    onChange={e => setOfferingSubId(e.target.value)}
+                    style={{ width: '100%', padding: '9px 12px', borderRadius: 8, border: '1px solid #cbd5e1', fontSize: 13 }}
+                  >
+                    <option value="">-- Select Subject --</option>
+                    {academicSubjects
+                      .filter(sub => !offeringDeptId || !sub.department_id || sub.department_id === offeringDeptId)
+                      .map(sub => (
+                        <option key={sub.id} value={sub.id}>{sub.code} - {sub.name}</option>
+                      ))}
+                  </select>
+                </div>
+              </div>
+
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
+                <button
+                  type="button"
+                  onClick={() => setShowOfferingModal(false)}
+                  style={{ padding: '8px 16px', borderRadius: 8, border: '1px solid #cbd5e1', background: '#fff', fontSize: 13, fontWeight: 600, cursor: 'pointer' }}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  style={{ padding: '8px 16px', borderRadius: 8, border: 'none', background: '#4f46e5', color: '#fff', fontSize: 13, fontWeight: 600, cursor: 'pointer' }}
+                >
+                  Create Offering
+                </button>
+              </div>
+            </form>
+          </div>
+        )}
+
+        {/* ═════════════════════════════════════════════════════════════════ */}
+        {/* MODAL: ASSIGN TEACHER TO OFFERING                                */}
+        {/* ═════════════════════════════════════════════════════════════════ */}
+        {showAssignTeacherModal && (
+          <div style={{ position: 'fixed', inset: 0, background: 'rgba(15,23,42,0.6)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000, backdropFilter: 'blur(3px)' }}>
+            <form onSubmit={handleAssignTeacher} style={{ background: '#ffffff', borderRadius: 16, padding: 24, maxWidth: 500, width: '92%', boxShadow: '0 20px 25px -5px rgba(0,0,0,0.1)' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 16 }}>
+                <span style={{ fontSize: 22 }}>👨‍🏫</span>
+                <h3 style={{ fontSize: 17, fontWeight: 700, color: '#0f172a', margin: 0 }}>Assign Faculty to Class Offering</h3>
+              </div>
+
+              <div style={{ marginBottom: 14 }}>
+                <label style={{ display: 'block', fontSize: 12.5, fontWeight: 600, color: '#334155', marginBottom: 4 }}>Class Offering</label>
+                <select
+                  required
+                  value={assignOfferingId}
+                  onChange={e => setAssignOfferingId(e.target.value)}
+                  style={{ width: '100%', padding: '9px 12px', borderRadius: 8, border: '1px solid #cbd5e1', fontSize: 13 }}
+                >
+                  <option value="">-- Select Offering --</option>
+                  {academicOfferings.map(o => (
+                    <option key={o.id} value={o.id}>
+                      {o.subject_code} - {o.subject_name} ({o.department_code}, Sec {o.section_name}, Sem {o.semester_number})
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div style={{ marginBottom: 14 }}>
+                <label style={{ display: 'block', fontSize: 12.5, fontWeight: 600, color: '#334155', marginBottom: 4 }}>Faculty Member</label>
+                <select
+                  required
+                  value={assignTeacherId}
+                  onChange={e => setAssignTeacherId(e.target.value)}
+                  style={{ width: '100%', padding: '9px 12px', borderRadius: 8, border: '1px solid #cbd5e1', fontSize: 13 }}
+                >
+                  <option value="">-- Select Faculty --</option>
+                  {teachers.map(t => (
+                    <option key={t.id} value={t.id}>{t.name} ({t.email})</option>
+                  ))}
+                </select>
+              </div>
+
+              <div style={{ marginBottom: 20 }}>
+                <label style={{ display: 'block', fontSize: 12.5, fontWeight: 600, color: '#334155', marginBottom: 4 }}>Role Description</label>
+                <input
+                  type="text"
+                  value={assignRoleDesc}
+                  onChange={e => setAssignRoleDesc(e.target.value)}
+                  placeholder="e.g. Primary Faculty, Lab Instructor"
+                  style={{ width: '100%', padding: '9px 12px', borderRadius: 8, border: '1px solid #cbd5e1', fontSize: 13 }}
+                />
+              </div>
+
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
+                <button
+                  type="button"
+                  onClick={() => setShowAssignTeacherModal(false)}
+                  style={{ padding: '8px 16px', borderRadius: 8, border: '1px solid #cbd5e1', background: '#fff', fontSize: 13, fontWeight: 600, cursor: 'pointer' }}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  style={{ padding: '8px 16px', borderRadius: 8, border: 'none', background: '#4f46e5', color: '#fff', fontSize: 13, fontWeight: 600, cursor: 'pointer' }}
+                >
+                  Confirm Assignment
+                </button>
+              </div>
+            </form>
+          </div>
+        )}
+
+        {/* ═════════════════════════════════════════════════════════════════ */}
+        {/* MODAL: ENROLL STUDENT IN OFFERING                                */}
+        {/* ═════════════════════════════════════════════════════════════════ */}
+        {showEnrollStudentModal && (
+          <div style={{ position: 'fixed', inset: 0, background: 'rgba(15,23,42,0.6)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000, backdropFilter: 'blur(3px)' }}>
+            <form onSubmit={handleEnrollStudent} style={{ background: '#ffffff', borderRadius: 16, padding: 24, maxWidth: 500, width: '92%', boxShadow: '0 20px 25px -5px rgba(0,0,0,0.1)' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 16 }}>
+                <span style={{ fontSize: 22 }}>🎓</span>
+                <h3 style={{ fontSize: 17, fontWeight: 700, color: '#0f172a', margin: 0 }}>Enroll Student in Class Offering</h3>
+              </div>
+
+              <div style={{ marginBottom: 14 }}>
+                <label style={{ display: 'block', fontSize: 12.5, fontWeight: 600, color: '#334155', marginBottom: 4 }}>Class Offering</label>
+                <select
+                  required
+                  value={enrollOfferingId}
+                  onChange={e => setEnrollOfferingId(e.target.value)}
+                  style={{ width: '100%', padding: '9px 12px', borderRadius: 8, border: '1px solid #cbd5e1', fontSize: 13 }}
+                >
+                  <option value="">-- Select Offering --</option>
+                  {academicOfferings.map(o => (
+                    <option key={o.id} value={o.id}>
+                      {o.subject_code} - {o.subject_name} ({o.department_code}, Sec {o.section_name}, Sem {o.semester_number})
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div style={{ marginBottom: 20 }}>
+                <label style={{ display: 'block', fontSize: 12.5, fontWeight: 600, color: '#334155', marginBottom: 4 }}>Student</label>
+                <select
+                  required
+                  value={enrollStudentId}
+                  onChange={e => setEnrollStudentId(e.target.value)}
+                  style={{ width: '100%', padding: '9px 12px', borderRadius: 8, border: '1px solid #cbd5e1', fontSize: 13 }}
+                >
+                  <option value="">-- Select Student --</option>
+                  {students.map(s => (
+                    <option key={s.id} value={s.id}>
+                      {s.name} ({s.usn || s.email})
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
+                <button
+                  type="button"
+                  onClick={() => setShowEnrollStudentModal(false)}
+                  style={{ padding: '8px 16px', borderRadius: 8, border: '1px solid #cbd5e1', background: '#fff', fontSize: 13, fontWeight: 600, cursor: 'pointer' }}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  style={{ padding: '8px 16px', borderRadius: 8, border: 'none', background: '#4f46e5', color: '#fff', fontSize: 13, fontWeight: 600, cursor: 'pointer' }}
+                >
+                  Enroll Student
+                </button>
+              </div>
+            </form>
+          </div>
+        )}
+
+        {/* ═════════════════════════════════════════════════════════════════ */}
+        {/* MODAL: ADD DEPARTMENT                                            */}
+        {/* ═════════════════════════════════════════════════════════════════ */}
+        {showDeptModal && (
+          <div style={{ position: 'fixed', inset: 0, background: 'rgba(15,23,42,0.6)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000, backdropFilter: 'blur(3px)' }}>
+            <form onSubmit={handleCreateDepartment} style={{ background: '#ffffff', borderRadius: 16, padding: 24, maxWidth: 440, width: '92%', boxShadow: '0 20px 25px -5px rgba(0,0,0,0.1)' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 16 }}>
+                <span style={{ fontSize: 22 }}>🏢</span>
+                <h3 style={{ fontSize: 17, fontWeight: 700, color: '#0f172a', margin: 0 }}>Add Academic Department</h3>
+              </div>
+
+              <div style={{ marginBottom: 14 }}>
+                <label style={{ display: 'block', fontSize: 12.5, fontWeight: 600, color: '#334155', marginBottom: 4 }}>Department Code</label>
+                <input
+                  type="text"
+                  required
+                  placeholder="e.g. CSE, ECE, ME"
+                  value={newDeptCode}
+                  onChange={e => setNewDeptCode(e.target.value)}
+                  style={{ width: '100%', padding: '9px 12px', borderRadius: 8, border: '1px solid #cbd5e1', fontSize: 13, textTransform: 'uppercase' }}
+                />
+              </div>
+
+              <div style={{ marginBottom: 20 }}>
+                <label style={{ display: 'block', fontSize: 12.5, fontWeight: 600, color: '#334155', marginBottom: 4 }}>Department Name</label>
+                <input
+                  type="text"
+                  required
+                  placeholder="e.g. Computer Science & Engineering"
+                  value={newDeptName}
+                  onChange={e => setNewDeptName(e.target.value)}
+                  style={{ width: '100%', padding: '9px 12px', borderRadius: 8, border: '1px solid #cbd5e1', fontSize: 13 }}
+                />
+              </div>
+
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
+                <button
+                  type="button"
+                  onClick={() => setShowDeptModal(false)}
+                  style={{ padding: '8px 16px', borderRadius: 8, border: '1px solid #cbd5e1', background: '#fff', fontSize: 13, fontWeight: 600, cursor: 'pointer' }}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  style={{ padding: '8px 16px', borderRadius: 8, border: 'none', background: '#4f46e5', color: '#fff', fontSize: 13, fontWeight: 600, cursor: 'pointer' }}
+                >
+                  Save Department
+                </button>
+              </div>
+            </form>
+          </div>
+        )}
+
+        {/* ═════════════════════════════════════════════════════════════════ */}
+        {/* MODAL: ADD SUBJECT                                               */}
+        {/* ═════════════════════════════════════════════════════════════════ */}
+        {showSubModal && (
+          <div style={{ position: 'fixed', inset: 0, background: 'rgba(15,23,42,0.6)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000, backdropFilter: 'blur(3px)' }}>
+            <form onSubmit={handleCreateSubject} style={{ background: '#ffffff', borderRadius: 16, padding: 24, maxWidth: 460, width: '92%', boxShadow: '0 20px 25px -5px rgba(0,0,0,0.1)' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 16 }}>
+                <span style={{ fontSize: 22 }}>📚</span>
+                <h3 style={{ fontSize: 17, fontWeight: 700, color: '#0f172a', margin: 0 }}>Add Subject / Course</h3>
+              </div>
+
+              <div style={{ marginBottom: 14 }}>
+                <label style={{ display: 'block', fontSize: 12.5, fontWeight: 600, color: '#334155', marginBottom: 4 }}>Subject Code</label>
+                <input
+                  type="text"
+                  required
+                  placeholder="e.g. 21CS51"
+                  value={newSubCode}
+                  onChange={e => setNewSubCode(e.target.value)}
+                  style={{ width: '100%', padding: '9px 12px', borderRadius: 8, border: '1px solid #cbd5e1', fontSize: 13, textTransform: 'uppercase' }}
+                />
+              </div>
+
+              <div style={{ marginBottom: 14 }}>
+                <label style={{ display: 'block', fontSize: 12.5, fontWeight: 600, color: '#334155', marginBottom: 4 }}>Subject Name</label>
+                <input
+                  type="text"
+                  required
+                  placeholder="e.g. Database Management Systems"
+                  value={newSubName}
+                  onChange={e => setNewSubName(e.target.value)}
+                  style={{ width: '100%', padding: '9px 12px', borderRadius: 8, border: '1px solid #cbd5e1', fontSize: 13 }}
+                />
+              </div>
+
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginBottom: 20 }}>
+                <div>
+                  <label style={{ display: 'block', fontSize: 12.5, fontWeight: 600, color: '#334155', marginBottom: 4 }}>Department</label>
+                  <select
+                    value={newSubDeptId}
+                    onChange={e => setNewSubDeptId(e.target.value)}
+                    style={{ width: '100%', padding: '9px 12px', borderRadius: 8, border: '1px solid #cbd5e1', fontSize: 13 }}
+                  >
+                    <option value="">General / Common</option>
+                    {academicDepartments.map(d => (
+                      <option key={d.id} value={d.id}>{d.code}</option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label style={{ display: 'block', fontSize: 12.5, fontWeight: 600, color: '#334155', marginBottom: 4 }}>Semester</label>
+                  <select
+                    value={newSubSem}
+                    onChange={e => setNewSubSem(Number(e.target.value))}
+                    style={{ width: '100%', padding: '9px 12px', borderRadius: 8, border: '1px solid #cbd5e1', fontSize: 13 }}
+                  >
+                    {[1, 2, 3, 4, 5, 6, 7, 8].map(s => (
+                      <option key={s} value={s}>Semester {s}</option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
+                <button
+                  type="button"
+                  onClick={() => setShowSubModal(false)}
+                  style={{ padding: '8px 16px', borderRadius: 8, border: '1px solid #cbd5e1', background: '#fff', fontSize: 13, fontWeight: 600, cursor: 'pointer' }}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  style={{ padding: '8px 16px', borderRadius: 8, border: 'none', background: '#4f46e5', color: '#fff', fontSize: 13, fontWeight: 600, cursor: 'pointer' }}
+                >
+                  Save Subject
+                </button>
+              </div>
+            </form>
+          </div>
+        )}
+
+        {/* ═════════════════════════════════════════════════════════════════ */}
+        {/* MODAL: ADD SECTION                                               */}
+        {/* ═════════════════════════════════════════════════════════════════ */}
+        {showSecModal && (
+          <div style={{ position: 'fixed', inset: 0, background: 'rgba(15,23,42,0.6)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000, backdropFilter: 'blur(3px)' }}>
+            <form onSubmit={handleCreateSection} style={{ background: '#ffffff', borderRadius: 16, padding: 24, maxWidth: 440, width: '92%', boxShadow: '0 20px 25px -5px rgba(0,0,0,0.1)' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 16 }}>
+                <span style={{ fontSize: 22 }}>🏷️</span>
+                <h3 style={{ fontSize: 17, fontWeight: 700, color: '#0f172a', margin: 0 }}>Add Class Section</h3>
+              </div>
+
+              <div style={{ marginBottom: 14 }}>
+                <label style={{ display: 'block', fontSize: 12.5, fontWeight: 600, color: '#334155', marginBottom: 4 }}>Department</label>
+                <select
+                  required
+                  value={newSecDeptId}
+                  onChange={e => setNewSecDeptId(e.target.value)}
+                  style={{ width: '100%', padding: '9px 12px', borderRadius: 8, border: '1px solid #cbd5e1', fontSize: 13 }}
+                >
+                  <option value="">-- Select Department --</option>
+                  {academicDepartments.map(d => (
+                    <option key={d.id} value={d.id}>{d.code} - {d.name}</option>
+                  ))}
+                </select>
+              </div>
+
+              <div style={{ marginBottom: 20 }}>
+                <label style={{ display: 'block', fontSize: 12.5, fontWeight: 600, color: '#334155', marginBottom: 4 }}>Section Name</label>
+                <input
+                  type="text"
+                  required
+                  placeholder="e.g. A, B, C"
+                  value={newSecName}
+                  onChange={e => setNewSecName(e.target.value)}
+                  style={{ width: '100%', padding: '9px 12px', borderRadius: 8, border: '1px solid #cbd5e1', fontSize: 13, textTransform: 'uppercase' }}
+                />
+              </div>
+
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
+                <button
+                  type="button"
+                  onClick={() => setShowSecModal(false)}
+                  style={{ padding: '8px 16px', borderRadius: 8, border: '1px solid #cbd5e1', background: '#fff', fontSize: 13, fontWeight: 600, cursor: 'pointer' }}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  style={{ padding: '8px 16px', borderRadius: 8, border: 'none', background: '#4f46e5', color: '#fff', fontSize: 13, fontWeight: 600, cursor: 'pointer' }}
+                >
+                  Save Section
+                </button>
+              </div>
+            </form>
+          </div>
+        )}
+
+        {/* ═════════════════════════════════════════════════════════════════ */}
+        {/* MODAL: ADD ACADEMIC YEAR                                         */}
+        {/* ═════════════════════════════════════════════════════════════════ */}
+        {showYearModal && (
+          <div style={{ position: 'fixed', inset: 0, background: 'rgba(15,23,42,0.6)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000, backdropFilter: 'blur(3px)' }}>
+            <form onSubmit={handleCreateYear} style={{ background: '#ffffff', borderRadius: 16, padding: 24, maxWidth: 440, width: '92%', boxShadow: '0 20px 25px -5px rgba(0,0,0,0.1)' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 16 }}>
+                <span style={{ fontSize: 22 }}>📅</span>
+                <h3 style={{ fontSize: 17, fontWeight: 700, color: '#0f172a', margin: 0 }}>Add Academic Year</h3>
+              </div>
+
+              <div style={{ marginBottom: 20 }}>
+                <label style={{ display: 'block', fontSize: 12.5, fontWeight: 600, color: '#334155', marginBottom: 4 }}>Academic Year Name</label>
+                <input
+                  type="text"
+                  required
+                  placeholder="e.g. 2025-2026"
+                  value={newYearName}
+                  onChange={e => setNewYearName(e.target.value)}
+                  style={{ width: '100%', padding: '9px 12px', borderRadius: 8, border: '1px solid #cbd5e1', fontSize: 13 }}
+                />
+              </div>
+
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
+                <button
+                  type="button"
+                  onClick={() => setShowYearModal(false)}
+                  style={{ padding: '8px 16px', borderRadius: 8, border: '1px solid #cbd5e1', background: '#fff', fontSize: 13, fontWeight: 600, cursor: 'pointer' }}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  style={{ padding: '8px 16px', borderRadius: 8, border: 'none', background: '#4f46e5', color: '#fff', fontSize: 13, fontWeight: 600, cursor: 'pointer' }}
+                >
+                  Save Academic Year
                 </button>
               </div>
             </form>

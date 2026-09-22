@@ -885,6 +885,7 @@ export const getTeacherStudents = (
     branch?: string
     semester?: number
     section?: string
+    offering_id?: string
     classification?: string
     min_score?: number
     max_score?: number
@@ -1452,6 +1453,91 @@ export const exportCohortAcademicReportJson = async (params?: {
   a.remove()
   window.URL.revokeObjectURL(url)
 }
+
+/**
+ * Phase 49: Download student 360° academic report as styled PDF file.
+ */
+export const exportStudentAcademicReportPdf = async (
+  studentId: string,
+  fromDate?: string,
+  toDate?: string
+): Promise<void> => {
+  const query = new URLSearchParams()
+  if (fromDate) query.append('from_date', fromDate)
+  if (toDate) query.append('to_date', toDate)
+  const qs = query.toString()
+  const token = localStorage.getItem('access_token') || sessionStorage.getItem('access_token')
+  const res = await fetch(`/api/v1/teacher/students/${studentId}/academic-report/pdf${qs ? `?${qs}` : ''}`, {
+    headers: {
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
+  })
+  if (!res.ok) {
+    const errorData = await res.json().catch(() => ({}))
+    throw new Error(errorData.detail || 'Failed to download student PDF report')
+  }
+  const blob = await res.blob()
+  const disposition = res.headers.get('Content-Disposition')
+  let filename = `academic_report_${studentId}.pdf`
+  if (disposition && disposition.includes('filename=')) {
+    filename = disposition.split('filename=')[1].replace(/"/g, '').trim()
+  }
+  const url = window.URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = filename
+  document.body.appendChild(a)
+  a.click()
+  a.remove()
+  window.URL.revokeObjectURL(url)
+}
+
+/**
+ * Phase 49: Download institution cohort academic report as styled PDF file.
+ */
+export const exportCohortAcademicReportPdf = async (params?: {
+  branch?: string
+  semester?: number
+  section?: string
+  classification?: string
+  from_date?: string
+  to_date?: string
+}): Promise<void> => {
+  const query = new URLSearchParams()
+  if (params) {
+    Object.entries(params).forEach(([key, val]) => {
+      if (val !== undefined && val !== null && val !== '') {
+        query.append(key, String(val))
+      }
+    })
+  }
+  const qs = query.toString()
+  const token = localStorage.getItem('access_token') || sessionStorage.getItem('access_token')
+  const res = await fetch(`/api/v1/teacher/reports/cohort/pdf${qs ? `?${qs}` : ''}`, {
+    headers: {
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
+  })
+  if (!res.ok) {
+    const errorData = await res.json().catch(() => ({}))
+    throw new Error(errorData.detail || 'Failed to download cohort PDF report')
+  }
+  const blob = await res.blob()
+  const disposition = res.headers.get('Content-Disposition')
+  let filename = `cohort_report.pdf`
+  if (disposition && disposition.includes('filename=')) {
+    filename = disposition.split('filename=')[1].replace(/"/g, '').trim()
+  }
+  const url = window.URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = filename
+  document.body.appendChild(a)
+  a.click()
+  a.remove()
+  window.URL.revokeObjectURL(url)
+}
+
 
 
 // ---------------------------------------------------------------------------
@@ -2100,6 +2186,274 @@ export async function fetchMyActivities(): Promise<StudentActivityItem[]> {
     return []
   }
 }
+
+// ─── Phase 50: Teacher-Class-Subject Assignment & Academic Structure ───────────
+
+export interface TeacherAssignedOfferingItem {
+  assignment_id: string
+  offering_id: string
+  department_code: string
+  department_name: string
+  academic_year: string
+  semester_number: number
+  semester_name: string
+  section_name: string
+  subject_code: string
+  subject_name: string
+  role_description?: string
+  enrolled_students_count: number
+  assigned_at: string
+}
+
+export interface TeacherAssignedOfferingsResponse {
+  teacher_id: string
+  total_assignments: number
+  assignments: TeacherAssignedOfferingItem[]
+}
+
+/**
+ * GET /teacher/assignments
+ * Fetch active teaching assignments for the current teacher with enrolled counts.
+ */
+export const getTeacherAssignments = (): Promise<TeacherAssignedOfferingsResponse> =>
+  apiFetch<TeacherAssignedOfferingsResponse>('/teacher/assignments')
+
+export interface DepartmentItem {
+  id: string
+  college_id: string
+  code: string
+  name: string
+  is_active: boolean
+  created_at: string
+  updated_at: string
+}
+
+export interface AcademicYearItem {
+  id: string
+  college_id: string
+  name: string
+  start_date?: string
+  end_date?: string
+  is_active: boolean
+  created_at: string
+  updated_at: string
+}
+
+export interface AcademicSemesterItem {
+  id: string
+  college_id: string
+  semester_number: number
+  name: string
+  is_active: boolean
+  created_at: string
+  updated_at: string
+}
+
+export interface AcademicSectionItem {
+  id: string
+  college_id: string
+  department_id: string
+  name: string
+  is_active: boolean
+  created_at: string
+  updated_at: string
+}
+
+export interface SubjectItem {
+  id: string
+  college_id: string
+  department_id?: string
+  code: string
+  name: string
+  semester_number?: number
+  is_active: boolean
+  created_at: string
+  updated_at: string
+}
+
+export interface ClassOfferingDetailItem {
+  id: string
+  college_id: string
+  department_id: string
+  department_code: string
+  department_name: string
+  academic_year_id: string
+  academic_year_name: string
+  semester_id: string
+  semester_number: number
+  semester_name: string
+  section_id: string
+  section_name: string
+  subject_id: string
+  subject_code: string
+  subject_name: string
+  is_active: boolean
+  enrolled_students_count: number
+  assigned_teachers_count: number
+  created_at: string
+}
+
+export interface StudentEnrollmentItem {
+  id: string
+  college_id: string
+  student_id: string
+  student_name?: string
+  student_usn?: string
+  offering_id: string
+  enrollment_status: string
+  is_active: boolean
+  enrolled_at: string
+  created_at: string
+}
+
+export interface TeacherAssignmentItem {
+  id: string
+  college_id: string
+  teacher_id: string
+  teacher_name?: string
+  teacher_email?: string
+  offering_id: string
+  role_description?: string
+  is_active: boolean
+  assigned_at: string
+  created_at: string
+}
+
+// Admin Academic APIs
+
+export const getAdminDepartments = (collegeId?: string): Promise<DepartmentItem[]> =>
+  apiFetch<DepartmentItem[]>(`/admin/academic/departments${collegeId ? `?college_id=${collegeId}` : ''}`)
+
+export const createAdminDepartment = (data: { code: string; name: string; college_id?: string }): Promise<DepartmentItem> =>
+  apiFetch<DepartmentItem>('/admin/academic/departments', {
+    method: 'POST',
+    body: JSON.stringify(data),
+  })
+
+export const getAdminAcademicYears = (collegeId?: string): Promise<AcademicYearItem[]> =>
+  apiFetch<AcademicYearItem[]>(`/admin/academic/years${collegeId ? `?college_id=${collegeId}` : ''}`)
+
+export const createAdminAcademicYear = (data: { name: string; start_date?: string; end_date?: string; college_id?: string }): Promise<AcademicYearItem> =>
+  apiFetch<AcademicYearItem>('/admin/academic/years', {
+    method: 'POST',
+    body: JSON.stringify(data),
+  })
+
+export const getAdminSemesters = (collegeId?: string): Promise<AcademicSemesterItem[]> =>
+  apiFetch<AcademicSemesterItem[]>(`/admin/academic/semesters${collegeId ? `?college_id=${collegeId}` : ''}`)
+
+export const getAdminSections = (deptId?: string, collegeId?: string): Promise<AcademicSectionItem[]> => {
+  const query = new URLSearchParams()
+  if (deptId) query.append('department_id', deptId)
+  if (collegeId) query.append('college_id', collegeId)
+  const qs = query.toString()
+  return apiFetch<AcademicSectionItem[]>(`/admin/academic/sections${qs ? `?${qs}` : ''}`)
+}
+
+export const createAdminSection = (data: { department_id: string; name: string; college_id?: string }): Promise<AcademicSectionItem> =>
+  apiFetch<AcademicSectionItem>('/admin/academic/sections', {
+    method: 'POST',
+    body: JSON.stringify(data),
+  })
+
+export const getAdminSubjects = (deptId?: string, semNum?: number, collegeId?: string): Promise<SubjectItem[]> => {
+  const query = new URLSearchParams()
+  if (deptId) query.append('department_id', deptId)
+  if (semNum) query.append('semester_number', String(semNum))
+  if (collegeId) query.append('college_id', collegeId)
+  const qs = query.toString()
+  return apiFetch<SubjectItem[]>(`/admin/academic/subjects${qs ? `?${qs}` : ''}`)
+}
+
+export const createAdminSubject = (data: { code: string; name: string; department_id?: string; semester_number?: number; college_id?: string }): Promise<SubjectItem> =>
+  apiFetch<SubjectItem>('/admin/academic/subjects', {
+    method: 'POST',
+    body: JSON.stringify(data),
+  })
+
+export const getAdminOfferings = (filters?: {
+  department_id?: string
+  academic_year_id?: string
+  semester_id?: string
+  section_id?: string
+  subject_id?: string
+  college_id?: string
+}): Promise<ClassOfferingDetailItem[]> => {
+  const query = new URLSearchParams()
+  if (filters) {
+    Object.entries(filters).forEach(([k, v]) => {
+      if (v) query.append(k, v)
+    })
+  }
+  const qs = query.toString()
+  return apiFetch<ClassOfferingDetailItem[]>(`/admin/academic/offerings${qs ? `?${qs}` : ''}`)
+}
+
+export const createAdminOffering = (data: {
+  department_id: string
+  academic_year_id: string
+  semester_id: string
+  section_id: string
+  subject_id: string
+  college_id?: string
+}): Promise<ClassOfferingDetailItem> =>
+  apiFetch<ClassOfferingDetailItem>('/admin/academic/offerings', {
+    method: 'POST',
+    body: JSON.stringify(data),
+  })
+
+export const getAdminEnrollments = (filters?: {
+  offering_id?: string
+  student_id?: string
+  college_id?: string
+}): Promise<StudentEnrollmentItem[]> => {
+  const query = new URLSearchParams()
+  if (filters) {
+    Object.entries(filters).forEach(([k, v]) => {
+      if (v) query.append(k, v)
+    })
+  }
+  const qs = query.toString()
+  return apiFetch<StudentEnrollmentItem[]>(`/admin/academic/enrollments${qs ? `?${qs}` : ''}`)
+}
+
+export const createAdminEnrollment = (data: { student_id: string; offering_id: string }): Promise<StudentEnrollmentItem> =>
+  apiFetch<StudentEnrollmentItem>('/admin/academic/enrollments', {
+    method: 'POST',
+    body: JSON.stringify(data),
+  })
+
+export const createAdminBulkEnrollment = (data: { offering_id: string; student_ids: string[] }): Promise<StudentEnrollmentItem[]> =>
+  apiFetch<StudentEnrollmentItem[]>('/admin/academic/enrollments/bulk', {
+    method: 'POST',
+    body: JSON.stringify(data),
+  })
+
+export const getAdminTeacherAssignments = (filters?: {
+  offering_id?: string
+  teacher_id?: string
+  college_id?: string
+}): Promise<TeacherAssignmentItem[]> => {
+  const query = new URLSearchParams()
+  if (filters) {
+    Object.entries(filters).forEach(([k, v]) => {
+      if (v) query.append(k, v)
+    })
+  }
+  const qs = query.toString()
+  return apiFetch<TeacherAssignmentItem[]>(`/admin/academic/teacher-assignments${qs ? `?${qs}` : ''}`)
+}
+
+export const createAdminTeacherAssignment = (data: {
+  teacher_id: string
+  offering_id: string
+  role_description?: string
+}): Promise<TeacherAssignmentItem> =>
+  apiFetch<TeacherAssignmentItem>('/admin/academic/teacher-assignments', {
+    method: 'POST',
+    body: JSON.stringify(data),
+  })
+
 
 
 

@@ -27,6 +27,11 @@ from fastapi import HTTPException, status
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session, joinedload
 
+from app.api.academic.assignment_service import (
+    get_teacher_assigned_student_ids,
+    verify_teacher_offering_access,
+    verify_teacher_student_access,
+)
 from app.api.auth.dependencies import verify_student_access
 from app.api.student.services import get_student_by_user_id, list_students_by_college
 from app.api.students.classification_service import classify_learner
@@ -34,6 +39,7 @@ from app.api.students.gap_service import detect_learning_gaps
 from app.api.students.performance_service import build_performance_profile
 from app.api.students.recommendation_service import generate_recommendations
 from app.core.roles import UserRole
+from app.database.models.academic_assignment import StudentEnrollment
 from app.database.models.institution import Institution
 from app.database.models.student_profile import StudentProfile
 from app.database.models.user import User
@@ -115,6 +121,19 @@ def get_teacher_dashboard_summary(
         students: List[User] = list(db.execute(stmt).scalars().all())
         inst_name = "Global Institution Overview"
         inst_id_str = None
+    elif current_user.role == UserRole.TEACHER:
+        assigned_student_ids = get_teacher_assigned_student_ids(db, current_user)
+        if not assigned_student_ids:
+            students = []
+        else:
+            college_students = list_students_by_college(db, college_id)
+            students = [s for s in college_students if s.id in assigned_student_ids]
+        inst_name = (
+            current_user.institution.name
+            if getattr(current_user, "institution", None)
+            else "Affiliated Institution"
+        )
+        inst_id_str = str(college_id) if college_id else None
     else:
         students = list_students_by_college(db, college_id)
         inst_name = (
@@ -297,6 +316,7 @@ def list_teacher_students(
     branch: Optional[str] = None,
     semester: Optional[int] = None,
     section: Optional[str] = None,
+    offering_id: Optional[uuid.UUID] = None,
     classification: Optional[str] = None,
     min_score: Optional[float] = None,
     max_score: Optional[float] = None,
@@ -307,7 +327,7 @@ def list_teacher_students(
 ) -> TeacherStudentListResponse:
     """
     Query and return an institution-scoped student list with academic intelligence.
-    Search and academic filters are strictly bound to the caller's college.
+    For TEACHER role, strictly scoped to students in assigned class offerings.
     """
     college_id = _get_authorized_college_id(current_user)
 
@@ -319,8 +339,25 @@ def list_teacher_students(
             .order_by(User.created_at.desc())
         )
         candidates: List[User] = list(db.execute(stmt).scalars().all())
+    elif current_user.role == UserRole.TEACHER:
+        assigned_student_ids = get_teacher_assigned_student_ids(db, current_user)
+        if not assigned_student_ids:
+            candidates = []
+        else:
+            college_students = list_students_by_college(db, college_id)
+            candidates = [s for s in college_students if s.id in assigned_student_ids]
     else:
         candidates = list_students_by_college(db, college_id)
+
+    # Optional filter by specific class offering
+    if offering_id is not None:
+        verify_teacher_offering_access(db, current_user, offering_id)
+        stmt = select(StudentEnrollment.student_id).where(
+            StudentEnrollment.offering_id == offering_id,
+            StudentEnrollment.is_active.is_(True),
+        )
+        offering_student_ids = set(db.execute(stmt).scalars().all())
+        candidates = [s for s in candidates if s.id in offering_student_ids]
 
     total_in_scope = len(candidates)
 
@@ -453,11 +490,12 @@ def get_teacher_student_detail(
             detail="Student not found.",
         )
 
-    # Strictly enforce institution boundary and role permissions
-    verify_student_access(
+    # Strictly enforce institution boundary and granular teacher assignment scope
+    verify_teacher_student_access(
+        db=db,
         current_user=current_user,
-        target_student_user_id=target_student.id,
-        target_student_college_id=target_student.college_id,
+        student_user_id=target_student.id,
+        student_college_id=target_student.college_id,
     )
 
     now_iso = datetime.now(timezone.utc).isoformat()

@@ -19,6 +19,10 @@ from fastapi import HTTPException, status
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session, joinedload
 
+from app.api.academic.assignment_service import (
+    get_teacher_assigned_student_ids,
+    verify_teacher_student_access,
+)
 from app.api.student.services import get_student_by_user_id
 from app.api.students.performance_service import get_attempts_for_student
 from app.api.teacher.service import _get_authorized_college_id
@@ -143,16 +147,14 @@ def create_faculty_intervention(
             detail=f"Student with ID '{student_id}' not found.",
         )
 
-    # Institution boundary enforcement
-    if current_user.role != UserRole.SUPER_ADMIN:
-        auth_college_id = _get_authorized_college_id(current_user)
-        if student_user.college_id and student_user.college_id != auth_college_id:
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail="Access forbidden: student belongs to another institution.",
-            )
-    else:
-        auth_college_id = student_user.college_id
+    # Strictly enforce institution boundary and granular teacher assignment scope
+    verify_teacher_student_access(
+        db=db,
+        current_user=current_user,
+        student_user_id=student_user.id,
+        student_college_id=student_user.college_id,
+    )
+    auth_college_id = current_user.college_id if current_user.role != UserRole.SUPER_ADMIN else student_user.college_id
 
     # Duplicate active intervention check
     active_statuses = [
@@ -231,14 +233,13 @@ def update_faculty_intervention(
             detail=f"Intervention with ID '{intervention_id}' not found.",
         )
 
-    # Scoping check
-    if current_user.role != UserRole.SUPER_ADMIN:
-        auth_college_id = _get_authorized_college_id(current_user)
-        if intervention.college_id and intervention.college_id != auth_college_id:
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail="Access forbidden: intervention belongs to another institution.",
-            )
+    # Strictly enforce institution boundary and granular teacher assignment scope
+    verify_teacher_student_access(
+        db=db,
+        current_user=current_user,
+        student_user_id=intervention.student_id,
+        student_college_id=intervention.college_id,
+    )
 
     now = datetime.now(timezone.utc)
 
@@ -295,13 +296,12 @@ def get_student_intervention_history(
             detail=f"Student with ID '{student_id}' not found.",
         )
 
-    if current_user.role != UserRole.SUPER_ADMIN:
-        auth_college_id = _get_authorized_college_id(current_user)
-        if student_user.college_id and student_user.college_id != auth_college_id:
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail="Access forbidden: student belongs to another institution.",
-            )
+    verify_teacher_student_access(
+        db=db,
+        current_user=current_user,
+        student_user_id=student_user.id,
+        student_college_id=student_user.college_id,
+    )
 
     query = (
         select(FacultyIntervention)
@@ -363,7 +363,23 @@ def get_institution_intervention_history(
         .outerjoin(StudentProfile, User.id == StudentProfile.user_id)
     )
 
-    if current_user.role != UserRole.SUPER_ADMIN:
+    if current_user.role == UserRole.TEACHER:
+        auth_college_id = _get_authorized_college_id(current_user)
+        inst_id_str = str(auth_college_id)
+        assigned_student_ids = get_teacher_assigned_student_ids(db, current_user)
+        if not assigned_student_ids:
+            return InstitutionInterventionHistoryResponse(
+                institution_id=inst_id_str,
+                total_interventions=0,
+                interventions=[],
+                limit=limit,
+                offset=offset,
+            )
+        query = query.where(
+            FacultyIntervention.college_id == auth_college_id,
+            FacultyIntervention.student_id.in_(assigned_student_ids),
+        )
+    elif current_user.role != UserRole.SUPER_ADMIN:
         auth_college_id = _get_authorized_college_id(current_user)
         query = query.where(FacultyIntervention.college_id == auth_college_id)
         inst_id_str = str(auth_college_id)
@@ -438,14 +454,13 @@ def calculate_student_intervention_outcomes(
             detail=f"Student with ID '{student_id}' not found.",
         )
 
-    # Institution scoping check
-    if current_user.role != UserRole.SUPER_ADMIN:
-        auth_college_id = _get_authorized_college_id(current_user)
-        if student_user.college_id and student_user.college_id != auth_college_id:
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail="Access forbidden: student belongs to another institution.",
-            )
+    # Institution and teacher assignment scope check
+    verify_teacher_student_access(
+        db=db,
+        current_user=current_user,
+        student_user_id=student_user.id,
+        student_college_id=student_user.college_id,
+    )
 
     sp = getattr(student_user, "student_profile", None)
     usn = sp.usn if sp and sp.usn else "N/A"
@@ -686,7 +701,22 @@ def get_faculty_tracking_kpis(
     Calculate institution-scoped intervention tracking KPIs for the faculty dashboard.
     """
     query = select(FacultyIntervention)
-    if current_user.role != UserRole.SUPER_ADMIN:
+    if current_user.role == UserRole.TEACHER:
+        auth_college_id = _get_authorized_college_id(current_user)
+        assigned_student_ids = get_teacher_assigned_student_ids(db, current_user)
+        if not assigned_student_ids:
+            return FacultyTrackingKpisResponse(
+                active_interventions_count=0,
+                completed_count=0,
+                students_improved_count=0,
+                students_requiring_followup_count=0,
+                insufficient_followup_count=0,
+            )
+        query = query.where(
+            FacultyIntervention.college_id == auth_college_id,
+            FacultyIntervention.student_id.in_(assigned_student_ids),
+        )
+    elif current_user.role != UserRole.SUPER_ADMIN:
         auth_college_id = _get_authorized_college_id(current_user)
         query = query.where(FacultyIntervention.college_id == auth_college_id)
 

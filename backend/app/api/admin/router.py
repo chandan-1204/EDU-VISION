@@ -22,6 +22,7 @@ from app.api.admin.service import (
     update_teacher_status,
     update_user_status,
 )
+from app.api.admin.academic_router import academic_router
 from app.api.admin.analytics_service import (
     get_academic_activity,
     get_analytics_overview,
@@ -63,6 +64,9 @@ router = APIRouter(
     prefix="/admin",
     tags=["Admin"],
 )
+
+# Phase 50 — Normalized Academic Structure & Assignment Router
+router.include_router(academic_router)
 
 
 # ---------------------------------------------------------------------------

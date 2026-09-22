@@ -8,6 +8,16 @@ from .student_profile import StudentProfile
 from .evaluation_attempt import EvaluationAttempt
 from .faculty_intervention import FacultyIntervention
 from .notification import Notification
+from .academic_assignment import (
+    Department,
+    AcademicYear,
+    AcademicSemester,
+    AcademicSection,
+    Subject,
+    ClassOffering,
+    StudentEnrollment,
+    TeacherAssignment,
+)
 
 __all__ = [
     "User",
@@ -21,4 +31,12 @@ __all__ = [
     "EvaluationAttempt",
     "FacultyIntervention",
     "Notification",
+    "Department",
+    "AcademicYear",
+    "AcademicSemester",
+    "AcademicSection",
+    "Subject",
+    "ClassOffering",
+    "StudentEnrollment",
+    "TeacherAssignment",
 ]

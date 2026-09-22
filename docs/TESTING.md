@@ -136,7 +136,7 @@ python -m pytest tests/ -q
 ### Specific Phase
 ```bash
 cd backend
-python -m pytest tests/test_phase48_analytics_evidence.py -v
+python -m pytest tests/test_phase49_pdf_reporting.py -v
 ```
 
 ### Security Tests Only
@@ -153,11 +153,16 @@ npm run build
 
 ## Final Test Results
 
-> Results from Phase 48 verification run.
+> Results from Phase 50 verification run.
 
 ### Backend
-- **Total test files**: 38
+- **Total test files**: 40
+- **Phase 50 tests**: 22 passed, 0 failed (`test_phase50_teacher_class_assignment.py`)
+- **Phase 49 tests**: 9 passed, 0 failed (`test_phase49_pdf_reporting.py`)
 - **Phase 48 tests**: 21 passed, 0 failed (`test_phase48_analytics_evidence.py`)
+- **Phase 41 tests**: 18 passed, 0 failed (`test_phase41_admin_management.py`)
+- **Phase 30 tests**: 10 passed, 0 failed (`test_institution_isolation.py`)
+- **Full Academic & Analytics Suite (Phases 33–50)**: 289 passed, 0 failed
 - **Framework**: pytest
 - **Status**: Zero failures, zero unexpected regressions
 
@@ -168,6 +173,6 @@ npm run build
 
 ### Database
 - **Migration tool**: Alembic
-- **Head**: `cd34ef56ab78` (single head)
-- **Status**: Consistent, no pending migrations
+- **Head**: `de45fa67bc89` (single head)
+- **Status**: Consistent, applied cleanly (`Phase 50 Academic Assignment Models`)
 

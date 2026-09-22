@@ -22,6 +22,14 @@ if TYPE_CHECKING:
     from app.database.models.student_profile import StudentProfile
     from app.database.models.teacher_profile import TeacherProfile
     from app.database.models.user import User
+    from app.database.models.academic_assignment import (
+        Department,
+        AcademicYear,
+        AcademicSemester,
+        AcademicSection,
+        Subject,
+        ClassOffering,
+    )
 
 
 class Institution(Base):
@@ -114,6 +122,42 @@ class Institution(Base):
     documents: Mapped[List["Document"]] = relationship(
         "Document",
         back_populates="institution",
+    )
+
+    departments: Mapped[List["Department"]] = relationship(
+        "Department",
+        back_populates="institution",
+        cascade="all, delete-orphan",
+    )
+
+    academic_years: Mapped[List["AcademicYear"]] = relationship(
+        "AcademicYear",
+        back_populates="institution",
+        cascade="all, delete-orphan",
+    )
+
+    academic_semesters: Mapped[List["AcademicSemester"]] = relationship(
+        "AcademicSemester",
+        back_populates="institution",
+        cascade="all, delete-orphan",
+    )
+
+    academic_sections: Mapped[List["AcademicSection"]] = relationship(
+        "AcademicSection",
+        back_populates="institution",
+        cascade="all, delete-orphan",
+    )
+
+    academic_subjects: Mapped[List["Subject"]] = relationship(
+        "Subject",
+        back_populates="institution",
+        cascade="all, delete-orphan",
+    )
+
+    class_offerings: Mapped[List["ClassOffering"]] = relationship(
+        "ClassOffering",
+        back_populates="institution",
+        cascade="all, delete-orphan",
     )
 
     # -----------------------------------------------------------------

@@ -28,6 +28,10 @@ from fastapi import HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session, joinedload
 
+from app.api.academic.assignment_service import (
+    get_teacher_assigned_student_ids,
+    verify_teacher_student_access,
+)
 from app.api.auth.dependencies import verify_student_access
 from app.api.student.services import get_student_by_user_id, list_students_by_college
 from app.api.students.classification_service import classify_learner
@@ -367,11 +371,12 @@ def get_student_interventions_dossier(
             detail="Student not found.",
         )
 
-    # Strictly enforce institution boundary
-    verify_student_access(
+    # Strictly enforce institution boundary and granular teacher assignment scope
+    verify_teacher_student_access(
+        db=db,
         current_user=current_user,
-        target_student_user_id=target_student.id,
-        target_student_college_id=target_student.college_id,
+        student_user_id=target_student.id,
+        student_college_id=target_student.college_id,
     )
 
     interventions = derive_student_interventions(db, target_student)
@@ -425,6 +430,19 @@ def get_cohort_interventions(
         students: List[User] = list(db.execute(stmt).scalars().all())
         inst_name = "Global System Overview"
         inst_id_str = None
+    elif current_user.role == UserRole.TEACHER:
+        assigned_student_ids = get_teacher_assigned_student_ids(db, current_user)
+        if not assigned_student_ids:
+            students = []
+        else:
+            college_students = list_students_by_college(db, college_id)
+            students = [s for s in college_students if s.id in assigned_student_ids]
+        inst_name = (
+            current_user.institution.name
+            if getattr(current_user, "institution", None)
+            else "Affiliated Institution"
+        )
+        inst_id_str = str(college_id) if college_id else None
     else:
         students = list_students_by_college(db, college_id)
         inst_name = (

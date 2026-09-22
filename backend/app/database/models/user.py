@@ -23,6 +23,10 @@ if TYPE_CHECKING:
     from app.database.models.student_profile import StudentProfile
     from app.database.models.teacher_profile import TeacherProfile
     from app.database.models.evaluation_attempt import EvaluationAttempt
+    from app.database.models.academic_assignment import (
+        StudentEnrollment,
+        TeacherAssignment,
+    )
 
 
 __all__ = ["User"]
@@ -173,6 +177,18 @@ class User(Base):
         back_populates="student",
         cascade="all, delete-orphan",
         order_by="EvaluationAttempt.submitted_at.desc()",
+    )
+
+    student_enrollments: Mapped[list["StudentEnrollment"]] = relationship(
+        "StudentEnrollment",
+        back_populates="student",
+        cascade="all, delete-orphan",
+    )
+
+    teacher_assignments: Mapped[list["TeacherAssignment"]] = relationship(
+        "TeacherAssignment",
+        back_populates="teacher",
+        cascade="all, delete-orphan",
     )
 
     # -----------------------------------------------------------------

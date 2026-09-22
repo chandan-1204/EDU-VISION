@@ -21,6 +21,10 @@ from fastapi import HTTPException, Response, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.api.academic.assignment_service import (
+    get_teacher_assigned_student_ids,
+    verify_teacher_student_access,
+)
 from app.api.auth.dependencies import verify_student_access
 from app.api.student.services import get_student_by_user_id, list_students_by_college
 from app.api.students.classification_service import classify_learner
@@ -141,16 +145,14 @@ def generate_student_academic_report(
             detail=f"Student with ID '{student_id}' not found.",
         )
 
-    # Institution Scoping Check
-    if current_user.role != UserRole.SUPER_ADMIN:
-        auth_college_id = _get_authorized_college_id(current_user)
-        if student_user.college_id and student_user.college_id != auth_college_id:
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail="Access forbidden: student belongs to another institution.",
-            )
-    else:
-        auth_college_id = student_user.college_id
+    # Granular academic assignment and institution scoping check
+    verify_teacher_student_access(
+        db=db,
+        current_user=current_user,
+        student_user_id=student_user.id,
+        student_college_id=student_user.college_id,
+    )
+    auth_college_id = current_user.college_id if current_user.role != UserRole.SUPER_ADMIN else student_user.college_id
 
     # Parse reporting period
     from_dt = _parse_iso_date(from_date)
@@ -424,7 +426,15 @@ def generate_cohort_academic_report(
     )
 
     # 1. Fetch institution students
-    all_students = list_students_by_college(db, auth_college_id) if auth_college_id else []
+    if current_user.role == UserRole.TEACHER:
+        assigned_student_ids = get_teacher_assigned_student_ids(db, current_user)
+        if not assigned_student_ids:
+            all_students = []
+        else:
+            college_students = list_students_by_college(db, auth_college_id) if auth_college_id else []
+            all_students = [s for s in college_students if s.id in assigned_student_ids]
+    else:
+        all_students = list_students_by_college(db, auth_college_id) if auth_college_id else []
 
     # 2. Filter students by branch, semester, section
     filtered_students = []
@@ -684,3 +694,50 @@ def export_cohort_academic_report(
             "Cache-Control": "no-cache, no-store, must-revalidate",
         },
     )
+
+
+# ---------------------------------------------------------------------------
+# 4. Export Handlers (PDF — Phase 49)
+# ---------------------------------------------------------------------------
+
+def export_student_academic_report_pdf(
+    report: StudentAcademicReportResponse,
+) -> Response:
+    """Generate downloadable formatted PDF for a student 360° academic report."""
+    from app.api.teacher.pdf_report_service import build_student_academic_pdf
+
+    safe_usn = _sanitize_filename(report.student_identity.usn or "student")
+    ts = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
+    filename = f"academic_report_{safe_usn}_{ts}.pdf"
+
+    pdf_bytes = build_student_academic_pdf(report)
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={
+            "Content-Disposition": f'attachment; filename="{filename}"',
+            "Cache-Control": "no-cache, no-store, must-revalidate",
+        },
+    )
+
+
+def export_cohort_academic_report_pdf(
+    report: CohortAcademicReportResponse,
+) -> Response:
+    """Generate downloadable formatted PDF for an institution cohort report."""
+    from app.api.teacher.pdf_report_service import build_cohort_academic_pdf
+
+    safe_inst = _sanitize_filename(report.institution_name or "cohort")
+    ts = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
+    filename = f"cohort_report_{safe_inst}_{ts}.pdf"
+
+    pdf_bytes = build_cohort_academic_pdf(report)
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={
+            "Content-Disposition": f'attachment; filename="{filename}"',
+            "Cache-Control": "no-cache, no-store, must-revalidate",
+        },
+    )
+
