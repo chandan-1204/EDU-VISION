@@ -213,7 +213,49 @@ class Document(Base):
     total_chunks: Mapped[int | None] = mapped_column(
         Integer,
         nullable=True,
-        comment="Number of chunks indexed in ChromaDB.",
+        comment="Number of chunks indexed in vector store.",
+    )
+
+    # ---------------------------------------------------------------
+    # Storage & Integrity Metadata (Phase 52)
+    # ---------------------------------------------------------------
+
+    storage_backend: Mapped[str] = mapped_column(
+        String(50),
+        nullable=False,
+        default="local",
+        server_default="local",
+        comment="Storage backend: local or s3.",
+    )
+
+    storage_key: Mapped[str | None] = mapped_column(
+        Text,
+        nullable=True,
+        index=True,
+        comment="Deterministic multi-tenant object storage key.",
+    )
+
+    checksum: Mapped[str | None] = mapped_column(
+        String(64),
+        nullable=True,
+        index=True,
+        comment="SHA-256 integrity checksum hex string.",
+    )
+
+    storage_status: Mapped[str] = mapped_column(
+        String(50),
+        nullable=False,
+        default="STORED",
+        server_default="STORED",
+        comment="Storage lifecycle status: UPLOADING, STORED, MIGRATED, FAILED.",
+    )
+
+    processing_status: Mapped[str] = mapped_column(
+        String(50),
+        nullable=False,
+        default="READY",
+        server_default="READY",
+        comment="Document processing status: PENDING, PROCESSING, READY, FAILED.",
     )
 
     # ---------------------------------------------------------------

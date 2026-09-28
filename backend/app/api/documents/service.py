@@ -274,16 +274,42 @@ class DocumentService:
                 detail="You are not authorized to delete this resource.",
             )
 
-        # 1. Delete ChromaDB vector store chunks
+        # 1. Delete vector store chunks (Chroma or PGVector)
         vector_store = VectorStore()
         vector_store.delete_document(document.id)
 
-        # 2. Delete physical PDF file if present
+        # 2. Delete from FileStorage (local or S3)
+        from app.core.storage import get_file_storage
+        storage = get_file_storage()
+
+        if document.storage_key:
+            try:
+                storage.delete(document.storage_key)
+            except Exception:
+                pass
+
+        if document.college_id:
+            try:
+                prefix = f"institutions/{document.college_id}/documents/{document.id}/"
+                storage.delete_prefix(prefix)
+            except Exception:
+                pass
+
+        # Legacy physical PDF file if present
         if document.file_path:
             file_path = Path(document.file_path)
             try:
                 if file_path.exists():
                     file_path.unlink()
+            except OSError:
+                pass
+
+        # Legacy diagram directory cleanup
+        diagram_dir = Path("uploads/diagrams") / str(document.id)
+        if diagram_dir.exists() and diagram_dir.is_dir():
+            import shutil
+            try:
+                shutil.rmtree(diagram_dir)
             except OSError:
                 pass
 

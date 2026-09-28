@@ -27,6 +27,7 @@ if TYPE_CHECKING:
         StudentEnrollment,
         TeacherAssignment,
     )
+    from app.database.models.external_identity import ExternalIdentity
 
 
 __all__ = ["User"]
@@ -188,6 +189,12 @@ class User(Base):
     teacher_assignments: Mapped[list["TeacherAssignment"]] = relationship(
         "TeacherAssignment",
         back_populates="teacher",
+        cascade="all, delete-orphan",
+    )
+
+    external_identities: Mapped[list["ExternalIdentity"]] = relationship(
+        "ExternalIdentity",
+        back_populates="user",
         cascade="all, delete-orphan",
     )
 

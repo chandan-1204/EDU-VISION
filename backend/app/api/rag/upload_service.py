@@ -27,18 +27,21 @@ from uuid import UUID
 from fastapi import HTTPException, UploadFile, status
 from sqlalchemy.orm import Session
 
+import hashlib
 from app.ai.embedder import Embedder
 from app.ai.loader import load_pdf
 from app.ai.splitter import DocumentSplitter
 from app.ai.vector_store import VectorStore
 from app.api.rag.upload_schema import UploadResponse
 from app.core.config import settings
+from app.core.storage import (
+    build_document_storage_key,
+    get_file_storage,
+)
 from app.database.models.user import User
 from app.database.repositories.document_repository import create_document
 
 logger = logging.getLogger(__name__)
-
-UPLOAD_DIR = Path("uploads/pdfs")
 
 DANGEROUS_EXTENSIONS = {
     ".exe", ".bat", ".cmd", ".sh", ".py", ".js", ".php", ".jsp",
@@ -52,10 +55,6 @@ class UploadService:
     """
 
     def __init__(self) -> None:
-        UPLOAD_DIR.mkdir(
-            parents=True,
-            exist_ok=True,
-        )
         self.splitter = DocumentSplitter()
         self.embedder = Embedder()
         self.vector_store = VectorStore()
@@ -123,16 +122,13 @@ class UploadService:
         if not clean_basename or clean_basename.lower() == ".pdf":
             clean_basename = f"document_{uuid.uuid4().hex[:8]}.pdf"
 
-        # Safe collision-free on-disk name
-        unique_storage_name = f"{uuid.uuid4().hex}_{clean_basename}"
-        pdf_path = UPLOAD_DIR / unique_storage_name
-
         # -------------------------------------------------------------
         # 2. Determine ownership & default scopes
         # -------------------------------------------------------------
         owner_id: UUID = current_user.id
         role_val = current_user.role.value if hasattr(current_user.role, "value") else str(current_user.role)
         owner_type = role_val if role_val in {"student", "teacher", "admin"} else "student"
+        college_id = getattr(current_user, "college_id", None)
 
         if visibility is None:
             resolved_visibility = "shared" if owner_type in {"teacher", "admin"} else "private"
@@ -145,45 +141,75 @@ class UploadService:
             resolved_scope = access_scope.lower()
 
         # -------------------------------------------------------------
-        # 3. Stream File with Size Ceiling (50MB)
+        # 3. Stream File with Size Ceiling (50MB) & SHA-256 Checksum
         # -------------------------------------------------------------
         total_bytes = 0
         max_bytes = settings.MAX_UPLOAD_SIZE_BYTES
         chunk_size = 1024 * 1024  # 1MB
+        hasher = hashlib.sha256()
+        buffer_chunks: list[bytes] = []
 
         try:
-            with pdf_path.open("wb") as buffer:
-                while True:
-                    chunk = file.file.read(chunk_size)
-                    if not chunk:
-                        break
-                    total_bytes += len(chunk)
-                    if total_bytes > max_bytes:
-                        buffer.close()
-                        if pdf_path.exists():
-                            pdf_path.unlink()
-                        raise HTTPException(
-                            status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
-                            detail=f"File exceeds maximum allowed upload size of {max_bytes // (1024 * 1024)}MB.",
-                        )
-                    buffer.write(chunk)
+            while True:
+                chunk = file.file.read(chunk_size)
+                if not chunk:
+                    break
+                total_bytes += len(chunk)
+                if total_bytes > max_bytes:
+                    raise HTTPException(
+                        status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+                        detail=f"File exceeds maximum allowed upload size of {max_bytes // (1024 * 1024)}MB.",
+                    )
+                hasher.update(chunk)
+                buffer_chunks.append(chunk)
         except HTTPException:
             raise
         except Exception as exc:
-            if pdf_path.exists():
-                pdf_path.unlink()
-            logger.error("Failed writing upload file '%s': %s", raw_filename, exc)
+            logger.error("Failed reading upload file '%s': %s", raw_filename, exc)
             raise HTTPException(
                 status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-                detail="Failed to save uploaded file.",
+                detail="Failed to read uploaded file.",
             )
 
+        payload_bytes = b"".join(buffer_chunks)
+        sha256_checksum = hasher.hexdigest()
+
         # -------------------------------------------------------------
-        # 4. Load & Process PDF (with safe disk cleanup on error)
+        # 4. Phase 52 Deterministic Object Key & Storage Put
+        # -------------------------------------------------------------
+        doc_id = uuid.uuid4()
+        storage_key = build_document_storage_key(
+            college_id=college_id,
+            document_id=doc_id,
+            filename="original.pdf",
+        )
+        storage = get_file_storage()
+        storage.put(
+            key=storage_key,
+            data=payload_bytes,
+            content_type=file.content_type or "application/pdf",
+            checksum_sha256=sha256_checksum,
+        )
+
+        # Determine local access path for PyMuPDF & DiagramExtractor
+        is_temp_file = False
+        local_path = storage.get_local_path(storage_key)
+        if local_path is not None and local_path.exists():
+            pdf_path = local_path
+        else:
+            import tempfile
+            temp_file = tempfile.NamedTemporaryFile(suffix=".pdf", delete=False)
+            temp_file.write(payload_bytes)
+            temp_file.close()
+            pdf_path = Path(temp_file.name)
+            is_temp_file = True
+
+        document = None
+        # -------------------------------------------------------------
+        # 5. Load, Split, Embed & Store Metadata & Vectors
         # -------------------------------------------------------------
         try:
             documents = load_pdf(pdf_path)
-
             if not documents:
                 raise HTTPException(
                     status_code=status.HTTP_400_BAD_REQUEST,
@@ -203,9 +229,11 @@ class UploadService:
             # Embed
             embeddings = self.embedder.embed_documents(chunks)
 
-            # Store document metadata in PostgreSQL FIRST
+            # Store document metadata in PostgreSQL
+            unique_storage_name = f"{doc_id.hex}_{clean_basename}"
             document = create_document(
                 db,
+                document_id=doc_id,
                 owner_id=owner_id,
                 filename=unique_storage_name,
                 original_name=clean_basename,
@@ -223,37 +251,56 @@ class UploadService:
                 access_scope=resolved_scope,
                 total_pages=total_pages,
                 total_chunks=len(chunks),
-                college_id=getattr(current_user, "college_id", None),
+                college_id=college_id,
+                storage_backend=storage.backend_name,
+                storage_key=storage_key,
+                checksum=sha256_checksum,
+                storage_status="STORED",
+                processing_status="PROCESSING",
             )
 
-            # Store chunks in ChromaDB
+            # Store chunks in VectorStore (Chroma or PGVector)
             self.vector_store.add_documents(
                 documents=chunks,
                 embeddings=embeddings,
                 document_id=document.id,
             )
 
+            # Update document to READY
+            document.processing_status = "READY"
+            db.commit()
+
         except HTTPException:
-            if pdf_path.exists():
-                pdf_path.unlink()
+            if document is not None:
+                document.processing_status = "FAILED"
+                db.commit()
+            storage.delete(storage_key)
             raise
         except Exception as exc:
-            if pdf_path.exists():
-                pdf_path.unlink()
             logger.error("Error processing PDF '%s': %s", raw_filename, exc)
+            if document is not None:
+                document.processing_status = "FAILED"
+                db.commit()
+            storage.delete(storage_key)
             raise HTTPException(
                 status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
                 detail="Error processing PDF contents.",
             )
+        finally:
+            if is_temp_file and pdf_path.exists():
+                try:
+                    pdf_path.unlink()
+                except OSError:
+                    pass
 
         # -------------------------------------------------------------
-        # 5. Phase 14: Extract textbook diagrams (non-blocking)
+        # 6. Phase 14: Extract textbook diagrams (non-blocking)
         # -------------------------------------------------------------
         try:
             from app.ai.diagram_extractor import DiagramExtractor
             extractor = DiagramExtractor()
             extracted_diagrams = extractor.extract_and_store(
-                pdf_path=pdf_path,
+                pdf_path=pdf_path if pdf_path.exists() else storage.get_local_path(storage_key),
                 document_id=document.id,
                 db=db,
                 source_filename=clean_basename,
@@ -271,7 +318,7 @@ class UploadService:
             )
 
         # -------------------------------------------------------------
-        # 6. Return response
+        # 7. Return response
         # -------------------------------------------------------------
         return UploadResponse(
             message="PDF uploaded and indexed successfully.",

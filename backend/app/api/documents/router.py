@@ -8,13 +8,16 @@ Document and study resource management API for EDU VISION.
 from __future__ import annotations
 
 import uuid
+from pathlib import Path
 from typing import Optional
 
-from fastapi import APIRouter, Depends, Query, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
+from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
 
 from app.api.auth.dependencies import get_current_active_user
 from app.api.documents.service import DocumentService
+from app.core.storage import get_file_storage
 from app.database.database import get_db
 from app.database.models.user import User
 from app.database.schemas.document import (
@@ -151,3 +154,110 @@ def delete_document(
         current_user=current_user,
     )
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+# ---------------------------------------------------------------------
+# Download Document (Phase 52)
+# ---------------------------------------------------------------------
+
+@router.get(
+    "/{document_id}/download",
+)
+def download_document(
+    document_id: uuid.UUID,
+    current_user: User = Depends(get_current_active_user),
+    db: Session = Depends(get_db),
+) -> StreamingResponse:
+    """
+    Download a document binary via FileStorage.
+    Authoritative access control validates institution and resource scope.
+    """
+
+    document = DocumentService.get(
+        db,
+        document_id=document_id,
+        current_user=current_user,
+    )
+
+    storage = get_file_storage()
+    clean_filename = document.original_name or "document.pdf"
+    content_type = document.mime_type or "application/pdf"
+
+    # 1. Try primary storage_key via FileStorage
+    if document.storage_key and storage.exists(document.storage_key):
+        stream = storage.open_stream(document.storage_key)
+        if isinstance(stream, bytes):
+            import io
+            stream = io.BytesIO(stream)
+        elif not hasattr(stream, "read"):
+            def iter_chunks():
+                for c in stream:
+                    yield c
+            return StreamingResponse(
+                iter_chunks(),
+                media_type=content_type,
+                headers={"Content-Disposition": f'attachment; filename="{clean_filename}"'},
+            )
+
+        return StreamingResponse(
+            stream,
+            media_type=content_type,
+            headers={"Content-Disposition": f'attachment; filename="{clean_filename}"'},
+        )
+
+    # 2. Fallback to legacy file_path on local disk
+    if document.file_path:
+        local_p = Path(document.file_path)
+        if local_p.is_file():
+            return StreamingResponse(
+                open(local_p, "rb"),
+                media_type=content_type,
+                headers={"Content-Disposition": f'attachment; filename="{clean_filename}"'},
+            )
+
+    raise HTTPException(
+        status_code=status.HTTP_404_NOT_FOUND,
+        detail="Document file content not found in storage.",
+    )
+
+
+# ---------------------------------------------------------------------
+# Signed Access URL (Phase 52)
+# ---------------------------------------------------------------------
+
+@router.get(
+    "/{document_id}/access-url",
+)
+def get_document_access_url(
+    document_id: uuid.UUID,
+    expires_in: int = Query(default=3600, ge=60, le=86400, description="Expiration in seconds"),
+    current_user: User = Depends(get_current_active_user),
+    db: Session = Depends(get_db),
+) -> dict[str, str | int]:
+    """
+    Generate a short-lived pre-signed URL for direct secure object retrieval.
+    """
+
+    document = DocumentService.get(
+        db,
+        document_id=document_id,
+        current_user=current_user,
+    )
+
+    if not document.storage_key:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Document does not have a managed storage key.",
+        )
+
+    storage = get_file_storage()
+    url = storage.generate_signed_url(
+        key=document.storage_key,
+        expires_in_seconds=expires_in,
+    )
+
+    return {
+        "access_url": url,
+        "expires_in": expires_in,
+        "storage_backend": storage.backend_name,
+    }

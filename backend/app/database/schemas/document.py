@@ -45,6 +45,12 @@ class DocumentResponse(BaseModel):
     total_pages: int | None = None
     total_chunks: int | None = None
 
+    storage_backend: str = "local"
+    storage_key: str | None = None
+    checksum: str | None = None
+    storage_status: str = "STORED"
+    processing_status: str = "READY"
+
     uploaded_at: datetime
     updated_at: datetime
 
@@ -74,6 +80,11 @@ class DocumentResponse(BaseModel):
             access_scope=getattr(doc, "access_scope", "institution"),
             total_pages=doc.total_pages,
             total_chunks=doc.total_chunks,
+            storage_backend=getattr(doc, "storage_backend", "local"),
+            storage_key=getattr(doc, "storage_key", None),
+            checksum=getattr(doc, "checksum", None),
+            storage_status=getattr(doc, "storage_status", "STORED"),
+            processing_status=getattr(doc, "processing_status", "READY"),
             uploaded_at=doc.uploaded_at,
             updated_at=doc.updated_at,
         )

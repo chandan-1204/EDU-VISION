@@ -57,6 +57,7 @@ export interface AuthState {
 
 export interface AuthContextValue extends AuthState {
   login: (email: string, password: string) => Promise<void>
+  loginWithToken: (jwt: string) => Promise<void>
   logout: () => void
   refreshUser: () => Promise<void>
 }
@@ -173,6 +174,17 @@ export function AuthProvider({
     [BASE_URL, fetchMe],
   )
 
+  // ── Login with Token (SSO / OAuth Callback) ───────────────────────────────
+  const loginWithToken = useCallback(
+    async (jwt: string) => {
+      sessionStorage.setItem(TOKEN_KEY, jwt)
+      setToken(jwt)
+      notificationWs.connect(jwt)
+      await fetchMe(jwt)
+    },
+    [fetchMe],
+  )
+
   // ── Refresh user profile ──────────────────────────────────────────────────
   const refreshUser = useCallback(async () => {
     if (token) {
@@ -182,8 +194,8 @@ export function AuthProvider({
 
   // ── Context value ─────────────────────────────────────────────────────────
   const value = useMemo<AuthContextValue>(
-    () => ({ token, user, loading, login, logout, refreshUser }),
-    [token, user, loading, login, logout, refreshUser],
+    () => ({ token, user, loading, login, loginWithToken, logout, refreshUser }),
+    [token, user, loading, login, loginWithToken, logout, refreshUser],
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>

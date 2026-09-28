@@ -18,6 +18,8 @@ from .academic_assignment import (
     StudentEnrollment,
     TeacherAssignment,
 )
+from .external_identity import ExternalIdentity
+from .document_chunk import DocumentChunk
 
 __all__ = [
     "User",
@@ -39,4 +41,6 @@ __all__ = [
     "ClassOffering",
     "StudentEnrollment",
     "TeacherAssignment",
+    "ExternalIdentity",
+    "DocumentChunk",
 ]

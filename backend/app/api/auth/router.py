@@ -249,4 +249,13 @@ def change_account_password(
     current_user.hashed_password = hash_password(payload.new_password)
     db.add(current_user)
     db.commit()
-    return {"message": "Password changed successfully."}
+    return {"message": "Password changed successfully."}
+
+
+# ---------------------------------------------------------------------
+# Phase 51: Enterprise SSO Sub-Router (/auth/sso/...)
+# ---------------------------------------------------------------------
+from app.api.auth.sso.router import router as sso_router  # noqa: E402
+
+router.include_router(sso_router)
+

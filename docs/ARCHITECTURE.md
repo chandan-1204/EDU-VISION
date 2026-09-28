@@ -539,6 +539,167 @@ To prevent performance degradation with large student cohorts, scoping queries e
   3. Departments & Subjects (department and course catalog tables with creation modals).
   4. Sections & Semesters (section and academic cycle managers with creation modals).
 
+---
+
+## 11. Enterprise Authentication & SSO Architecture (Phase 51)
+
+EDU-VISION Phase 51 implements enterprise Single-Sign-On (SSO) via OpenID Connect (OIDC) Authorization Code Flow, addressing Known Limitation #7 while preserving local email/password + OTP verification.
+
+```
+                    EDU-VISION Platform
+                            │
+            ┌───────────────┴───────────────┐
+            │                               │
+    Local Authentication             Enterprise SSO
+            │                               │
+     Email + Password                     OIDC
+     OTP Verification                   OAuth 2.0
+            │                               │
+            └───────────────┬───────────────┘
+                            ▼
+                  Unified Identity Layer
+              (Crypto Verification + Lifecycle)
+                            │
+                            ▼
+                   EDU-VISION JWT Session
+                            │
+                            ▼
+              Authoritative RBAC & Scoping
+           (Phase 30 Tenant + Phase 50 Classes)
+```
+
+### 1. Architectural Principles
+1. **Identity Authentication vs. Authorization Separation**: The external Identity Provider (Google Workspace, Microsoft Entra ID / Azure AD, or generic OIDC IdP) authenticates user identity only. The local EDU-VISION layer remains strictly authoritative for role permissions, institution assignment, account lifecycle, and Phase 50 academic class-offering scoping. External claims (such as `role='admin'` or arbitrary tenant IDs) are strictly forbidden from escalating privileges.
+2. **Cryptographic Validation**: External ID tokens are parsed and cryptographically validated against provider JWKS keys using RS256. Issuer, audience, expiration time, and anti-replay `nonce` parameters are strictly enforced.
+3. **Normalized Identity Mapping**: Identities are linked in the `external_identities` table using a composite unique constraint on `(issuer, subject)` and `(provider, subject)`. Users are never merged based solely on unverified emails.
+4. **Zero Tokens in Browser URLs**: When the external provider redirects back to the backend callback endpoint (`GET /api/v1/auth/sso/{provider}/callback`), the server generates an opaque, single-use, 60-second ticket (`sso_ticket`) and redirects to `/#/login?sso_ticket=...`. The frontend exchanges the ticket backchannel via `POST /api/v1/auth/sso/ticket/exchange` for the session JWT. Zero tokens or secrets ever appear in browser query parameters or history.
+
+### 2. Identity Provider Abstraction
+The system utilizes a vendor-neutral provider abstraction:
+- **`IdentityProvider` (ABC)**: Abstract interface defining `provider_id`, `name`, `get_authorization_url()`, `exchange_code()`, and `validate_id_token()`.
+- **`OIDCIdentityProvider`**: Full OIDC implementation featuring `.well-known/openid-configuration` auto-discovery, live or cached JWKS key management, authorization code exchange, and cryptographic ID token validation.
+- **Provider Registry**: Thread-safe registry (`app.api.auth.sso.registry`) allowing dynamic registration of providers (Google, Microsoft, OIDC).
+
+### 3. State & Ticket Store (`app.api.auth.sso.state_store`)
+- **Anti-CSRF State**: Cryptographically random 32-byte URL-safe state tokens stored with a 10-minute TTL. Stores associated `provider_id`, `nonce`, `code_verifier`, and `redirect_uri`. Consumed atomically on callback (single-use).
+- **Anti-Replay Nonce**: 24-byte random nonce embedded in the authorization request and verified against the ID token `nonce` claim.
+- **PKCE**: Generates RFC 7636 code verifiers and S256 code challenges for authorization requests.
+- **Storage Engine**: Backed by distributed Redis with automatic TTL expiry; gracefully falls back to thread-safe memory storage if Redis is offline.
+
+### 4. Database Schema: `ExternalIdentity`
+Mapped in `app/database/models/external_identity.py` and managed via Alembic migration `ef56ab78cd90`:
+- `id`: UUID primary key.
+- `user_id`: Foreign key referencing `users.id` (`ondelete="CASCADE"`).
+- `provider`: Provider identifier (e.g., `google`, `microsoft`, `oidc`).
+- `issuer`: Cryptographically validated OIDC issuer URL (`iss` claim).
+- `subject`: Stable external subject identifier (`sub` claim).
+- `email_at_link_time`: External provider email recorded at initial link.
+- `last_login_at`: Timestamp of latest successful SSO authentication.
+- **Constraints & Indexes**:
+  - `uq_external_identities_issuer_subject`: `UNIQUE (issuer, subject)`
+  - `uq_external_identities_provider_subject`: `UNIQUE (provider, subject)`
+  - `ix_external_identities_user_id`: Index on `user_id`
+  - `ix_external_identities_issuer_subject`: Composite index on `(issuer, subject)`
+
+### 5. API Endpoints
+- `GET /api/v1/auth/sso/providers`: Public endpoint listing active SSO providers (zero secrets exposed).
+- `GET /api/v1/auth/sso/{provider}/authorize`: Initiates SSO flow, generates state/nonce/PKCE, and returns the IdP authorization URL.
+- `POST /api/v1/auth/sso/{provider}/callback`: Direct API code exchange endpoint.
+- `GET /api/v1/auth/sso/{provider}/callback`: Browser redirect callback handling code from IdP, generating single-use session ticket, and redirecting frontend.
+- `POST /api/v1/auth/sso/ticket/exchange`: Atomically consumes single-use ticket and issues the EDU-VISION JWT session.
+
+### 6. Account Lifecycle & Security Gates
+During SSO callback processing, `authenticate_or_provision_sso_user()` enforces:
+1. **Account Status Check**:
+   - `SUSPENDED`: Login rejected with `403 Forbidden`.
+   - `DEACTIVATED`: Login rejected with `403 Forbidden`.
+   - `PENDING`: Login rejected with `403 Forbidden` awaiting admin approval.
+   - `ACTIVE`: Access granted and session issued.
+2. **Multi-Tenant College Isolation**: If an expected institution is configured, incoming SSO accounts are validated against the college affiliation. Cross-college authentication attempts are rejected with `403 Forbidden`.
+---
+
+## 12. Production File & Vector Storage Infrastructure (Phase 52)
+
+Phase 52 decouples EDU-VISION from local disk and single-instance file constraints through clean storage abstractions, enabling horizontal scalability and production deployment while preserving full offline local development.
+
+```
+                    EDU-VISION
+                         │
+          ┌──────────────┴──────────────┐
+          ▼                             ▼
+   Object/File Storage            Vector Storage
+    (FileStorage ABC)           (BaseVectorStore ABC)
+          │                             │
+    ┌─────┴─────┐                 ┌─────┴─────┐
+    ▼           ▼                 ▼           ▼
+LocalFile   S3FileStorage    ChromaStore   PGVectorStore
+ Storage   (AWS/MinIO/Spaces)  (Local)   (PostgreSQL 16 +
+                                           pgvector 0.8)
+          │                             │
+    PDF / Images                  Embeddings
+    Diagrams / Figures            Chunk Metadata
+          │                             │
+          └──────────────┬──────────────┘
+                         ▼
+                  Document Metadata
+                (PostgreSQL Authority)
+                         │
+                         ▼
+                 RAG Retrieval Layer
+                         │
+                         ▼
+               Authorization Filter
+             (Phase 30 Tenant + Phase 32 Scope)
+                         │
+                         ▼
+                  Grounded Answer
+```
+
+### 1. FileStorage Abstraction (`app/core/storage/`)
+- **`FileStorage` (ABC)**: Vendor-neutral interface defining `put()`, `get()`, `open_stream()`, `exists()`, `delete()`, `delete_prefix()`, `get_metadata()`, `generate_signed_url()`, and `copy()`.
+- **`LocalFileStorage`**: Default provider rooted at `settings.UPLOAD_DIR`. Implements atomic writes via temporary files and strict path containment guards (`relative_to`) to prevent path traversal.
+- **`S3FileStorage`**: Production object storage provider utilizing `boto3` client. Compatible with AWS S3, MinIO, Wasabi, and DigitalOcean Spaces. Generates short-lived pre-signed URLs and supports chunk-based streaming.
+- **Deterministic Multi-Tenant Keys (`app/core/storage/keys.py`)**:
+  - Documents: `institutions/{college_id}/documents/{document_id}/original.pdf`
+  - Figures: `institutions/{college_id}/documents/{document_id}/figures/{figure_name}`
+  - Artifacts: `institutions/{college_id}/documents/{document_id}/artifacts/{artifact_name}`
+  - All keys strictly disallow directory traversal sequences (`..`), leading slashes, null bytes (`\0`, `%00`), and dangerous control characters.
+
+### 2. VectorStore Abstraction (`app/ai/vector_store/`)
+- **`BaseVectorStore` (ABC)**: Abstract interface specifying `add_documents()`, `similarity_search()`, `upsert()`, `query()`, `delete()`, `delete_document()`, `delete_by_document()`, `count()`, `health_check()`, and `delete_collection()`.
+- **`ChromaVectorStore`**: Preserved default provider backed by ChromaDB `PersistentClient` at `data/chroma`. Maintains 100% backward compatibility for local development, offline deployment, and fast hermetic tests.
+- **`PGVectorStore`**: Production relational vector store backed by PostgreSQL 16 and the `pgvector` 0.8.0 extension. Chunks are stored in the `document_chunks` table with 384-dimensional dense vectors (`Vector(384)`), queried via cosine distance operator (`<=>`).
+- **Unified `VectorStore` Facade**: Backward-compatible façade that dynamically delegates to the configured backend (`settings.VECTOR_STORE_BACKEND`).
+
+### 3. Database Schema: `DocumentChunk` & `Document` Metadata
+- **`document_chunks` Table** (Alembic migration `a1b2c3d4e5f6`):
+  - `id`: Deterministic SHA-256 chunk hash primary key (`String(64)`).
+  - `document_id`: Foreign key to `documents.id` with `ON DELETE CASCADE`.
+  - `college_id`: Foreign key to `institutions.id` with `ON DELETE SET NULL`.
+  - `chunk_index`: Integer zero-based chunk index.
+  - `content`: Extracted text content (`Text`).
+  - `embedding`: Dense vector embedding (`Vector(384)`).
+  - `metadata_json`: Serialized JSON metadata (source, page, subject, branch, semester, module).
+  - Indexes: `ix_document_chunks_document_id`, `ix_document_chunks_college_id`.
+- **`Document` Table Updates**:
+  - `storage_backend`: Active backend string (`local` or `s3`).
+  - `storage_key`: Safe relative storage key.
+  - `checksum`: SHA-256 integrity checksum.
+  - `storage_status`: Lifecycle status (`STORED`, `MIGRATED`, `FAILED`).
+  - `processing_status`: AI processing status (`PENDING`, `PROCESSING`, `READY`, `FAILED`).
+
+### 4. Migration & Administrative Tooling
+- **`FileMigrationService` (`app/core/storage/migration.py`)**: Idempotent and resumable file migration from legacy local disk to object storage. Verifies local existence, validates SHA-256 checksums, transfers binaries, migrates associated diagrams, updates DB metadata, and supports non-destructive `--dry-run`.
+- **`VectorMigrationService` (`app/ai/vector_store/migration.py`)**: Migrates existing vectors from ChromaDB collections into PostgreSQL `document_chunks` without downtime.
+- **`ReindexService` (`app/ai/vector_store/reindexer.py`)**: CLI and programmatic utility (`python -m app.ai.vector_store.reindexer --document-id <id> / --all`) to rebuild text chunks and vector embeddings from source PDFs.
+
+### 5. Multi-Instance Architecture
+In production clusters (e.g. Instances A, B, C):
+- Shared PostgreSQL stores authoritative document metadata, RBAC access scopes, and pgvector embeddings.
+- Shared S3/MinIO bucket stores PDF binaries and textbook diagram images.
+- Shared Redis cluster manages distributed rate limiting and WebSocket messaging.
+- Zero local disk state dependencies between running web nodes.
+
 
 
 

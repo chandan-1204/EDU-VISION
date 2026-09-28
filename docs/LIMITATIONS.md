@@ -30,17 +30,34 @@ Native, styled, professional academic PDF reporting is implemented via **ReportL
 
 Normalized academic hierarchy and granular teacher-class-subject assignment scoping are fully implemented. The normalized domain model (`Department`, `AcademicYear`, `AcademicSemester`, `AcademicSection`, `Subject`, `ClassOffering`, `StudentEnrollment`, `TeacherAssignment`) replaces institution-wide teacher visibility with strict class-offering scoping. A teacher can only access, assess, track interventions for, and generate reports on students who are actively enrolled in at least one class offering assigned to that teacher. Unassigned teachers or teachers attempting to access students from other sections/subjects/colleges are rejected with `403 Forbidden`. The Admin Academic Management API and frontend dashboards provide intuitive controls to configure departments, subjects, sections, offerings, enrollments, and teacher assignments. Super Admin retains global visibility; College Admin retains institution-wide visibility; Students retain self-only access.
 
-## 7. Single-Sign-On (SSO)
+## 7. Single-Sign-On (SSO) [RESOLVED — Phase 51]
 
-Authentication is via **email/password with OTP verification**. Integration with enterprise SSO providers (SAML, OAuth2/OIDC, LDAP) is not implemented. Organizations requiring SSO would need to extend the authentication module.
+Enterprise OpenID Connect (OIDC) Authorization Code Flow authentication is fully implemented with a vendor-neutral provider abstraction supporting Google Workspace, Microsoft Entra ID / Azure AD, and generic OIDC providers. Local email/password + OTP authentication remains completely preserved.
 
-## 8. File Storage
+### Key Architectural Safeguards:
+- **Authentication vs. Authorization Separation**: The external IdP authenticates identity only. EDU-VISION's local identity and RBAC layer remains strictly authoritative for role assignment, institution affiliation, academic access, and Phase 50 teacher-class-subject scoping. Arbitrary external claims (such as `role='admin'`) are strictly forbidden from escalating privileges.
+- **Cryptographic Validation**: Rigorous cryptographic validation of ID tokens (RS256/JWKS signature, issuer, audience, expiration, and anti-replay `nonce`).
+- **Anti-CSRF & PKCE**: Cryptographically random state with single-use consumption and PKCE (code verifier/challenge S256).
+- **Normalized Mapping**: Stable identity linking via the `external_identities` table on `(issuer, subject)` unique constraint. Zero client secrets or external tokens stored in the database.
+- **Safe Browser Redirect**: Browser redirects issue an opaque, single-use, 60-second ticket (`sso_ticket`) that the frontend exchanges backchannel for the session JWT. Zero tokens or secrets ever appear in redirect URLs.
+- **Lifecycle & Isolation Enforcement**: Account statuses (`SUSPENDED`, `DEACTIVATED`, `PENDING`) and multi-tenant college boundaries are strictly enforced before EDU-VISION session tokens are issued.
 
-Uploaded documents are stored on the **local filesystem** (`uploads/` directory). For production deployment, a cloud object storage service (e.g., AWS S3, Google Cloud Storage) would be recommended for durability, scalability, and CDN integration.
+## 8. File Storage [RESOLVED — Phase 52]
 
-## 9. Vector Store Scalability
+File storage has been evolved behind a vendor-neutral **`FileStorage` abstraction**, separating physical binary storage from business logic:
+- **Dual Backends**: Supports `LocalFileStorage` (preserved for development, offline deployments, and CI test hermeticity) and `S3FileStorage` (production-ready AWS S3, MinIO, Wasabi, and DigitalOcean Spaces).
+- **Multi-Tenant Key Design**: Deterministic, path-traversal-resistant storage keys enforce Phase 30 institution isolation (`institutions/{college_id}/documents/{document_id}/original.pdf`).
+- **Data Integrity**: SHA-256 integrity checksums computed on upload, verified on storage write, and preserved in PostgreSQL metadata.
+- **Secure Access**: Short-lived HMAC and pre-signed S3 access URLs with strict authorization and stream-based binary download endpoints.
+- **Migration Engine**: Idempotent, resumable migration tooling (`FileMigrationService`) to safely transfer existing local documents and extracted figures to object storage with checksum validation.
 
-Document embeddings are stored in **ChromaDB** (local file-based vector database). For large-scale deployments with millions of document chunks, a managed vector database service (e.g., Pinecone, Weaviate, Qdrant) may provide better performance and scalability.
+## 9. Vector Store Scalability [RESOLVED — Phase 52]
+
+Vector storage has been decoupled from local filesystem constraints behind a vendor-neutral **`BaseVectorStore` abstraction**:
+- **Dual Backends**: Preserves `ChromaVectorStore` for local development and deterministic test suites while introducing `PGVectorStore` powered by PostgreSQL 16 and the `pgvector` 0.8.0 extension (`Vector(384)`).
+- **ACID & Cascade Consistency**: In `PGVectorStore`, text chunks and embeddings live in the relational `document_chunks` table with `ON DELETE CASCADE` foreign keys to `documents`, ensuring vector state cannot drift from document metadata.
+- **Deterministic Hashing**: Chunks receive deterministic SHA-256 identifiers based on document ID, source file, page number, and chunk content.
+- **Migration & Reindexing**: Bidirectional vector migration service (`VectorMigrationService`) transfers existing Chroma vectors directly into pgvector, complemented by administrative CLI and programmatic reindexing tools (`ReindexService`).
 
 ## 10. Frontend Routing
 

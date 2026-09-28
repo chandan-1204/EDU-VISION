@@ -1,11 +1,11 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Logo, FullLogo, AIBrain, GradBtn, SocialBtn, DarkPanel, GoogleIcon, MsIcon, GhIcon } from '../components/Shared'
 import { useAuth } from '../context/AuthContext'
 
 type NavFn = (p: string) => void
 
 export default function LoginPage({ onNav }: { onNav: NavFn }) {
-  const { login } = useAuth()
+  const { login, loginWithToken } = useAuth()
 
   const emailRef    = useRef<HTMLInputElement>(null)
   const passwordRef = useRef<HTMLInputElement>(null)
@@ -15,11 +15,95 @@ export default function LoginPage({ onNav }: { onNav: NavFn }) {
   const [pwFoc,     setPwFoc]     = useState(false)
   const [emailFoc,  setEmailFoc]  = useState(false)
   const [loading,   setLoading]   = useState(false)
+  const [ssoLoading, setSsoLoading] = useState(false)
   const [error,     setError]     = useState<string | null>(null)
+
+  const BASE_URL = (import.meta as any).env?.VITE_API_URL ?? 'http://localhost:8000/api/v1'
 
   const eyeOff = <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>
   const eyeOn  = <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
 
+  // ── Process SSO Callback / Tickets on Mount ──────────────────────────────
+  useEffect(() => {
+    const processCallback = async () => {
+      if (typeof window === 'undefined') return
+
+      // Check query params in window.location.search or window.location.hash
+      const searchParams = new URLSearchParams(window.location.search)
+      const hashQuery = window.location.hash.includes('?')
+        ? window.location.hash.substring(window.location.hash.indexOf('?') + 1)
+        : ''
+      const hashParams = new URLSearchParams(hashQuery)
+
+      const ssoTicket = searchParams.get('sso_ticket') || hashParams.get('sso_ticket')
+      const ssoError  = searchParams.get('sso_error')  || hashParams.get('sso_error')
+      const code      = searchParams.get('code')       || hashParams.get('code')
+      const state     = searchParams.get('state')      || hashParams.get('state')
+
+      // Clean URL query to prevent replay or leakage
+      if (ssoTicket || ssoError || code) {
+        const cleanHash = window.location.hash.split('?')[0] || '#/login'
+        window.history.replaceState({}, document.title, window.location.pathname + cleanHash)
+      }
+
+      if (ssoError) {
+        setError(decodeURIComponent(ssoError))
+        return
+      }
+
+      if (ssoTicket) {
+        setSsoLoading(true)
+        setError(null)
+        try {
+          const res = await fetch(`${BASE_URL}/auth/sso/ticket/exchange`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ ticket: ssoTicket }),
+          })
+          if (!res.ok) {
+            const errData = await res.json().catch(() => null)
+            throw new Error(errData?.detail ?? 'SSO authentication session expired. Please try again.')
+          }
+          const data = await res.json()
+          await loginWithToken(data.access_token)
+          onNav('dashboard')
+        } catch (err: unknown) {
+          setError(err instanceof Error ? err.message : 'SSO sign-in failed.')
+        } finally {
+          setSsoLoading(false)
+        }
+        return
+      }
+
+      if (code && state) {
+        setSsoLoading(true)
+        setError(null)
+        try {
+          const callbackUrl = `${window.location.origin}/#/login`
+          const res = await fetch(`${BASE_URL}/auth/sso/oidc/callback`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ code, state, redirect_uri: callbackUrl }),
+          })
+          if (!res.ok) {
+            const errData = await res.json().catch(() => null)
+            throw new Error(errData?.detail ?? 'Failed to complete SSO authorization code exchange.')
+          }
+          const data = await res.json()
+          await loginWithToken(data.access_token)
+          onNav('dashboard')
+        } catch (err: unknown) {
+          setError(err instanceof Error ? err.message : 'SSO authentication exchange failed.')
+        } finally {
+          setSsoLoading(false)
+        }
+      }
+    }
+
+    processCallback()
+  }, [BASE_URL, loginWithToken, onNav])
+
+  // ── Standard Email/Password Login ─────────────────────────────────────────
   const handleLogin = async () => {
     const email    = emailRef.current?.value.trim() ?? ''
     const password = passwordRef.current?.value ?? ''
@@ -36,6 +120,31 @@ export default function LoginPage({ onNav }: { onNav: NavFn }) {
       setError(err instanceof Error ? err.message : 'Login failed. Please try again.')
     } finally {
       setLoading(false)
+    }
+  }
+
+  // ── Enterprise SSO Login Initiation ───────────────────────────────────────
+  const handleSSOLogin = async (provider: string = 'oidc') => {
+    setError(null)
+    setSsoLoading(true)
+    try {
+      const callbackUrl = `${window.location.origin}/#/login`
+      const res = await fetch(
+        `${BASE_URL}/auth/sso/${provider}/authorize?redirect_uri=${encodeURIComponent(callbackUrl)}`,
+      )
+      if (!res.ok) {
+        const errData = await res.json().catch(() => null)
+        throw new Error(errData?.detail ?? `SSO provider '${provider}' is currently not available.`)
+      }
+      const data = await res.json()
+      if (data?.authorization_url) {
+        window.location.href = data.authorization_url
+      } else {
+        throw new Error('Unable to construct SSO authorization link.')
+      }
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Enterprise SSO initialization failed.')
+      setSsoLoading(false)
     }
   }
 
@@ -123,7 +232,7 @@ export default function LoginPage({ onNav }: { onNav: NavFn }) {
             <a href="#" style={{ fontSize: 13, fontWeight: 600, textDecoration: 'none', background: 'linear-gradient(135deg,#06b6d4,#6366f1)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent', backgroundClip: 'text' }}>Forgot Password?</a>
           </div>
 
-          <GradBtn onClick={handleLogin} style={{ opacity: loading ? 0.75 : 1, cursor: loading ? 'not-allowed' : 'pointer' }}>
+          <GradBtn onClick={handleLogin} style={{ opacity: loading || ssoLoading ? 0.75 : 1, cursor: loading || ssoLoading ? 'not-allowed' : 'pointer' }}>
             {loading
               ? <span style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}>
                   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2" style={{ animation: 'spinSlow 1s linear infinite' }}><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg>
@@ -132,16 +241,70 @@ export default function LoginPage({ onNav }: { onNav: NavFn }) {
               : 'Login →'}
           </GradBtn>
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: 12, margin: '20px 0' }}>
+          {/* Divider */}
+          <div style={{ display: 'flex', alignItems: 'center', gap: 12, margin: '18px 0' }}>
             <div style={{ flex: 1, height: 1, background: '#e2e8f0' }} />
-            <span style={{ fontSize: 12, color: '#94a3b8', fontWeight: 500 }}>or continue with</span>
+            <span style={{ fontSize: 12, color: '#94a3b8', fontWeight: 500 }}>or enterprise sign-in</span>
             <div style={{ flex: 1, height: 1, background: '#e2e8f0' }} />
           </div>
 
-          <div style={{ display: 'flex', gap: 10, marginBottom: 22 }}>
-            <SocialBtn label="Google" icon={<GoogleIcon />} />
-            <SocialBtn label="Microsoft" icon={<MsIcon />} />
-            <SocialBtn label="GitHub" icon={<GhIcon />} />
+          {/* Enterprise SSO Button */}
+          <button
+            id="sso-login-btn"
+            type="button"
+            onClick={() => handleSSOLogin('oidc')}
+            disabled={ssoLoading || loading}
+            style={{
+              width: '100%',
+              padding: '11px 16px',
+              borderRadius: 12,
+              background: '#0f172a',
+              color: '#fff',
+              border: '1.5px solid rgba(15,23,42,.9)',
+              fontSize: 13,
+              fontWeight: 600,
+              fontFamily: 'Inter,sans-serif',
+              cursor: ssoLoading ? 'not-allowed' : 'pointer',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: 9,
+              marginBottom: 14,
+              boxShadow: '0 2px 10px rgba(15,23,42,.15)',
+              transition: 'all .2s ease',
+            }}
+          >
+            {ssoLoading ? (
+              <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" style={{ animation: 'spinSlow 1s linear infinite' }}><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg>
+                Connecting to Identity Provider…
+              </span>
+            ) : (
+              <>
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                  <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+                </svg>
+                Continue with Enterprise SSO
+              </>
+            )}
+          </button>
+
+          {/* Social Provider Buttons */}
+          <div style={{ display: 'flex', gap: 10, marginBottom: 20 }}>
+            <SocialBtn label="Google" icon={<GoogleIcon />} onClick={() => handleSSOLogin('google')} />
+            <SocialBtn label="Microsoft" icon={<MsIcon />} onClick={() => handleSSOLogin('microsoft')} />
+            <SocialBtn label="GitHub" icon={<GhIcon />} onClick={() => handleSSOLogin('oidc')} />
+          </div>
+
+          <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', gap: 6, marginBottom: 12, fontSize: 12 }}>
+            <span style={{ color: '#64748b' }}>Have a pending OTP?</span>
+            <a
+              href="#"
+              onClick={e => { e.preventDefault(); onNav('register') }}
+              style={{ fontWeight: 600, color: '#6366f1', textDecoration: 'none' }}
+            >
+              Verify OTP code →
+            </a>
           </div>
 
           <p style={{ textAlign: 'center', fontSize: 13, color: '#64748b' }}>

@@ -27,6 +27,7 @@ def create_document(
     original_name: str,
     file_path: str,
     file_size: int,
+    document_id: uuid.UUID | None = None,
     mime_type: str = "application/pdf",
     title: str | None = None,
     subject: str | None = None,
@@ -40,29 +41,43 @@ def create_document(
     total_pages: int | None = None,
     total_chunks: int | None = None,
     college_id: uuid.UUID | None = None,
+    storage_backend: str = "local",
+    storage_key: str | None = None,
+    checksum: str | None = None,
+    storage_status: str = "STORED",
+    processing_status: str = "READY",
 ) -> Document:
-    """Create and persist a document record with Phase 32 metadata."""
+    """Create and persist a document record with Phase 32 & Phase 52 metadata."""
 
-    document = Document(
-        owner_id=owner_id,
-        college_id=college_id,
-        filename=filename,
-        original_name=original_name,
-        file_path=file_path,
-        file_size=file_size,
-        mime_type=mime_type,
-        title=title,
-        subject=subject,
-        semester=semester,
-        branch=branch,
-        module=module,
-        academic_year=academic_year,
-        owner_type=owner_type,
-        visibility=visibility,
-        access_scope=access_scope,
-        total_pages=total_pages,
-        total_chunks=total_chunks,
-    )
+    doc_kwargs = {
+        "owner_id": owner_id,
+        "college_id": college_id,
+        "filename": filename,
+        "original_name": original_name,
+        "file_path": file_path,
+        "file_size": file_size,
+        "mime_type": mime_type,
+        "title": title,
+        "subject": subject,
+        "semester": semester,
+        "branch": branch,
+        "module": module,
+        "academic_year": academic_year,
+        "owner_type": owner_type,
+        "visibility": visibility,
+        "access_scope": access_scope,
+        "total_pages": total_pages,
+        "total_chunks": total_chunks,
+        "storage_backend": storage_backend,
+        "storage_key": storage_key,
+        "checksum": checksum,
+        "storage_status": storage_status,
+        "processing_status": processing_status,
+    }
+    if document_id is not None:
+        doc_kwargs["id"] = document_id
+
+    document = Document(**doc_kwargs)
 
     db.add(document)
     db.commit()

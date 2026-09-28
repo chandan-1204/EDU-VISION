@@ -109,6 +109,25 @@ def get_db() -> Generator[Session, None, None]:
         db.close()
 
 
+from contextlib import contextmanager
+
+
+@contextmanager
+def get_db_context() -> Generator[Session, None, None]:
+    """
+    Context manager for database sessions in background jobs and CLI tasks.
+    """
+    db = SessionLocal()
+    try:
+        yield db
+    except SQLAlchemyError:
+        db.rollback()
+        logger.exception("Database transaction rolled back.")
+        raise
+    finally:
+        db.close()
+
+
 # ---------------------------------------------------------------------
 # Health Check
 # ---------------------------------------------------------------------

@@ -71,6 +71,63 @@ class Settings(BaseSettings):
     )
 
     # ------------------------------------------------------------------ #
+    #  Phase 52: File & Vector Storage Infrastructure                     #
+    # ------------------------------------------------------------------ #
+    STORAGE_BACKEND: str = Field(
+        default="local",
+        description="Storage backend for documents and artifacts: 'local' or 's3'.",
+    )
+    S3_BUCKET_NAME: Optional[str] = Field(
+        default=None,
+        description="S3 bucket name for object storage.",
+    )
+    S3_REGION_NAME: str = Field(
+        default="us-east-1",
+        description="S3 region name.",
+    )
+    S3_ENDPOINT_URL: Optional[str] = Field(
+        default=None,
+        description="Optional endpoint URL for MinIO, LocalStack, or custom S3-compatible providers.",
+    )
+    S3_ACCESS_KEY_ID: Optional[str] = Field(
+        default=None,
+        description="S3 access key ID.",
+    )
+    S3_SECRET_ACCESS_KEY: Optional[str] = Field(
+        default=None,
+        description="S3 secret access key.",
+    )
+    S3_SIGNATURE_VERSION: str = Field(
+        default="s3v4",
+        description="S3 signature version.",
+    )
+    S3_PRESIGNED_EXPIRY_SECONDS: int = Field(
+        default=3600,
+        description="Expiration time in seconds for generated signed object URLs.",
+    )
+
+    VECTOR_STORE_BACKEND: str = Field(
+        default="chroma",
+        description="Vector storage backend: 'chroma' (default/local) or 'pgvector' (production).",
+    )
+    CHROMA_PERSIST_DIRECTORY: str = Field(
+        default="data/chroma",
+        description="Directory for local ChromaDB vector persistence.",
+    )
+    CHROMA_COLLECTION_NAME: str = Field(
+        default="edu_vision",
+        description="Default Chroma collection name.",
+    )
+    PGVECTOR_COLLECTION_TABLE: str = Field(
+        default="document_chunks",
+        description="PostgreSQL table name for pgvector storage.",
+    )
+    EMBEDDING_DIMENSION: int = Field(
+        default=384,
+        description="Dimensionality of embeddings (384 for BAAI/bge-small-en-v1.5).",
+    )
+
+    # ------------------------------------------------------------------ #
     #  Redis / Distributed Cache                                           #
     # ------------------------------------------------------------------ #
     REDIS_URL: Optional[str] = Field(
@@ -97,6 +154,46 @@ class Settings(BaseSettings):
     ALGORITHM: str = Field(default="HS256", description="JWT signing algorithm.")
     ACCESS_TOKEN_EXPIRE_MINUTES: int = Field(
         default=30, description="JWT access token lifetime in minutes."
+    )
+
+    # ------------------------------------------------------------------ #
+    #  Enterprise Authentication & SSO (Phase 51)                         #
+    # ------------------------------------------------------------------ #
+    SSO_ENABLED: bool = Field(
+        default=False,
+        description="Enable Enterprise Single Sign-On (OIDC / OAuth 2.0).",
+    )
+    SSO_DEFAULT_PROVIDER: str = Field(
+        default="oidc",
+        description="Default SSO identity provider identifier (e.g., google, microsoft, oidc).",
+    )
+    OIDC_ISSUER_URL: Optional[str] = Field(
+        default=None,
+        description="OIDC discovery / issuer URL (e.g., https://accounts.google.com).",
+    )
+    OIDC_CLIENT_ID: Optional[str] = Field(
+        default=None,
+        description="OIDC client ID registered with the enterprise identity provider.",
+    )
+    OIDC_CLIENT_SECRET: Optional[str] = Field(
+        default=None,
+        description="OIDC client secret for back-channel authorization code exchange.",
+    )
+    OIDC_REDIRECT_URI: Optional[str] = Field(
+        default=None,
+        description="Registered OIDC redirect URI for callback processing.",
+    )
+    OIDC_SCOPES: str = Field(
+        default="openid email profile",
+        description="OIDC authorization scopes requested during login.",
+    )
+    SSO_ALLOW_AUTO_PROVISION: bool = Field(
+        default=False,
+        description="Allow auto-provisioning of unlinked users matching approved institution domains as STUDENT role.",
+    )
+    SSO_AUTO_LINK_EXISTING_USERS: bool = Field(
+        default=True,
+        description="Automatically link external identities to existing local accounts if email is verified and approved.",
     )
 
     # ------------------------------------------------------------------ #
@@ -216,6 +313,20 @@ class Settings(BaseSettings):
                 raise ValueError(
                     "In production mode, CORS_ORIGINS cannot contain wildcard '*' when CORS_ALLOW_CREDENTIALS is enabled."
                 )
+            if self.SSO_ENABLED:
+                if not self.OIDC_ISSUER_URL or not self.OIDC_CLIENT_ID or not self.OIDC_CLIENT_SECRET:
+                    raise ValueError(
+                        "When SSO_ENABLED is True in production, OIDC_ISSUER_URL, OIDC_CLIENT_ID, and OIDC_CLIENT_SECRET must be configured."
+                    )
+                if self.OIDC_REDIRECT_URI and not self.OIDC_REDIRECT_URI.startswith("https://"):
+                    raise ValueError(
+                        "In production mode, OIDC_REDIRECT_URI must use HTTPS."
+                    )
+            if self.STORAGE_BACKEND.lower() == "s3":
+                if not self.S3_BUCKET_NAME or not self.S3_ACCESS_KEY_ID or not self.S3_SECRET_ACCESS_KEY:
+                    raise ValueError(
+                        "When STORAGE_BACKEND is 's3' in production, S3_BUCKET_NAME, S3_ACCESS_KEY_ID, and S3_SECRET_ACCESS_KEY must be configured."
+                    )
         return self
 
     # ------------------------------------------------------------------ #

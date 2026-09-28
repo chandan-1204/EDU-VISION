@@ -5,6 +5,7 @@ app/main.py
 Main FastAPI application for EDU VISION.
 Phase 44: Hardened security headers, global 500 error masking,
 environment-driven OpenAPI/docs toggling, and dedicated liveness/readiness probes.
+Phase 52: VectorStore and FileStorage readiness checks.
 """
 
 import logging
@@ -240,23 +241,70 @@ async def health():
 
 
 @app.get("/ready", tags=["Meta"], summary="Readiness probe")
-async def readiness():
+async def readiness(details: bool = False):
     """
-    Readiness probe to confirm downstream database connectivity and readiness for traffic.
+    Readiness probe to confirm downstream database, vector store, and storage readiness for traffic.
     """
     db_connected = check_database_connection()
-    if db_connected:
+    if not db_connected:
         return JSONResponse(
-            status_code=status.HTTP_200_OK,
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             content={
-                "status": "ready",
-                "database": "connected",
+                "status": "not_ready",
+                "database": "unreachable",
             },
         )
+
+    # Check vector store health
+    vector_healthy = True
+    try:
+        from app.ai.vector_store import get_vector_store
+        vector_healthy = get_vector_store().health_check()
+    except Exception as exc:
+        logger.warning("Vector store readiness check failed: %s", exc)
+        vector_healthy = False
+
+    # Check file storage health
+    storage_healthy = True
+    try:
+        from app.core.storage import get_file_storage
+        storage = get_file_storage()
+        if storage.backend_name == "local":
+            storage_healthy = Path(settings.UPLOAD_DIR).exists()
+        elif storage.backend_name == "s3":
+            storage_healthy = True
+    except Exception as exc:
+        logger.warning("Storage readiness check failed: %s", exc)
+        storage_healthy = False
+
+    is_ready = db_connected and vector_healthy and storage_healthy
+
+    if details:
+        content = {
+            "status": "ready" if is_ready else "degraded",
+            "database": "connected" if db_connected else "unreachable",
+            "vector_store": {
+                "backend": settings.VECTOR_STORE_BACKEND,
+                "status": "ready" if vector_healthy else "degraded",
+            },
+            "storage": {
+                "backend": settings.STORAGE_BACKEND,
+                "status": "ready" if storage_healthy else "degraded",
+            },
+        }
+    else:
+        content = {
+            "status": "ready" if is_ready else "degraded",
+            "database": "connected" if db_connected else "unreachable",
+        }
+
+    if not is_ready and settings.is_production:
+        return JSONResponse(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            content=content,
+        )
+
     return JSONResponse(
-        status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-        content={
-            "status": "not_ready",
-            "database": "unreachable",
-        },
+        status_code=status.HTTP_200_OK,
+        content=content,
     )
