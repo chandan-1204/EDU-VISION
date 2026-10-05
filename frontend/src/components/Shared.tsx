@@ -180,10 +180,10 @@ export function Field({ label, type = 'text', placeholder, icon }: { label: stri
 }
 
 // ─── Social Button ────────────────────────────────────────────────────────────
-export function SocialBtn({ icon, label }: { icon: React.ReactNode; label: string }) {
+export function SocialBtn({ icon, label, onClick }: { icon: React.ReactNode; label: string; onClick?: () => void }) {
   const [hov, setHov] = useState(false)
   return (
-    <button onMouseEnter={() => setHov(true)} onMouseLeave={() => setHov(false)}
+    <button type="button" onClick={onClick} onMouseEnter={() => setHov(true)} onMouseLeave={() => setHov(false)}
       style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 7, padding: '11px 6px', borderRadius: 12, cursor: 'pointer', background: hov ? 'rgba(99,102,241,.05)' : '#f8fafc', border: `1.5px solid ${hov ? 'rgba(99,102,241,.28)' : '#e2e8f0'}`, transition: 'all .22s', fontSize: 13, fontWeight: 600, color: '#374151', fontFamily: 'Inter,sans-serif' }}>
       {icon}<span>{label}</span>
     </button>

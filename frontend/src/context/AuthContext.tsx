@@ -56,8 +56,8 @@ export interface AuthState {
 }
 
 export interface AuthContextValue extends AuthState {
-  login: (email: string, password: string) => Promise<void>
-  loginWithToken: (jwt: string) => Promise<void>
+  login: (email: string, password: string) => Promise<UserProfile | null>
+  loginWithToken: (jwt: string) => Promise<UserProfile | null>
   logout: () => void
   refreshUser: () => Promise<void>
 }
@@ -83,7 +83,7 @@ export function AuthProvider({
   onNav,
 }: {
   children: React.ReactNode
-  onNav: (page: string) => void
+  onNav?: (page: string) => void
 }) {
   const [token, setToken] = useState<string | null>(
     () => sessionStorage.getItem(TOKEN_KEY),
@@ -99,27 +99,31 @@ export function AuthProvider({
     sessionStorage.removeItem(TOKEN_KEY)
     setToken(null)
     setUser(null)
-    onNav('landing')
+    if (onNav) {
+      onNav('login')
+    }
   }, [onNav])
 
   // ── Fetch current user ────────────────────────────────────────────────────
   const fetchMe = useCallback(
-    async (jwt: string) => {
+    async (jwt: string): Promise<UserProfile | null> => {
       try {
         const res = await fetch(`${BASE_URL}/auth/me`, {
           headers: { Authorization: `Bearer ${jwt}` },
         })
         if (res.status === 401 || res.status === 403) {
           logout()
-          return
+          return null
         }
-        if (!res.ok) return
+        if (!res.ok) return null
         const data: UserProfile = await res.json()
         setUser(data)
         // Ensure WebSocket is connected for real-time alerts
         notificationWs.connect(jwt)
+        return data
       } catch {
         // Network error — keep existing state, user can retry
+        return null
       } finally {
         setLoading(false)
       }
@@ -138,7 +142,7 @@ export function AuthProvider({
 
   // ── Login ─────────────────────────────────────────────────────────────────
   const login = useCallback(
-    async (email: string, password: string) => {
+    async (email: string, password: string): Promise<UserProfile | null> => {
       const res = await fetch(`${BASE_URL}/auth/login`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -169,18 +173,18 @@ export function AuthProvider({
       notificationWs.connect(jwt)
 
       // Fetch profile immediately so user is available before navigation
-      await fetchMe(jwt)
+      return await fetchMe(jwt)
     },
     [BASE_URL, fetchMe],
   )
 
   // ── Login with Token (SSO / OAuth Callback) ───────────────────────────────
   const loginWithToken = useCallback(
-    async (jwt: string) => {
+    async (jwt: string): Promise<UserProfile | null> => {
       sessionStorage.setItem(TOKEN_KEY, jwt)
       setToken(jwt)
       notificationWs.connect(jwt)
-      await fetchMe(jwt)
+      return await fetchMe(jwt)
     },
     [fetchMe],
   )

@@ -1,5 +1,7 @@
 import { useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { Logo, FullLogo, AIBrain } from '../components/Shared'
+import { ROUTES } from '../router/routes'
 
 type NavFn = (p: string) => void
 
@@ -138,7 +140,15 @@ function SectionBadge({ label }: { label:string }) {
   )
 }
 
-export default function LandingPage({ onNav }: { onNav:NavFn }) {
+export default function LandingPage({ onNav }: { onNav?: NavFn }) {
+  const navigate = useNavigate()
+  const handleNav = (p: string) => {
+    if (p === 'login') navigate(ROUTES.LOGIN)
+    else if (p === 'register') navigate(ROUTES.REGISTER)
+    else if (p === 'chatbot') navigate(ROUTES.STUDENT_CHATBOT)
+    else navigate(p)
+    if (onNav) onNav(p)
+  }
   const [mobileOpen, setMobileOpen] = useState(false)
   const NAV_LINKS = ['Home','Features','Modules','About','Pricing','Contact']
 
@@ -156,8 +166,8 @@ export default function LandingPage({ onNav }: { onNav:NavFn }) {
             ))}
           </div>
           <div style={{ display:'flex', alignItems:'center', gap:12 }}>
-            <button onClick={()=>onNav('login')} style={{ fontSize:14, fontWeight:500, color:'#374151', background:'none', border:'none', cursor:'pointer', fontFamily:'Inter,sans-serif' }}>Sign In</button>
-            <button onClick={()=>onNav('register')} style={{ padding:'9px 20px', borderRadius:22, fontSize:14, fontWeight:600, color:'white', background:'linear-gradient(135deg,#06b6d4,#3b82f6,#6366f1)', border:'none', cursor:'pointer', boxShadow:'0 4px 14px rgba(99,102,241,.35)', transition:'all .25s', animation:'gradShift 4s ease infinite', backgroundSize:'200% 200%' }}>Get Started</button>
+            <button onClick={()=>handleNav('login')} style={{ fontSize:14, fontWeight:500, color:'#374151', background:'none', border:'none', cursor:'pointer', fontFamily:'Inter,sans-serif' }}>Sign In</button>
+            <button onClick={()=>handleNav('register')} style={{ padding:'9px 20px', borderRadius:22, fontSize:14, fontWeight:600, color:'white', background:'linear-gradient(135deg,#06b6d4,#3b82f6,#6366f1)', border:'none', cursor:'pointer', boxShadow:'0 4px 14px rgba(99,102,241,.35)', transition:'all .25s', animation:'gradShift 4s ease infinite', backgroundSize:'200% 200%' }}>Get Started</button>
           </div>
         </div>
       </nav>
@@ -179,12 +189,12 @@ export default function LandingPage({ onNav }: { onNav:NavFn }) {
               EDU VISION is an intelligent platform designed for VTU students to learn, practice, analyze and grow smarter with the power of AI.
             </p>
             <div style={{ display:'flex', gap:14, flexWrap:'wrap' }}>
-              <button onClick={()=>onNav('register')} style={{ padding:'14px 28px', borderRadius:14, fontSize:15, fontWeight:600, color:'white', background:'linear-gradient(135deg,#06b6d4,#3b82f6,#6366f1)', border:'none', cursor:'pointer', boxShadow:'0 6px 20px rgba(99,102,241,.38)', transition:'all .25s', animation:'gradShift 4s ease infinite', backgroundSize:'200% 200%' }}
+              <button onClick={()=>handleNav('register')} style={{ padding:'14px 28px', borderRadius:14, fontSize:15, fontWeight:600, color:'white', background:'linear-gradient(135deg,#06b6d4,#3b82f6,#6366f1)', border:'none', cursor:'pointer', boxShadow:'0 6px 20px rgba(99,102,241,.38)', transition:'all .25s', animation:'gradShift 4s ease infinite', backgroundSize:'200% 200%' }}
                 onMouseEnter={e=>{e.currentTarget.style.transform='translateY(-2px)';e.currentTarget.style.boxShadow='0 10px 30px rgba(99,102,241,.5)'}}
                 onMouseLeave={e=>{e.currentTarget.style.transform='translateY(0)';e.currentTarget.style.boxShadow='0 6px 20px rgba(99,102,241,.38)'}}>
                 Explore Platform
               </button>
-              <button onClick={()=>onNav('chatbot')} style={{ padding:'14px 28px', borderRadius:14, fontSize:15, fontWeight:600, background:'rgba(99,102,241,.06)', border:'1.5px solid rgba(99,102,241,.22)', color:'#374151', cursor:'pointer', display:'flex', alignItems:'center', gap:8, transition:'all .22s' }}
+              <button onClick={()=>handleNav('chatbot')} style={{ padding:'14px 28px', borderRadius:14, fontSize:15, fontWeight:600, background:'rgba(99,102,241,.06)', border:'1.5px solid rgba(99,102,241,.22)', color:'#374151', cursor:'pointer', display:'flex', alignItems:'center', gap:8, transition:'all .22s' }}
                 onMouseEnter={e=>e.currentTarget.style.background='rgba(99,102,241,.1)'}
                 onMouseLeave={e=>e.currentTarget.style.background='rgba(99,102,241,.06)'}>
                 <div style={{ width:26, height:26, borderRadius:'50%', background:'linear-gradient(135deg,#06b6d4,#6366f1)', display:'flex', alignItems:'center', justifyContent:'center' }}>
@@ -334,7 +344,7 @@ export default function LandingPage({ onNav }: { onNav:NavFn }) {
                     </div>
                   ))}
                 </div>
-                <button onClick={()=>onNav('register')} style={{ width:'100%', padding:'13px', borderRadius:13, fontSize:14, fontWeight:600, cursor:'pointer', fontFamily:'Inter,sans-serif', background:p.highlight?'linear-gradient(135deg,#06b6d4,#3b82f6,#6366f1)':'rgba(99,102,241,.08)', border:p.highlight?'none':'1.5px solid rgba(99,102,241,.22)', color:p.highlight?'white':'#6366f1', transition:'all .25s', backgroundSize:'200% 200%', animation:p.highlight?'gradShift 4s ease infinite':'none' }}>
+                <button onClick={()=>handleNav('register')} style={{ width:'100%', padding:'13px', borderRadius:13, fontSize:14, fontWeight:600, cursor:'pointer', fontFamily:'Inter,sans-serif', background:p.highlight?'linear-gradient(135deg,#06b6d4,#3b82f6,#6366f1)':'rgba(99,102,241,.08)', border:p.highlight?'none':'1.5px solid rgba(99,102,241,.22)', color:p.highlight?'white':'#6366f1', transition:'all .25s', backgroundSize:'200% 200%', animation:p.highlight?'gradShift 4s ease infinite':'none' }}>
                   {p.cta}
                 </button>
               </div>
@@ -370,8 +380,8 @@ export default function LandingPage({ onNav }: { onNav:NavFn }) {
               </h2>
               <p style={{ fontSize:16, color:'#94a3b8', marginBottom:32, maxWidth:460, margin:'0 auto 32px' }}>Join 10,000+ students already learning smarter with EDU VISION.</p>
               <div style={{ display:'flex', gap:14, justifyContent:'center', flexWrap:'wrap' }}>
-                <button onClick={()=>onNav('register')} style={{ padding:'14px 30px', borderRadius:14, fontSize:15, fontWeight:600, color:'white', background:'linear-gradient(135deg,#06b6d4,#3b82f6,#6366f1)', border:'none', cursor:'pointer', animation:'gradShift 4s ease infinite', backgroundSize:'200% 200%' }}>Start for Free →</button>
-                <button onClick={()=>onNav('chatbot')} style={{ padding:'14px 26px', borderRadius:14, fontSize:15, fontWeight:600, background:'rgba(255,255,255,.09)', border:'1.5px solid rgba(255,255,255,.22)', color:'white', cursor:'pointer' }}>Try AI Chatbot</button>
+                <button onClick={()=>handleNav('register')} style={{ padding:'14px 30px', borderRadius:14, fontSize:15, fontWeight:600, color:'white', background:'linear-gradient(135deg,#06b6d4,#3b82f6,#6366f1)', border:'none', cursor:'pointer', animation:'gradShift 4s ease infinite', backgroundSize:'200% 200%' }}>Start for Free →</button>
+                <button onClick={()=>handleNav('chatbot')} style={{ padding:'14px 26px', borderRadius:14, fontSize:15, fontWeight:600, background:'rgba(255,255,255,.09)', border:'1.5px solid rgba(255,255,255,.22)', color:'white', cursor:'pointer' }}>Try AI Chatbot</button>
               </div>
             </div>
           </div>

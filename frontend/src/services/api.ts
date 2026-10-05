@@ -2454,6 +2454,14 @@ export const createAdminTeacherAssignment = (data: {
     body: JSON.stringify(data),
   })
 
+export const initializeAdminAcademicDefaults = (collegeId?: string): Promise<{ status: string; message: string; summary: any }> =>
+  apiFetch<{ status: string; message: string; summary: any }>(
+    `/admin/academic/initialize-defaults${collegeId ? `?college_id=${collegeId}` : ''}`,
+    {
+      method: 'POST',
+    },
+  )
+
 
 
 

@@ -68,8 +68,11 @@ async def lifespan(app: FastAPI):
             # Auto-seed verified default administrators
             from app.database.seed_admins import seed_default_admins
             seed_default_admins()
+            # Auto-seed default academic structure (departments, years, semesters, subjects)
+            from app.database.seed_academic import seed_academic_structure
+            seed_academic_structure()
         except Exception as e:
-            logger.warning("Could not auto-seed default institutions or administrators: %s", e)
+            logger.warning("Could not auto-seed default institutions, administrators, or academic structure: %s", e)
     else:
         logger.warning("Database connection failed.")
 

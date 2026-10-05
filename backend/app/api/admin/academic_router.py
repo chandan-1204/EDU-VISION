@@ -501,3 +501,23 @@ def update_teacher_assignment_endpoint(
     db: Session = Depends(get_db),
 ) -> TeacherAssignmentResponse:
     return update_teacher_assignment(db, current_user, assignment_id, body)
+
+
+# ---------------------------------------------------------------------------
+# 9. Structure Initialization / Bootstrap
+# ---------------------------------------------------------------------------
+
+@academic_router.post(
+    "/initialize-defaults",
+    summary="Initialize or seed default academic structure for caller's institution",
+)
+def initialize_academic_defaults_endpoint(
+    college_id: Optional[uuid.UUID] = Query(None, description="Target institution (Super Admin only)"),
+    current_user: User = Depends(require_admin),
+    db: Session = Depends(get_db),
+):
+    from app.api.admin.academic_service import _resolve_effective_college_id
+    from app.database.seed_academic import seed_academic_structure_for_college
+    target_college = _resolve_effective_college_id(current_user, college_id)
+    summary = seed_academic_structure_for_college(db, target_college)
+    return {"status": "success", "message": "Academic structure initialized successfully", "summary": summary}

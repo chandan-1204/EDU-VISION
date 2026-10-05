@@ -1,11 +1,24 @@
 import { useEffect, useRef, useState } from 'react'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { Logo, FullLogo, AIBrain, GradBtn, SocialBtn, DarkPanel, GoogleIcon, MsIcon, GhIcon } from '../components/Shared'
 import { useAuth } from '../context/AuthContext'
+import { getRoleHome, sanitizeReturnTo } from '../router/navigation'
+import { ROUTES } from '../router/routes'
 
 type NavFn = (p: string) => void
 
-export default function LoginPage({ onNav }: { onNav: NavFn }) {
+export default function LoginPage({ onNav }: { onNav?: NavFn }) {
+  const navigate = useNavigate()
+  const [searchParams] = useSearchParams()
   const { login, loginWithToken } = useAuth()
+
+  const rawReturnTo = searchParams.get('returnTo')
+  const returnTo = sanitizeReturnTo(rawReturnTo)
+
+  const handleNav = (target: string) => {
+    navigate(target)
+    if (onNav) onNav(target)
+  }
 
   const emailRef    = useRef<HTMLInputElement>(null)
   const passwordRef = useRef<HTMLInputElement>(null)
@@ -29,21 +42,20 @@ export default function LoginPage({ onNav }: { onNav: NavFn }) {
       if (typeof window === 'undefined') return
 
       // Check query params in window.location.search or window.location.hash
-      const searchParams = new URLSearchParams(window.location.search)
+      const currentSearch = new URLSearchParams(window.location.search)
       const hashQuery = window.location.hash.includes('?')
         ? window.location.hash.substring(window.location.hash.indexOf('?') + 1)
         : ''
       const hashParams = new URLSearchParams(hashQuery)
 
-      const ssoTicket = searchParams.get('sso_ticket') || hashParams.get('sso_ticket')
-      const ssoError  = searchParams.get('sso_error')  || hashParams.get('sso_error')
-      const code      = searchParams.get('code')       || hashParams.get('code')
-      const state     = searchParams.get('state')      || hashParams.get('state')
+      const ssoTicket = currentSearch.get('sso_ticket') || hashParams.get('sso_ticket')
+      const ssoError  = currentSearch.get('sso_error')  || hashParams.get('sso_error')
+      const code      = currentSearch.get('code')       || hashParams.get('code')
+      const state     = currentSearch.get('state')      || hashParams.get('state')
 
-      // Clean URL query to prevent replay or leakage
+      // Clean URL query immediately to prevent replay or history leakage
       if (ssoTicket || ssoError || code) {
-        const cleanHash = window.location.hash.split('?')[0] || '#/login'
-        window.history.replaceState({}, document.title, window.location.pathname + cleanHash)
+        window.history.replaceState({}, document.title, window.location.pathname)
       }
 
       if (ssoError) {
@@ -65,8 +77,10 @@ export default function LoginPage({ onNav }: { onNav: NavFn }) {
             throw new Error(errData?.detail ?? 'SSO authentication session expired. Please try again.')
           }
           const data = await res.json()
-          await loginWithToken(data.access_token)
-          onNav('dashboard')
+          const loggedUser = await loginWithToken(data.access_token)
+          const destination = returnTo || getRoleHome(loggedUser?.role)
+          navigate(destination, { replace: true })
+          if (onNav) onNav(destination)
         } catch (err: unknown) {
           setError(err instanceof Error ? err.message : 'SSO sign-in failed.')
         } finally {
@@ -79,7 +93,7 @@ export default function LoginPage({ onNav }: { onNav: NavFn }) {
         setSsoLoading(true)
         setError(null)
         try {
-          const callbackUrl = `${window.location.origin}/#/login`
+          const callbackUrl = `${window.location.origin}/login`
           const res = await fetch(`${BASE_URL}/auth/sso/oidc/callback`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
@@ -90,8 +104,10 @@ export default function LoginPage({ onNav }: { onNav: NavFn }) {
             throw new Error(errData?.detail ?? 'Failed to complete SSO authorization code exchange.')
           }
           const data = await res.json()
-          await loginWithToken(data.access_token)
-          onNav('dashboard')
+          const loggedUser = await loginWithToken(data.access_token)
+          const destination = returnTo || getRoleHome(loggedUser?.role)
+          navigate(destination, { replace: true })
+          if (onNav) onNav(destination)
         } catch (err: unknown) {
           setError(err instanceof Error ? err.message : 'SSO authentication exchange failed.')
         } finally {
@@ -101,7 +117,7 @@ export default function LoginPage({ onNav }: { onNav: NavFn }) {
     }
 
     processCallback()
-  }, [BASE_URL, loginWithToken, onNav])
+  }, [BASE_URL, loginWithToken, onNav, navigate, returnTo])
 
   // ── Standard Email/Password Login ─────────────────────────────────────────
   const handleLogin = async () => {
@@ -114,8 +130,10 @@ export default function LoginPage({ onNav }: { onNav: NavFn }) {
     setError(null)
     setLoading(true)
     try {
-      await login(email, password)
-      onNav('dashboard')
+      const loggedUser = await login(email, password)
+      const destination = returnTo || getRoleHome(loggedUser?.role)
+      navigate(destination, { replace: true })
+      if (onNav) onNav(destination)
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Login failed. Please try again.')
     } finally {
@@ -128,7 +146,7 @@ export default function LoginPage({ onNav }: { onNav: NavFn }) {
     setError(null)
     setSsoLoading(true)
     try {
-      const callbackUrl = `${window.location.origin}/#/login`
+      const callbackUrl = `${window.location.origin}/login`
       const res = await fetch(
         `${BASE_URL}/auth/sso/${provider}/authorize?redirect_uri=${encodeURIComponent(callbackUrl)}`,
       )
@@ -163,7 +181,7 @@ export default function LoginPage({ onNav }: { onNav: NavFn }) {
           {/* Logo + back */}
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 34 }}>
             <Logo />
-            <button onClick={() => onNav('landing')} style={{ fontSize: 13, color: '#64748b', background: 'none', border: 'none', cursor: 'pointer', fontFamily: 'Inter,sans-serif', display: 'flex', alignItems: 'center', gap: 5 }}>
+            <button onClick={() => handleNav(ROUTES.HOME)} style={{ fontSize: 13, color: '#64748b', background: 'none', border: 'none', cursor: 'pointer', fontFamily: 'Inter,sans-serif', display: 'flex', alignItems: 'center', gap: 5 }}>
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M19 12H5M12 5l-7 7 7 7"/></svg>
               Home
             </button>
@@ -300,7 +318,7 @@ export default function LoginPage({ onNav }: { onNav: NavFn }) {
             <span style={{ color: '#64748b' }}>Have a pending OTP?</span>
             <a
               href="#"
-              onClick={e => { e.preventDefault(); onNav('register') }}
+              onClick={e => { e.preventDefault(); handleNav(ROUTES.REGISTER) }}
               style={{ fontWeight: 600, color: '#6366f1', textDecoration: 'none' }}
             >
               Verify OTP code →
@@ -309,7 +327,7 @@ export default function LoginPage({ onNav }: { onNav: NavFn }) {
 
           <p style={{ textAlign: 'center', fontSize: 13, color: '#64748b' }}>
             {"Don't have an account? "}
-            <a href="#" onClick={e => { e.preventDefault(); onNav('register') }} style={{ fontWeight: 700, textDecoration: 'none', background: 'linear-gradient(135deg,#06b6d4,#6366f1)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent', backgroundClip: 'text' }}>Sign up</a>
+            <a href="#" onClick={e => { e.preventDefault(); handleNav(ROUTES.REGISTER) }} style={{ fontWeight: 700, textDecoration: 'none', background: 'linear-gradient(135deg,#06b6d4,#6366f1)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent', backgroundClip: 'text' }}>Sign up</a>
           </p>
         </div>
       </div>

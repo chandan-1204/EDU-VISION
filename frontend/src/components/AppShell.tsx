@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { Logo } from './Shared'
 import { useAuth } from '../context/AuthContext'
 import {
@@ -9,6 +10,7 @@ import {
   markNotificationAsRead,
 } from '../services/api'
 import { notificationWs } from '../services/notificationWs'
+import { resolveLegacyNav, updateDocumentTitle } from '../router/navigation'
 
 type NavFn = (p: string) => void
 
@@ -26,15 +28,55 @@ const NAV_ITEMS = [
 
 export function AppShell({ children, active, onNav, title }: {
   children: React.ReactNode
-  active: string
-  onNav: NavFn
+  active?: string
+  onNav?: NavFn
   title?: string
 }) {
+  const navigate = useNavigate()
+  const location = useLocation()
   const [collapsed, setCollapsed] = useState(false)
   const [notifOpen, setNotifOpen] = useState(false)
   const [unreadCount, setUnreadCount] = useState(0)
   const [recentNotifs, setRecentNotifs] = useState<NotificationItem[]>([])
   const { user, logout } = useAuth()
+
+  useEffect(() => {
+    if (title) {
+      updateDocumentTitle(title)
+    }
+  }, [title])
+
+  const handleNav = (p: string) => {
+    const canonical = resolveLegacyNav(p, user?.role)
+    navigate(canonical)
+    if (onNav) {
+      try {
+        onNav(p)
+      } catch {}
+    }
+  }
+
+  const handleLogout = () => {
+    logout()
+    navigate('/login', { replace: true })
+  }
+
+  // Determine current active item from URL pathname or active prop
+  const currentActive = (() => {
+    const p = location.pathname
+    if (p.includes('/performance')) return 'performance'
+    if (p.includes('/study') || p.includes('/library') || p.includes('/documents')) return 'library'
+    if (p.includes('/mock-exam') || p.includes('/testgen') || p.includes('/testresults')) return 'testgen'
+    if (p.includes('/chatbot')) return 'chatbot'
+    if (p.includes('/rag')) return 'rag'
+    if (p.includes('/career')) return 'career'
+    if (p.includes('/profile')) return 'profile'
+    if (p.includes('/settings')) return 'settings'
+    if (p.includes('/notifications')) return 'notifications'
+    if (p.includes('/admin')) return 'admin-dashboard'
+    if (p.includes('/dashboard')) return 'dashboard'
+    return active || 'dashboard'
+  })()
 
   useEffect(() => {
     if (!user) return
@@ -98,23 +140,23 @@ export function AppShell({ children, active, onNav, title }: {
     const t = item.notification_type.toUpperCase()
     if (t === 'LEARNING_GAP' || t === 'RECOMMENDATION' || t === 'STUDENT_PERFORMANCE') {
       if (user?.role === 'student') {
-        onNav('performance')
+        handleNav('performance')
         return
       }
       if (user?.role === 'teacher') {
-        onNav('dashboard')
+        handleNav('dashboard')
         return
       }
     } else if (t === 'FACULTY_ATTENTION' || t === 'INTERVENTION' || t === 'INTERVENTION_OUTCOME') {
-      onNav('dashboard')
+      handleNav('dashboard')
       return
     } else if (t === 'SYSTEM' || t === 'ACADEMIC_REMINDER') {
       if (user?.role === 'admin' || user?.role === 'super_admin') {
-        onNav('admin-dashboard')
+        handleNav('admin-dashboard')
         return
       }
     }
-    onNav('notifications')
+    handleNav('notifications')
   }
 
   return (
@@ -155,9 +197,9 @@ export function AppShell({ children, active, onNav, title }: {
             }] : []),
             ...NAV_ITEMS.slice(1),
           ].map(item => {
-            const isActive = active === item.id
+            const isActive = currentActive === item.id
             return (
-              <button key={item.id} onClick={() => onNav(item.id)}
+              <button key={item.id} onClick={() => handleNav(item.id)}
                 title={collapsed ? item.label : undefined}
                 style={{ width: '100%', display: 'flex', alignItems: 'center', gap: 11, padding: collapsed ? '10px 0' : '10px 12px', justifyContent: collapsed ? 'center' : 'flex-start', borderRadius: 11, border: 'none', cursor: 'pointer', marginBottom: 3, fontFamily: 'Inter,sans-serif', fontSize: 13.5, fontWeight: isActive ? 600 : 500, transition: 'all .18s', background: isActive ? 'linear-gradient(135deg,rgba(6,182,212,.1),rgba(99,102,241,.1))' : 'transparent', color: isActive ? '#6366f1' : '#64748b', borderLeft: isActive && !collapsed ? '3px solid #6366f1' : '3px solid transparent' }}
                 onMouseEnter={e => { if (!isActive) { e.currentTarget.style.background = 'rgba(248,250,252,1)'; e.currentTarget.style.color = '#374151' } }}
@@ -173,7 +215,7 @@ export function AppShell({ children, active, onNav, title }: {
         <div style={{ padding: collapsed ? '12px 0' : '12px 10px', borderTop: '1px solid rgba(226,232,240,.6)', flexShrink: 0, display: 'flex', flexDirection: 'column', gap: 6, alignItems: collapsed ? 'center' : 'flex-start' }}>
           {collapsed ? (
             <button
-              onClick={logout}
+              onClick={handleLogout}
               title="Logout"
               style={{ width: 36, height: 36, borderRadius: '50%', background: 'linear-gradient(135deg,#06b6d4,#6366f1)', border: 'none', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 15 }}
             >👤</button>
@@ -185,7 +227,7 @@ export function AppShell({ children, active, onNav, title }: {
                 <div style={{ fontSize: 11, color: '#94a3b8', textTransform: 'capitalize' }}>{user?.role ?? 'guest'}</div>
               </div>
               <button
-                onClick={logout}
+                onClick={handleLogout}
                 title="Logout"
                 style={{ border: 'none', background: 'none', cursor: 'pointer', color: '#94a3b8', padding: 4, borderRadius: 7, display: 'flex', flexShrink: 0 }}
                 onMouseEnter={e => { (e.currentTarget as HTMLButtonElement).style.color = '#ef4444' }}
@@ -351,7 +393,7 @@ export function AppShell({ children, active, onNav, title }: {
                   <div
                     onClick={() => {
                       setNotifOpen(false)
-                      onNav('notifications')
+                      handleNav('notifications')
                     }}
                     style={{
                       padding: '10px 16px',
@@ -371,14 +413,14 @@ export function AppShell({ children, active, onNav, title }: {
             </div>
 
             {/* Back to landing */}
-            <button onClick={() => onNav('landing')} style={{ padding: '7px 14px', borderRadius: 10, border: '1.5px solid #e2e8f0', background: '#f8fafc', cursor: 'pointer', fontSize: 12.5, fontWeight: 600, color: '#64748b', fontFamily: 'Inter,sans-serif', display: 'flex', alignItems: 'center', gap: 6 }}>
+            <button onClick={() => handleNav('landing')} style={{ padding: '7px 14px', borderRadius: 10, border: '1.5px solid #e2e8f0', background: '#f8fafc', cursor: 'pointer', fontSize: 12.5, fontWeight: 600, color: '#64748b', fontFamily: 'Inter,sans-serif', display: 'flex', alignItems: 'center', gap: 6 }}>
               <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
               Home
             </button>
 
             {/* Logout shortcut in topbar */}
             {user && (
-              <button onClick={logout} title="Logout" style={{ padding: '7px 12px', borderRadius: 10, border: '1.5px solid rgba(239,68,68,.22)', background: 'rgba(239,68,68,.06)', cursor: 'pointer', fontSize: 12.5, fontWeight: 600, color: '#dc2626', fontFamily: 'Inter,sans-serif', display: 'flex', alignItems: 'center', gap: 5 }}>
+              <button onClick={handleLogout} title="Logout" style={{ padding: '7px 12px', borderRadius: 10, border: '1.5px solid rgba(239,68,68,.22)', background: 'rgba(239,68,68,.06)', cursor: 'pointer', fontSize: 12.5, fontWeight: 600, color: '#dc2626', fontFamily: 'Inter,sans-serif', display: 'flex', alignItems: 'center', gap: 5 }}>
                 <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
                 Logout
               </button>
@@ -386,7 +428,7 @@ export function AppShell({ children, active, onNav, title }: {
 
             {/* Avatar */}
             <div
-              onClick={() => onNav('profile')}
+              onClick={() => handleNav('profile')}
               title="My Profile"
               style={{ width: 36, height: 36, borderRadius: '50%', background: 'linear-gradient(135deg,#06b6d4,#6366f1)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 15, cursor: 'pointer', boxShadow: '0 3px 10px rgba(99,102,241,.3)' }}
             >
@@ -403,7 +445,7 @@ export function AppShell({ children, active, onNav, title }: {
 
       {/* Floating AI button */}
       <button
-        onClick={() => onNav('chatbot')}
+        onClick={() => handleNav('chatbot')}
         title="Open EDU-VISION AI Assistant"
         style={{
           position: 'fixed', bottom: 26, right: 26, width: 60, height: 60,

@@ -44,6 +44,7 @@ import {
   createAdminEnrollment,
   getAdminTeacherAssignments,
   createAdminTeacherAssignment,
+  initializeAdminAcademicDefaults,
   type AdminAcademicOverview,
   type AdminInstitution,
   type AdminStudent,
@@ -71,7 +72,10 @@ export default function AdminDashboardPage({ onNav }: { onNav: NavFn }) {
   const { user } = useAuth()
 
   const [activeTab, setActiveTab] = useState<AdminTab>('overview')
-  const [loading, setLoading] = useState<boolean>(true)
+  const [overviewLoading, setOverviewLoading] = useState<boolean>(true)
+  const [studentsLoading, setStudentsLoading] = useState<boolean>(false)
+  const [teachersLoading, setTeachersLoading] = useState<boolean>(false)
+  const [initLoading, setInitLoading] = useState<boolean>(false)
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
   const [successMsg, setSuccessMsg] = useState<string | null>(null)
 
@@ -197,7 +201,7 @@ export default function AdminDashboardPage({ onNav }: { onNav: NavFn }) {
   // Load Overview & Institution
   const fetchOverviewData = useCallback(async () => {
     try {
-      setLoading(true)
+      setOverviewLoading(true)
       clearNotifications()
       const [ovData, instList] = await Promise.all([
         getAdminAcademicOverview(),
@@ -208,7 +212,7 @@ export default function AdminDashboardPage({ onNav }: { onNav: NavFn }) {
     } catch (err: any) {
       setErrorMsg('Failed to load academic overview. Please refresh or verify authorization.')
     } finally {
-      setLoading(false)
+      setOverviewLoading(false)
     }
   }, [])
 
@@ -247,7 +251,7 @@ export default function AdminDashboardPage({ onNav }: { onNav: NavFn }) {
   // Load Students
   const fetchStudentsData = useCallback(async () => {
     try {
-      setLoading(true)
+      setStudentsLoading(true)
       clearNotifications()
       const list = await getAdminStudents({
         search: studentSearch || undefined,
@@ -259,14 +263,14 @@ export default function AdminDashboardPage({ onNav }: { onNav: NavFn }) {
     } catch (err: any) {
       setErrorMsg('Failed to load student directory.')
     } finally {
-      setLoading(false)
+      setStudentsLoading(false)
     }
   }, [studentSearch, studentBranch, studentSemester, studentStatus])
 
   // Load Teachers
   const fetchTeachersData = useCallback(async () => {
     try {
-      setLoading(true)
+      setTeachersLoading(true)
       clearNotifications()
       const list = await getAdminTeachers({
         search: teacherSearch || undefined,
@@ -277,7 +281,7 @@ export default function AdminDashboardPage({ onNav }: { onNav: NavFn }) {
     } catch (err: any) {
       setErrorMsg('Failed to load faculty directory.')
     } finally {
-      setLoading(false)
+      setTeachersLoading(false)
     }
   }, [teacherSearch, teacherStatus, teacherBranch])
 
@@ -294,8 +298,8 @@ export default function AdminDashboardPage({ onNav }: { onNav: NavFn }) {
         getAdminSubjects(),
         getAdminEnrollments(),
         getAdminTeacherAssignments(),
-        students.length === 0 ? getAdminStudents({}) : Promise.resolve(students),
-        teachers.length === 0 ? getAdminTeachers({}) : Promise.resolve(teachers),
+        getAdminStudents({}),
+        getAdminTeachers({}),
       ])
       setAcademicOfferings(offerings)
       setAcademicDepartments(depts)
@@ -305,31 +309,64 @@ export default function AdminDashboardPage({ onNav }: { onNav: NavFn }) {
       setAcademicSubjects(subs)
       setAcademicEnrollments(enrollments)
       setAcademicAssignments(assignments)
-      if (students.length === 0) setStudents(stuList)
-      if (teachers.length === 0) setTeachers(teaList)
+      setStudents(stuList)
+      setTeachers(teaList)
     } catch (err) {
       console.error('Failed to load academic data', err)
       setErrorMsg(err instanceof Error ? err.message : 'Failed to load academic structure data')
     } finally {
       setAcademicLoading(false)
     }
-  }, [students, teachers])
+  }, [])
 
+  // Auto-initialize standard structure on demand
+  const handleInitializeDefaults = async () => {
+    try {
+      setInitLoading(true)
+      clearNotifications()
+      const res = await initializeAdminAcademicDefaults()
+      setSuccessMsg(res.message || 'Academic structure initialized successfully.')
+      await fetchAcademicData()
+      await fetchOverviewData()
+    } catch (err: any) {
+      setErrorMsg(err.message || 'Failed to initialize academic structure.')
+    } finally {
+      setInitLoading(false)
+    }
+  }
+
+  // Initial overview load
   useEffect(() => {
     fetchOverviewData()
   }, [fetchOverviewData])
 
+  // Tab 4: Students load
   useEffect(() => {
     if (activeTab === 'students') {
       fetchStudentsData()
-    } else if (activeTab === 'teachers') {
+    }
+  }, [activeTab, fetchStudentsData])
+
+  // Tab 5: Teachers load
+  useEffect(() => {
+    if (activeTab === 'teachers') {
       fetchTeachersData()
-    } else if (activeTab === 'analytics') {
-      fetchAnalyticsData()
-    } else if (activeTab === 'academic') {
+    }
+  }, [activeTab, fetchTeachersData])
+
+  // Tab 2: Academic structure load
+  useEffect(() => {
+    if (activeTab === 'academic') {
       fetchAcademicData()
     }
-  }, [activeTab, fetchStudentsData, fetchTeachersData, fetchAnalyticsData, fetchAcademicData])
+  }, [activeTab, fetchAcademicData])
+
+  // Tab 3: Analytics load
+  useEffect(() => {
+    if (activeTab === 'analytics') {
+      fetchAnalyticsData()
+    }
+  }, [activeTab, fetchAnalyticsData])
 
   // Handle Lifecycle Status Change Execution
   const handleExecuteStatusChange = async () => {
@@ -658,8 +695,8 @@ export default function AdminDashboardPage({ onNav }: { onNav: NavFn }) {
           })}
         </div>
 
-        {/* ── LOADING SPINNER ── */}
-        {loading && (
+        {/* ── LOADING SPINNER (OVERVIEW) ── */}
+        {overviewLoading && activeTab === 'overview' && (
           <div style={{ padding: '60px 0', textAlign: 'center', color: '#6366f1' }}>
             <div style={{ display: 'inline-block', width: 36, height: 36, border: '3px solid rgba(99,102,241,0.2)', borderTopColor: '#6366f1', borderRadius: '50%', animation: 'spin 1s linear infinite' }} />
             <p style={{ fontSize: 14, color: '#64748b', marginTop: 12 }}>Loading administrative intelligence...</p>
@@ -669,7 +706,7 @@ export default function AdminDashboardPage({ onNav }: { onNav: NavFn }) {
         {/* ═════════════════════════════════════════════════════════════════ */}
         {/* TAB 1: OVERVIEW & ACADEMIC STRUCTURE                             */}
         {/* ═════════════════════════════════════════════════════════════════ */}
-        {!loading && activeTab === 'overview' && (
+        {!overviewLoading && activeTab === 'overview' && (
           <div>
             {/* Section A: KPI Stat Cards */}
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 16, marginBottom: 28 }}>
@@ -805,7 +842,7 @@ export default function AdminDashboardPage({ onNav }: { onNav: NavFn }) {
         {/* ═════════════════════════════════════════════════════════════════ */}
         {/* TAB 2: ACADEMIC STRUCTURE & ASSIGNMENTS (PHASE 50)               */}
         {/* ═════════════════════════════════════════════════════════════════ */}
-        {!loading && activeTab === 'academic' && (
+        {activeTab === 'academic' && (
           <div>
             {/* Top Sub-Navigation Bar & Action Controls */}
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20, flexWrap: 'wrap', gap: 12 }}>
@@ -843,7 +880,25 @@ export default function AdminDashboardPage({ onNav }: { onNav: NavFn }) {
                 {academicSubTab === 'offerings' && (
                   <>
                     <button
-                      onClick={() => setShowOfferingModal(true)}
+                      onClick={handleInitializeDefaults}
+                      disabled={initLoading}
+                      style={{ padding: '8px 14px', borderRadius: 8, border: '1px solid #c7d2fe', background: '#eef2ff', color: '#4338ca', fontSize: 13, fontWeight: 600, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 6 }}
+                    >
+                      {initLoading ? '⏳ Initializing...' : '⚡ Auto-Initialize Structure'}
+                    </button>
+                    <button
+                      onClick={() => {
+                        if (academicDepartments.length > 0 && !offeringDeptId) {
+                          setOfferingDeptId(academicDepartments[0].id)
+                        }
+                        if (academicYears.length > 0 && !offeringYearId) {
+                          setOfferingYearId(academicYears[0].id)
+                        }
+                        if (academicSemesters.length > 0 && !offeringSemId) {
+                          setOfferingSemId(academicSemesters[0].id)
+                        }
+                        setShowOfferingModal(true)
+                      }}
                       style={{ padding: '8px 14px', borderRadius: 8, border: 'none', background: '#4f46e5', color: '#fff', fontSize: 13, fontWeight: 600, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 6 }}
                     >
                       ➕ Create Class Offering
@@ -930,12 +985,32 @@ export default function AdminDashboardPage({ onNav }: { onNav: NavFn }) {
                     <p style={{ fontSize: 13.5, color: '#64748b', maxWidth: 520, margin: '0 auto 20px', lineHeight: 1.5 }}>
                       Class offerings bind a Department, Academic Year, Semester, Section, and Subject together. Once created, faculty can be assigned and students enrolled for granular academic access control.
                     </p>
-                    <button
-                      onClick={() => setShowOfferingModal(true)}
-                      style={{ padding: '9px 18px', borderRadius: 8, border: 'none', background: '#4f46e5', color: '#fff', fontSize: 13, fontWeight: 600, cursor: 'pointer' }}
-                    >
-                      ➕ Create First Class Offering
-                    </button>
+                    <div style={{ display: 'flex', justifyContent: 'center', gap: 12, flexWrap: 'wrap' }}>
+                      <button
+                        onClick={handleInitializeDefaults}
+                        disabled={initLoading}
+                        style={{ padding: '9px 18px', borderRadius: 8, border: '1px solid #c7d2fe', background: '#eef2ff', color: '#4338ca', fontSize: 13, fontWeight: 600, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 6 }}
+                      >
+                        {initLoading ? '⏳ Initializing...' : '⚡ Auto-Initialize Academic Structure'}
+                      </button>
+                      <button
+                        onClick={() => {
+                          if (academicDepartments.length > 0 && !offeringDeptId) {
+                            setOfferingDeptId(academicDepartments[0].id)
+                          }
+                          if (academicYears.length > 0 && !offeringYearId) {
+                            setOfferingYearId(academicYears[0].id)
+                          }
+                          if (academicSemesters.length > 0 && !offeringSemId) {
+                            setOfferingSemId(academicSemesters[0].id)
+                          }
+                          setShowOfferingModal(true)
+                        }}
+                        style={{ padding: '9px 18px', borderRadius: 8, border: 'none', background: '#4f46e5', color: '#fff', fontSize: 13, fontWeight: 600, cursor: 'pointer' }}
+                      >
+                        ➕ Create First Class Offering
+                      </button>
+                    </div>
                   </div>
                 ) : (
                   <div style={{ background: '#ffffff', borderRadius: 14, border: '1px solid #e2e8f0', overflow: 'hidden', boxShadow: '0 1px 3px rgba(0,0,0,0.05)' }}>
@@ -1296,7 +1371,7 @@ export default function AdminDashboardPage({ onNav }: { onNav: NavFn }) {
         {/* ═════════════════════════════════════════════════════════════════ */}
         {/* TAB 3: SYSTEM-WIDE ANALYTICS (PHASE 43)                          */}
         {/* ═════════════════════════════════════════════════════════════════ */}
-        {!loading && activeTab === 'analytics' && (
+        {activeTab === 'analytics' && (
           <div>
             {/* Filter Bar */}
             <div style={{ background: '#ffffff', borderRadius: 16, padding: '18px 20px', marginBottom: 24, boxShadow: '0 2px 8px rgba(0,0,0,0.04)', border: '1px solid #e2e8f0' }}>
@@ -2051,9 +2126,9 @@ export default function AdminDashboardPage({ onNav }: { onNav: NavFn }) {
         )}
 
         {/* ═════════════════════════════════════════════════════════════════ */}
-        {/* TAB 3: STUDENT MANAGEMENT                                        */}
+        {/* TAB 4: STUDENT MANAGEMENT                                        */}
         {/* ═════════════════════════════════════════════════════════════════ */}
-        {!loading && activeTab === 'students' && (
+        {activeTab === 'students' && (
           <div style={{ background: '#ffffff', borderRadius: 16, padding: 24, boxShadow: '0 2px 8px rgba(0,0,0,0.04)', border: '1px solid #e2e8f0' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20, flexWrap: 'wrap', gap: 16 }}>
               <div>
@@ -2122,63 +2197,74 @@ export default function AdminDashboardPage({ onNav }: { onNav: NavFn }) {
                   </tr>
                 </thead>
                 <tbody>
-                  {students.map(s => (
-                    <tr key={s.id} style={{ borderBottom: '1px solid #f1f5f9' }}>
-                      <td style={{ padding: '12px 14px', fontWeight: 600, color: '#0f172a' }}>
-                        {s.name}
-                        <div style={{ fontSize: 11.5, color: '#64748b', fontWeight: 400 }}>{s.email}</div>
-                      </td>
-                      <td style={{ padding: '12px 14px', fontFamily: 'monospace', color: '#334155' }}>{s.usn}</td>
-                      <td style={{ padding: '12px 14px', color: '#475569' }}>{s.branch || '—'}</td>
-                      <td style={{ padding: '12px 14px', color: '#475569' }}>
-                        {s.semester ? `Sem ${s.semester}` : '—'} {s.section ? `(${s.section})` : ''}
-                      </td>
-                      <td style={{ padding: '12px 14px' }}>
-                        <span style={{
-                          display: 'inline-block',
-                          padding: '3px 8px',
-                          borderRadius: 12,
-                          fontSize: 11,
-                          fontWeight: 700,
-                          textTransform: 'uppercase',
-                          background: s.status === 'active' ? '#ecfdf5' : (s.status === 'suspended' ? '#fef3c7' : '#f1f5f9'),
-                          color: s.status === 'active' ? '#047857' : (s.status === 'suspended' ? '#b45309' : '#475569'),
-                        }}>
-                          {s.status}
-                        </span>
-                      </td>
-                      <td style={{ padding: '12px 14px', textAlign: 'right' }}>
-                        <select
-                          value=""
-                          onChange={e => {
-                            if (e.target.value) {
-                              setStatusModal({
-                                isOpen: true,
-                                targetType: 'student',
-                                targetId: s.id,
-                                targetName: s.name,
-                                currentStatus: s.status,
-                                newStatus: e.target.value,
-                                isSubmitting: false,
-                              })
-                            }
-                          }}
-                          style={{ padding: '4px 8px', borderRadius: 6, border: '1px solid #cbd5e1', fontSize: 12, background: '#fff', cursor: 'pointer' }}
-                        >
-                          <option value="">Change Status...</option>
-                          <option value="active">Set Active</option>
-                          <option value="suspended">Set Suspended</option>
-                          <option value="deactivated">Set Deactivated</option>
-                        </select>
-                      </td>
-                    </tr>
-                  ))}
-                  {students.length === 0 && (
+                  {studentsLoading ? (
                     <tr>
-                      <td colSpan={6} style={{ padding: 32, textAlign: 'center', color: '#94a3b8' }}>
-                        No students found matching current filters.
+                      <td colSpan={6} style={{ padding: 48, textAlign: 'center', color: '#6366f1' }}>
+                        <div style={{ display: 'inline-block', width: 28, height: 28, border: '3px solid rgba(99,102,241,0.2)', borderTopColor: '#6366f1', borderRadius: '50%', animation: 'spin 1s linear infinite' }} />
+                        <p style={{ fontSize: 13, color: '#64748b', marginTop: 10 }}>Loading student directory...</p>
                       </td>
                     </tr>
+                  ) : (
+                    <>
+                      {students.map(s => (
+                        <tr key={s.id} style={{ borderBottom: '1px solid #f1f5f9' }}>
+                          <td style={{ padding: '12px 14px', fontWeight: 600, color: '#0f172a' }}>
+                            {s.name}
+                            <div style={{ fontSize: 11.5, color: '#64748b', fontWeight: 400 }}>{s.email}</div>
+                          </td>
+                          <td style={{ padding: '12px 14px', fontFamily: 'monospace', color: '#334155' }}>{s.usn}</td>
+                          <td style={{ padding: '12px 14px', color: '#475569' }}>{s.branch || '—'}</td>
+                          <td style={{ padding: '12px 14px', color: '#475569' }}>
+                            {s.semester ? `Sem ${s.semester}` : '—'} {s.section ? `(${s.section})` : ''}
+                          </td>
+                          <td style={{ padding: '12px 14px' }}>
+                            <span style={{
+                              display: 'inline-block',
+                              padding: '3px 8px',
+                              borderRadius: 12,
+                              fontSize: 11,
+                              fontWeight: 700,
+                              textTransform: 'uppercase',
+                              background: s.status === 'active' ? '#ecfdf5' : (s.status === 'suspended' ? '#fef3c7' : '#f1f5f9'),
+                              color: s.status === 'active' ? '#047857' : (s.status === 'suspended' ? '#b45309' : '#475569'),
+                            }}>
+                              {s.status}
+                            </span>
+                          </td>
+                          <td style={{ padding: '12px 14px', textAlign: 'right' }}>
+                            <select
+                              value=""
+                              onChange={e => {
+                                if (e.target.value) {
+                                  setStatusModal({
+                                    isOpen: true,
+                                    targetType: 'student',
+                                    targetId: s.id,
+                                    targetName: s.name,
+                                    currentStatus: s.status,
+                                    newStatus: e.target.value,
+                                    isSubmitting: false,
+                                  })
+                                }
+                              }}
+                              style={{ padding: '4px 8px', borderRadius: 6, border: '1px solid #cbd5e1', fontSize: 12, background: '#fff', cursor: 'pointer' }}
+                            >
+                              <option value="">Change Status...</option>
+                              <option value="active">Set Active</option>
+                              <option value="suspended">Set Suspended</option>
+                              <option value="deactivated">Set Deactivated</option>
+                            </select>
+                          </td>
+                        </tr>
+                      ))}
+                      {students.length === 0 && (
+                        <tr>
+                          <td colSpan={6} style={{ padding: 32, textAlign: 'center', color: '#94a3b8' }}>
+                            No students found matching current filters.
+                          </td>
+                        </tr>
+                      )}
+                    </>
                   )}
                 </tbody>
               </table>
@@ -2187,9 +2273,9 @@ export default function AdminDashboardPage({ onNav }: { onNav: NavFn }) {
         )}
 
         {/* ═════════════════════════════════════════════════════════════════ */}
-        {/* TAB 3: TEACHER MANAGEMENT                                        */}
+        {/* TAB 5: TEACHER MANAGEMENT                                        */}
         {/* ═════════════════════════════════════════════════════════════════ */}
-        {!loading && activeTab === 'teachers' && (
+        {activeTab === 'teachers' && (
           <div style={{ background: '#ffffff', borderRadius: 16, padding: 24, boxShadow: '0 2px 8px rgba(0,0,0,0.04)', border: '1px solid #e2e8f0' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20, flexWrap: 'wrap', gap: 16 }}>
               <div>
@@ -2245,62 +2331,73 @@ export default function AdminDashboardPage({ onNav }: { onNav: NavFn }) {
                   </tr>
                 </thead>
                 <tbody>
-                  {teachers.map(t => (
-                    <tr key={t.id} style={{ borderBottom: '1px solid #f1f5f9' }}>
-                      <td style={{ padding: '12px 14px', fontWeight: 600, color: '#0f172a' }}>
-                        {t.name}
-                        <div style={{ fontSize: 11.5, color: '#64748b', fontWeight: 400 }}>{t.email}</div>
-                      </td>
-                      <td style={{ padding: '12px 14px', fontFamily: 'monospace', color: '#334155' }}>
-                        {t.teacher_id_str || '—'}
-                      </td>
-                      <td style={{ padding: '12px 14px', color: '#475569' }}>{t.department}</td>
-                      <td style={{ padding: '12px 14px' }}>
-                        <span style={{
-                          display: 'inline-block',
-                          padding: '3px 8px',
-                          borderRadius: 12,
-                          fontSize: 11,
-                          fontWeight: 700,
-                          textTransform: 'uppercase',
-                          background: t.status === 'active' ? '#ecfdf5' : (t.status === 'suspended' ? '#fef3c7' : '#f1f5f9'),
-                          color: t.status === 'active' ? '#047857' : (t.status === 'suspended' ? '#b45309' : '#475569'),
-                        }}>
-                          {t.status}
-                        </span>
-                      </td>
-                      <td style={{ padding: '12px 14px', textAlign: 'right' }}>
-                        <select
-                          value=""
-                          onChange={e => {
-                            if (e.target.value) {
-                              setStatusModal({
-                                isOpen: true,
-                                targetType: 'teacher',
-                                targetId: t.id,
-                                targetName: t.name,
-                                currentStatus: t.status,
-                                newStatus: e.target.value,
-                                isSubmitting: false,
-                              })
-                            }
-                          }}
-                          style={{ padding: '4px 8px', borderRadius: 6, border: '1px solid #cbd5e1', fontSize: 12, background: '#fff', cursor: 'pointer' }}
-                        >
-                          <option value="">Change Status...</option>
-                          <option value="active">Set Active</option>
-                          <option value="suspended">Set Suspended</option>
-                          <option value="deactivated">Set Deactivated</option>
-                        </select>
-                      </td>
-                    </tr>
-                  ))}
-                  {teachers.length === 0 && (
+                  {teachersLoading ? (
                     <tr>
-                      <td colSpan={5} style={{ padding: 32, textAlign: 'center', color: '#94a3b8' }}>
-                        No faculty members found matching current filters.
+                      <td colSpan={5} style={{ padding: 48, textAlign: 'center', color: '#6366f1' }}>
+                        <div style={{ display: 'inline-block', width: 28, height: 28, border: '3px solid rgba(99,102,241,0.2)', borderTopColor: '#6366f1', borderRadius: '50%', animation: 'spin 1s linear infinite' }} />
+                        <p style={{ fontSize: 13, color: '#64748b', marginTop: 10 }}>Loading faculty directory...</p>
                       </td>
                     </tr>
+                  ) : (
+                    <>
+                      {teachers.map(t => (
+                        <tr key={t.id} style={{ borderBottom: '1px solid #f1f5f9' }}>
+                          <td style={{ padding: '12px 14px', fontWeight: 600, color: '#0f172a' }}>
+                            {t.name}
+                            <div style={{ fontSize: 11.5, color: '#64748b', fontWeight: 400 }}>{t.email}</div>
+                          </td>
+                          <td style={{ padding: '12px 14px', fontFamily: 'monospace', color: '#334155' }}>
+                            {t.teacher_id_str || '—'}
+                          </td>
+                          <td style={{ padding: '12px 14px', color: '#475569' }}>{t.department}</td>
+                          <td style={{ padding: '12px 14px' }}>
+                            <span style={{
+                              display: 'inline-block',
+                              padding: '3px 8px',
+                              borderRadius: 12,
+                              fontSize: 11,
+                              fontWeight: 700,
+                              textTransform: 'uppercase',
+                              background: t.status === 'active' ? '#ecfdf5' : (t.status === 'suspended' ? '#fef3c7' : '#f1f5f9'),
+                              color: t.status === 'active' ? '#047857' : (t.status === 'suspended' ? '#b45309' : '#475569'),
+                            }}>
+                              {t.status}
+                            </span>
+                          </td>
+                          <td style={{ padding: '12px 14px', textAlign: 'right' }}>
+                            <select
+                              value=""
+                              onChange={e => {
+                                if (e.target.value) {
+                                  setStatusModal({
+                                    isOpen: true,
+                                    targetType: 'teacher',
+                                    targetId: t.id,
+                                    targetName: t.name,
+                                    currentStatus: t.status,
+                                    newStatus: e.target.value,
+                                    isSubmitting: false,
+                                  })
+                                }
+                              }}
+                              style={{ padding: '4px 8px', borderRadius: 6, border: '1px solid #cbd5e1', fontSize: 12, background: '#fff', cursor: 'pointer' }}
+                            >
+                              <option value="">Change Status...</option>
+                              <option value="active">Set Active</option>
+                              <option value="suspended">Set Suspended</option>
+                              <option value="deactivated">Set Deactivated</option>
+                            </select>
+                          </td>
+                        </tr>
+                      ))}
+                      {teachers.length === 0 && (
+                        <tr>
+                          <td colSpan={5} style={{ padding: 32, textAlign: 'center', color: '#94a3b8' }}>
+                            No faculty members found matching current filters.
+                          </td>
+                        </tr>
+                      )}
+                    </>
                   )}
                 </tbody>
               </table>
@@ -2309,9 +2406,9 @@ export default function AdminDashboardPage({ onNav }: { onNav: NavFn }) {
         )}
 
         {/* ═════════════════════════════════════════════════════════════════ */}
-        {/* TAB 4: INSTITUTION INFORMATION                                   */}
+        {/* TAB 6: INSTITUTION INFORMATION                                   */}
         {/* ═════════════════════════════════════════════════════════════════ */}
-        {!loading && activeTab === 'institution' && (
+        {activeTab === 'institution' && (
           <div style={{ background: '#ffffff', borderRadius: 16, padding: 24, boxShadow: '0 2px 8px rgba(0,0,0,0.04)', border: '1px solid #e2e8f0', maxWidth: 800 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 }}>
               <div>
@@ -2530,6 +2627,31 @@ export default function AdminDashboardPage({ onNav }: { onNav: NavFn }) {
                 <h3 style={{ fontSize: 17, fontWeight: 700, color: '#0f172a', margin: 0 }}>Create Class Offering</h3>
               </div>
 
+              {/* Prerequisite Check Banner */}
+              {(academicDepartments.length === 0 || academicYears.length === 0 || academicSemesters.length === 0 || academicSections.length === 0 || academicSubjects.length === 0) && (
+                <div style={{ background: '#fffbeb', border: '1px solid #fef3c7', borderRadius: 10, padding: '12px 14px', marginBottom: 16 }}>
+                  <div style={{ display: 'flex', alignItems: 'flex-start', gap: 10 }}>
+                    <span style={{ fontSize: 18 }}>⚠️</span>
+                    <div style={{ flex: 1 }}>
+                      <div style={{ fontSize: 13, fontWeight: 700, color: '#92400e' }}>Academic Structure Required</div>
+                      <p style={{ fontSize: 12, color: '#78350f', margin: '4px 0 8px', lineHeight: 1.4 }}>
+                        Offerings bind Departments, Academic Years, Semesters, Sections, and Subjects together. You can auto-generate the standard structure with one click:
+                      </p>
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          await handleInitializeDefaults()
+                        }}
+                        disabled={initLoading}
+                        style={{ padding: '6px 12px', borderRadius: 6, border: 'none', background: '#d97706', color: '#fff', fontSize: 12, fontWeight: 600, cursor: 'pointer' }}
+                      >
+                        {initLoading ? '⏳ Initializing...' : '⚡ Auto-Initialize Academic Defaults Now'}
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )}
+
               <div style={{ marginBottom: 14 }}>
                 <label style={{ display: 'block', fontSize: 12.5, fontWeight: 600, color: '#334155', marginBottom: 4 }}>Department</label>
                 <select
@@ -2589,11 +2711,15 @@ export default function AdminDashboardPage({ onNav }: { onNav: NavFn }) {
                     style={{ width: '100%', padding: '9px 12px', borderRadius: 8, border: '1px solid #cbd5e1', fontSize: 13 }}
                   >
                     <option value="">-- Select Section --</option>
-                    {academicSections
-                      .filter(sec => !offeringDeptId || sec.department_id === offeringDeptId)
-                      .map(sec => (
-                        <option key={sec.id} value={sec.id}>Section {sec.name}</option>
-                      ))}
+                    {(() => {
+                      const deptFiltered = academicSections.filter(sec => !offeringDeptId || sec.department_id === offeringDeptId)
+                      const listToRender = deptFiltered.length > 0 ? deptFiltered : academicSections
+                      return listToRender.map(sec => (
+                        <option key={sec.id} value={sec.id}>
+                          Section {sec.name} {deptFiltered.length === 0 ? '(All)' : ''}
+                        </option>
+                      ))
+                    })()}
                   </select>
                 </div>
                 <div>
@@ -2605,11 +2731,13 @@ export default function AdminDashboardPage({ onNav }: { onNav: NavFn }) {
                     style={{ width: '100%', padding: '9px 12px', borderRadius: 8, border: '1px solid #cbd5e1', fontSize: 13 }}
                   >
                     <option value="">-- Select Subject --</option>
-                    {academicSubjects
-                      .filter(sub => !offeringDeptId || !sub.department_id || sub.department_id === offeringDeptId)
-                      .map(sub => (
+                    {(() => {
+                      const deptFiltered = academicSubjects.filter(sub => !offeringDeptId || !sub.department_id || sub.department_id === offeringDeptId)
+                      const listToRender = deptFiltered.length > 0 ? deptFiltered : academicSubjects
+                      return listToRender.map(sub => (
                         <option key={sub.id} value={sub.id}>{sub.code} - {sub.name}</option>
-                      ))}
+                      ))
+                    })()}
                   </select>
                 </div>
               </div>
@@ -2624,7 +2752,17 @@ export default function AdminDashboardPage({ onNav }: { onNav: NavFn }) {
                 </button>
                 <button
                   type="submit"
-                  style={{ padding: '8px 16px', borderRadius: 8, border: 'none', background: '#4f46e5', color: '#fff', fontSize: 13, fontWeight: 600, cursor: 'pointer' }}
+                  disabled={academicDepartments.length === 0 || academicYears.length === 0 || academicSemesters.length === 0}
+                  style={{
+                    padding: '8px 16px',
+                    borderRadius: 8,
+                    border: 'none',
+                    background: (academicDepartments.length === 0 || academicYears.length === 0 || academicSemesters.length === 0) ? '#94a3b8' : '#4f46e5',
+                    color: '#fff',
+                    fontSize: 13,
+                    fontWeight: 600,
+                    cursor: (academicDepartments.length === 0 || academicYears.length === 0 || academicSemesters.length === 0) ? 'not-allowed' : 'pointer',
+                  }}
                 >
                   Create Offering
                 </button>

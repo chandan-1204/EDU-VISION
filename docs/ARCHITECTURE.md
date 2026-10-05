@@ -35,27 +35,110 @@ EDU-VISION is an AI-powered educational intelligence platform designed for VTU (
 
 ## 2. Frontend Architecture
 
-**Stack**: React 18 + TypeScript + Vite
+**Stack**: React 19 + TypeScript + Vite + React Router DOM (`react-router-dom` v7.18.4)
 
-### Routing
-- Client-side routing via `App.tsx` state machine (no react-router dependency)
-- Role-dispatched dashboard: Student → `StudentDashboardPage`, Teacher → `TeacherDashboardPage`, Admin → `AdminDashboardPage`
-- Public routes: `/landing`, `/login`, `/register`
-- Protected routes: `/dashboard`, `/rag`, `/library`, `/testgen`, `/notifications`
+### Routing Architecture (Phase 53)
+The frontend uses a centralized, declarative routing architecture powered by `react-router-dom` v7 with full HTML5 browser history, deep linking, direct URL access, and resilient page refresh support.
+
+```
+Browser Request / Direct URL
+           │
+           ▼
+    <BrowserRouter>
+           │
+           ▼
+    <RouteManager> ── (Hash URL migration #/... → HTML5 History; document.title sync)
+           │
+     ┌─────┴──────────────────────────────────────────────────────┐
+     │                                                            │
+Public Routes                                             Protected Routes
+  ├─ / (LandingPage)                                        ├─ <ProtectedRoute> (Session Restoration Guard)
+  ├─ /login (PublicOnlyRoute)                               │    │
+  ├─ /register (PublicOnlyRoute)                            │    ├─ <StudentRoute> (Role: 'student')
+  ├─ /verify-otp (PublicOnlyRoute)                           │    │    ├─ /student/dashboard
+  ├─ /sso/callback (LoginPage)                              │    │    ├─ /student/performance
+  ├─ /unauthorized (403 UnauthorizedPage)                   │    │    ├─ /student/study
+  └─ /404 (NotFoundPage)                                    │    │    ├─ /student/mock-exam
+                                                            │    │    ├─ /student/mock-exam/results
+                                                            │    │    ├─ /student/chatbot, /student/rag, /student/career
+                                                            │    │    └─ /student/notifications, profile, settings
+                                                            │    │
+                                                            │    ├─ <TeacherRoute> (Role: 'teacher')
+                                                            │    │    ├─ /teacher/dashboard
+                                                            │    │    ├─ /teacher/students
+                                                            │    │    ├─ /teacher/interventions
+                                                            │    │    ├─ /teacher/reports
+                                                            │    │    └─ /teacher/notifications, profile, settings
+                                                            │    │
+                                                            │    ├─ <AdminRoute> (Roles: 'admin', 'super_admin')
+                                                            │    │    ├─ /admin/dashboard
+                                                            │    │    ├─ /admin/academic
+                                                            │    │    ├─ /admin/analytics
+                                                            │    │    ├─ /admin/students, teachers, institution
+                                                            │    │    └─ /admin/notifications, profile, settings
+                                                            │    │
+                                                            │    └─ Deep-Linking Resources
+                                                            │         ├─ /documents/:documentId (Access controlled)
+                                                            │         ├─ /reports/cohort/:offeringId (Faculty scoped)
+                                                            │         └─ /reports/student/:studentId (Student/Faculty)
+                                                            │
+                                                            └─ Legacy Aliases & 404 Catch-All
+                                                                 ├─ /dashboard → Role-based home redirect
+                                                                 ├─ /library, /study, /performance, /testgen...
+                                                                 └─ * → <NotFoundPage />
+```
+
+### Key Routing Subsystems
+1. **Zero-Flicker Session Restoration (`AuthLoading` & `ProtectedRoute`)**:
+   - `AuthContext` restores JWT from `sessionStorage` and fetches user profile via `/auth/me`.
+   - `AuthLoading` renders a branded loading screen while `loading === true`, eliminating redirect flicker on browser reload (F5).
+   - If unauthenticated, saves sanitized `returnTo` in query parameters (e.g. `/login?returnTo=/student/performance`).
+2. **Open Redirect Defense-in-Depth (`sanitizeReturnTo`)**:
+   - Strictly validates `returnTo` parameters: allows only relative paths starting with single `/`.
+   - Rejects protocol-relative paths (`//malicious.com`), external schemes (`https:`, `javascript:`, `data:`), control characters, and backslash bypasses.
+3. **Strict Client-Side Role Separation (`RoleGuard`)**:
+   - Enforces frontend defense-in-depth: attempts to access cross-role portals (e.g. student navigating to `/admin/dashboard`) redirect to `/unauthorized` (403).
+   - Backend APIs (`/api/v1/...`) remain authoritative for all data access and Phase 50 teacher-class-offering scoping.
+4. **Enterprise SSO Callback & Ticket Cleansing**:
+   - `/sso/callback` or `/login?sso_ticket=...` receives single-use opaque ticket.
+   - Cleanses URL query immediately using `window.history.replaceState({}, document.title, window.location.pathname)` to prevent ticket replay or browser history leakage.
+   - Zero tokens (JWT/access_token) ever placed into URLs.
+5. **100% Backward Compatibility**:
+   - Hash URLs like `#/student/dashboard` are automatically detected and migrated to clean HTML5 history paths on mount.
+   - All existing pages retain their `onNav('...')` props, transparently routed through React Router's `navigate(resolveLegacyNav(...))`.
+6. **SPA Server Fallback Requirements**:
+   - **Development**: Vite automatically rewrites client routing requests to `index.html`.
+   - **Production**: Web server (Nginx / Caddy / Cloudflare) must serve `index.html` for all non-file paths:
+     ```nginx
+     location / {
+         try_files $uri $uri/ /index.html;
+     }
+     location /api/ {
+         proxy_pass http://backend:8000;
+     }
+     ```
 
 ### Key Pages
-| Page | Role | Description |
-|------|------|-------------|
-| `LandingPage` | Public | Marketing page and entry point |
-| `LoginPage` | Public | Email/password authentication |
-| `RegisterPage` | Public | Registration with role and institution selection |
-| `StudentDashboardPage` | Student | Performance, classification, gaps, recommendations |
-| `TeacherDashboardPage` | Teacher | Cohort intelligence, student 360°, interventions, reports |
-| `AdminDashboardPage` | Admin | Institution management, user provisioning, analytics |
-| `RAGPage` | Authenticated | Document Q&A and AI-assisted learning |
-| `LibraryPage` | Authenticated | Document management and study resources |
-| `TestGeneratorPage` | Authenticated | Mock exam generation |
-| `NotificationCenterPage` | Authenticated | Notification inbox and academic alerts |
+| Page | Route | Access | Description |
+|------|-------|--------|-------------|
+| `LandingPage` | `/` | Public | Marketing page and platform entry point |
+| `LoginPage` | `/login` | Public Only | Email/password & Enterprise SSO sign-in with safe `returnTo` |
+| `RegisterPage` | `/register`, `/verify-otp` | Public Only | Student/Faculty registration with OTP verification |
+| `StudentDashboardPage` | `/student/dashboard` | Student | Performance, classification, gaps, recommendations |
+| `PerformancePage` | `/student/performance` | Student | Academic performance intelligence and USN profile |
+| `LibraryPage` | `/student/study`, `/documents` | Student/Teacher | Access-controlled study documents and resource library |
+| `TestGeneratorPage` | `/student/mock-exam` | Student | AI-driven VTU mock exam generator |
+| `TestResultsPage` | `/student/mock-exam/results` | Student | Mock exam evaluation and performance review |
+| `ChatbotPage` | `/student/chatbot` | Student | AI academic companion |
+| `RAGPage` | `/student/rag` | Student | RAG knowledge retrieval and document Q&A |
+| `CareerPage` | `/student/career` | Student | Career roadmap and industry skills |
+| `TeacherDashboardPage` | `/teacher/dashboard` | Teacher | Cohort intelligence, class scoping, interventions, reports |
+| `AdminDashboardPage` | `/admin/dashboard` | Admin | Academic structure, user provisioning, institution analytics |
+| `NotificationCenterPage` | `/*/notifications` | Authenticated | Real-time WebSocket notifications & alert history |
+| `ProfilePage` | `/*/profile` | Authenticated | User account and institutional credentials |
+| `SettingsPage` | `/*/settings` | Authenticated | Academic preferences, theme, and accessibility |
+| `UnauthorizedPage` | `/unauthorized` | Public/Auth | Branded 403 access restricted advisory |
+| `NotFoundPage` | `/404`, `*` | Public/Auth | Branded 404 resource not found fallback |
 
 ### State Management
 - `AuthContext` for authentication state (user, token, login/logout)

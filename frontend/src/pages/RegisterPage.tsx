@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { Logo, FullLogo, GradBtn, DarkPanel, GoogleIcon, MsIcon, GhIcon } from '../components/Shared'
 import { verifyOtp, resendOtp } from '../services/api'
+import { ROUTES } from '../router/routes'
 
 type NavFn = (p: string) => void
 
@@ -62,7 +64,15 @@ function FloatingCharts() {
   )
 }
 
-export default function RegisterPage({ onNav }: { onNav: NavFn }) {
+export default function RegisterPage({ onNav }: { onNav?: NavFn }) {
+  const navigate = useNavigate()
+  const handleNav = (p: string) => {
+    if (p === 'login') navigate(ROUTES.LOGIN)
+    else if (p === 'landing') navigate(ROUTES.HOME)
+    else navigate(p)
+    if (onNav) onNav(p)
+  }
+
   // Role selection
   type RegisterRole = 'student' | 'teacher' | 'admin'
   const [role, setRole] = useState<RegisterRole>('student')
@@ -255,7 +265,7 @@ export default function RegisterPage({ onNav }: { onNav: NavFn }) {
         <div style={{ width: '100%', maxWidth: 460, position: 'relative' }}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 20 }}>
             <Logo />
-            <button onClick={() => onNav('landing')} style={{ fontSize: 13, color: '#64748b', background: 'none', border: 'none', cursor: 'pointer', fontFamily: 'Inter,sans-serif', display: 'flex', alignItems: 'center', gap: 5 }}>
+            <button onClick={() => handleNav('landing')} style={{ fontSize: 13, color: '#64748b', background: 'none', border: 'none', cursor: 'pointer', fontFamily: 'Inter,sans-serif', display: 'flex', alignItems: 'center', gap: 5 }}>
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M19 12H5M12 5l-7 7 7 7"/></svg>
               Home
             </button>
@@ -546,7 +556,7 @@ export default function RegisterPage({ onNav }: { onNav: NavFn }) {
 
               <p style={{ textAlign: 'center', fontSize: 13, color: '#64748b', marginTop: 10 }}>
                 Already have an account?{' '}
-                <a href="#" onClick={e => { e.preventDefault(); onNav('login') }} style={{ fontWeight: 700, textDecoration: 'none', background: 'linear-gradient(135deg,#06b6d4,#6366f1)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent', backgroundClip: 'text' }}>Login</a>
+                <a href="#" onClick={e => { e.preventDefault(); handleNav('login') }} style={{ fontWeight: 700, textDecoration: 'none', background: 'linear-gradient(135deg,#06b6d4,#6366f1)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent', backgroundClip: 'text' }}>Login</a>
               </p>
             </>
           )}
@@ -652,7 +662,7 @@ export default function RegisterPage({ onNav }: { onNav: NavFn }) {
                 )}
               </p>
 
-              <GradBtn onClick={() => onNav('login')}>
+              <GradBtn onClick={() => handleNav('login')}>
                 Proceed to Login →
               </GradBtn>
             </div>

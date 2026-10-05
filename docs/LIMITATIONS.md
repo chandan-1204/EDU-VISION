@@ -59,9 +59,16 @@ Vector storage has been decoupled from local filesystem constraints behind a ven
 - **Deterministic Hashing**: Chunks receive deterministic SHA-256 identifiers based on document ID, source file, page number, and chunk content.
 - **Migration & Reindexing**: Bidirectional vector migration service (`VectorMigrationService`) transfers existing Chroma vectors directly into pgvector, complemented by administrative CLI and programmatic reindexing tools (`ReindexService`).
 
-## 10. Frontend Routing
+## 10. Frontend Routing [RESOLVED — Phase 53]
 
-The frontend uses a **state-machine-based client-side router** rather than a dedicated routing library (e.g., React Router). This means browser URL history and deep-linking are limited. Users cannot bookmark specific pages (except `/admin` and `/notifications` which have URL-based detection).
+Frontend routing has been transitioned to a **declarative, centralized React Router architecture (`react-router-dom` v7)** with full HTML5 browser history and deep-linking support:
+- **Canonical Route Hierarchy**: Separate, explicit, first-class routes for public portals (`/`, `/login`, `/register`, `/verify-otp`), student intelligence (`/student/dashboard`, `/student/performance`, `/student/study`, `/student/mock-exam`, `/student/notifications`, `/student/profile`, `/student/settings`), teacher portals (`/teacher/dashboard`, `/teacher/students`, `/teacher/interventions`, `/teacher/reports`), admin governance (`/admin/dashboard`, `/admin/academic`, `/admin/analytics`, `/admin/students`, `/admin/teachers`, `/admin/institution`), and direct resource deep links (`/documents/:documentId`, `/reports/cohort/:offeringId`, `/reports/student/:studentId`).
+- **Zero-Flicker Protected Routes**: `ProtectedRoute` and `AuthLoading` integrate cleanly with `AuthContext` session restoration, preventing race conditions or redirect flicker on page reload (F5).
+- **Strict Role-Based Guards**: `StudentRoute`, `TeacherRoute`, `AdminRoute`, and `RoleGuard` enforce client-side defense-in-depth boundaries, seamlessly redirecting unauthorized role transitions to `/unauthorized` (403) while the backend API remains authoritative.
+- **Safe returnTo Redirects**: Unauthenticated deep-link access safely stores `returnTo` in query parameters with strict protocol-relative and scheme-injection sanitization to prevent Open Redirect vulnerabilities.
+- **Enterprise SSO Security**: Preserves single-use opaque `sso_ticket` and OIDC callback exchanges. Tokens are never placed into URLs, and one-time tickets/codes are immediately cleansed from browser history via `replaceState`.
+- **404 & 403 Pages**: Branded, role-aware academic fallback pages with safe return navigation and zero confidential leakage.
+- **100% Backward Compatibility**: Legacy hash navigation (`#/student/dashboard`) is transparently migrated to standard URLs on mount, and legacy `onNav('...')` callers are routed to canonical paths.
 
 ## 11. Concurrent Rate Limiter Memory [RESOLVED — Phase 46]
 
