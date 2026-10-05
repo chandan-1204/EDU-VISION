@@ -783,6 +783,94 @@ In production clusters (e.g. Instances A, B, C):
 - Shared Redis cluster manages distributed rate limiting and WebSocket messaging.
 - Zero local disk state dependencies between running web nodes.
 
+---
+
+## 13. Professional Frontend Routing Architecture (Phase 53)
+
+Phase 53 transitions EDU-VISION from legacy hash/state-machine routing to a declarative, centralized React Router v7 architecture supporting full HTML5 browser history, deep linking, role guards, zero-flicker auth state restoration, and enterprise SSO security.
+
+### 1. Route Hierarchy & Configuration (`frontend/src/router/routes.ts`)
+- **Public & Auth Routes**: `/` (Landing), `/login` (Sign In), `/register` (Registration), `/verify-otp` (OTP verification), `/unauthorized` (403), `/404` (Not Found), `/sso/callback` (SSO handler).
+- **Student Routes**: `/student/dashboard`, `/student/performance`, `/student/study`, `/student/mock-exam`, `/student/mock-results`, `/student/chatbot`, `/student/rag`, `/student/career`, `/student/notifications`, `/student/profile`, `/student/settings`.
+- **Teacher Routes**: `/teacher/dashboard`, `/teacher/students`, `/teacher/interventions`, `/teacher/reports`, `/teacher/notifications`, `/teacher/profile`, `/teacher/settings`.
+- **Admin Routes**: `/admin/dashboard`, `/admin/academic`, `/admin/analytics`, `/admin/students`, `/admin/teachers`, `/admin/institution`, `/admin/notifications`, `/admin/profile`, `/admin/settings`.
+- **Deep-Linked Resource Routes**: `/documents/:documentId`, `/reports/cohort/:offeringId`, `/reports/student/:studentId`.
+
+### 2. Guard Strategy & Security Architecture (`frontend/src/router/guards.tsx`)
+- **`ProtectedRoute`**: Blocks unauthenticated access, preserves target path in sanitized `returnTo` parameter.
+- **`StudentRoute`, `TeacherRoute`, `AdminRoute`**: Enforce strict client-side role barriers while backend remains authoritative. Unauthorized cross-role transitions route to `/unauthorized` (403).
+- **`PublicOnlyRoute`**: Prevents authenticated users from seeing `/login` or `/register`, redirecting to their canonical role dashboard.
+- **Open Redirect Defense**: Sanitizes all `returnTo` inputs against protocol-relative URLs (`//`), external schemes (`javascript:`, `http:`, `https:`), and control characters.
+- **SSO Security**: Consumes opaque `sso_ticket` and immediately cleanses browser history via `window.history.replaceState`. Tokens are never placed in URLs.
+
+---
+
+## 14. Internationalization (i18n) & Localization Architecture (Phase 54)
+
+Phase 54 introduces a production-ready, scalable frontend internationalization and localization foundation. It establishes English (`en`) as the canonical fallback language while introducing Kannada (`kn`) as a fully supported first-class localized language.
+
+```
+                    EDU-VISION
+                         │
+                  I18n Provider
+                         │
+             ┌───────────┴───────────┐
+             ▼                       ▼
+        Translation             Locale State
+          Catalog                 / Settings
+             │                       │
+       ┌─────┴─────┐                 │
+       ▼           ▼                 ▼
+    English      Kannada          Language
+    (en)           (kn)            Selector
+       │           │
+       └─────┬─────┘
+             ▼
+       Existing UI
+```
+
+### 1. Core Architecture & Libraries (`frontend/src/i18n/`)
+- **Library Selection**: `i18next` (^26.4.2) + `react-i18next` (^17.0.15) — industry-standard, zero-dependency conflict with React 19, zero unnecessary framework changes.
+- **Catalog Namespaces (`frontend/src/i18n/locales/{en,kn}/`)**:
+  - `common.json`: Core UI verbs, buttons, loading states, confidence badges, plural student counters.
+  - `navigation.json`: Sidebar links, document titles, topbar navigation, breadcrumbs.
+  - `auth.json`: Login, registration, OTP verification, SSO labels, account status messages.
+  - `student.json`: Dashboard KPIs, study library, learning gaps, adaptive recommendations.
+  - `teacher.json`: Faculty dashboard, cohorts, at-risk rosters, intervention centers, reports.
+  - `admin.json`: Institution governance, academic structure, class offerings, faculty assignments.
+  - `notifications.json`: Academic alerts, unread counters, mark as read, empty states.
+  - `errors.json`: User-facing error mappings, 404 Not Found, 403 Access Restricted, session warnings.
+- **Zero-Flicker Initialization**: Bundled catalogs ensure instantaneous page loads without runtime network waterfall latency.
+
+### 2. Locale Resolution & Fallback Precedence
+1. Explicit user selection via Language Selector.
+2. Persisted preference in `localStorage` (`edu_vision_language` and `edu_vision_user_settings`).
+3. Browser preference (`navigator.language`).
+4. Canonical fallback to English (`en`).
+- If any individual key is missing in a localized catalog (e.g. Kannada), the translation engine safely falls back to English without ever displaying `undefined` or `missing.key`.
+
+### 3. URL & Routing Preservation
+- **Clean URLs**: Language selection does NOT alter route paths (e.g. `/student/dashboard` remains canonical). No `/en/` or `/kn/` prefixes are introduced.
+- **Browser History**: Deep links, role guards, backward-compatible hash migrations, and bookmarking remain 100% stable.
+
+### 4. Language Selector Component (`frontend/src/components/LanguageSelector.tsx`)
+- **Two Flexible Variants**:
+  - `compact`: Clean pill selector in the topbar header with dropdown menu.
+  - `card`: Rich interactive selection cards in Settings > Appearance tab.
+- **Reactive Updates**: Switching language immediately updates the DOM (`document.documentElement.lang` and `dir`), dispatches custom `languagechange` events for dynamic title re-rendering, and updates all mounted components without requiring a full page refresh.
+
+### 5. Formatting & Typography
+- **Locale-Aware Formatters (`frontend/src/i18n/formatters.ts`)**:
+  - `formatDate()`, `formatTime()`: Native `Intl.DateTimeFormat` for `en-IN` and `kn-IN`.
+  - `formatNumber()`, `formatPercentage()`: Preserves exact mathematical percentages (e.g. 78.5% remains 78.5%).
+- **Kannada Unicode Font Stack**: Imports Google Font `Noto Sans Kannada` and configures robust system fallbacks (`Nirmala UI`, `Tunga`, `Kedage`) ensuring zero tofu or glyph corruption.
+- **Text Direction Foundation**: Exposes `getDirection(locale)` (`ltr` for `en` and `kn`) preparing the platform for future RTL languages without unnecessary CSS bloat.
+
+### 6. AI Content & Backend Security Boundaries
+- **Academic AI / RAG Boundary**: AI-generated responses, vector retrieval, embeddings, exam question generation, and pedagogical classification remain in their canonical source language (English). Phase 54 localizes the surrounding UI experience.
+- **Backend Authorization & Security**: Backend RBAC, Phase 50/50.1 teacher-class-subject scoping, and Phase 51 SSO security remain authoritative and completely untouched.
+
+
 
 
 

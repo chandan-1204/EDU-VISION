@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
+import { useTranslation } from 'react-i18next'
 import { Logo, FullLogo, AIBrain, GradBtn, SocialBtn, DarkPanel, GoogleIcon, MsIcon, GhIcon } from '../components/Shared'
+import { LanguageSelector } from '../components/LanguageSelector'
 import { useAuth } from '../context/AuthContext'
 import { getRoleHome, sanitizeReturnTo } from '../router/navigation'
 import { ROUTES } from '../router/routes'
@@ -8,6 +10,7 @@ import { ROUTES } from '../router/routes'
 type NavFn = (p: string) => void
 
 export default function LoginPage({ onNav }: { onNav?: NavFn }) {
+  const { t } = useTranslation(['auth', 'common', 'errors', 'navigation'])
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
   const { login, loginWithToken } = useAuth()
@@ -178,17 +181,20 @@ export default function LoginPage({ onNav }: { onNav?: NavFn }) {
         <div style={{ position: 'absolute', bottom: -60, left: -60, width: 240, height: 240, background: 'radial-gradient(circle,rgba(6,182,212,.045),transparent)', borderRadius: '50%', pointerEvents: 'none' }} />
 
         <div style={{ width: '100%', maxWidth: 400, position: 'relative' }}>
-          {/* Logo + back */}
+          {/* Logo + Language + back */}
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 34 }}>
             <Logo />
-            <button onClick={() => handleNav(ROUTES.HOME)} style={{ fontSize: 13, color: '#64748b', background: 'none', border: 'none', cursor: 'pointer', fontFamily: 'Inter,sans-serif', display: 'flex', alignItems: 'center', gap: 5 }}>
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M19 12H5M12 5l-7 7 7 7"/></svg>
-              Home
-            </button>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+              <LanguageSelector variant="compact" />
+              <button onClick={() => handleNav(ROUTES.HOME)} title={t('navigation:home', 'Home')} aria-label={t('navigation:home', 'Home')} style={{ fontSize: 13, color: '#64748b', background: 'none', border: 'none', cursor: 'pointer', fontFamily: 'Inter,sans-serif', display: 'flex', alignItems: 'center', gap: 5 }}>
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M19 12H5M12 5l-7 7 7 7"/></svg>
+                {t('navigation:home', 'Home')}
+              </button>
+            </div>
           </div>
 
-          <h1 style={{ fontSize: 27, fontWeight: 800, color: '#0f172a', letterSpacing: '-0.5px', marginBottom: 5 }}>Welcome Back! 👋</h1>
-          <p style={{ fontSize: 14, color: '#64748b', marginBottom: 28, lineHeight: 1.6 }}>Login to continue your learning journey</p>
+          <h1 style={{ fontSize: 27, fontWeight: 800, color: '#0f172a', letterSpacing: '-0.5px', marginBottom: 5 }}>{t('auth:welcomeBack', 'Welcome Back! 👋')}</h1>
+          <p style={{ fontSize: 14, color: '#64748b', marginBottom: 28, lineHeight: 1.6 }}>{t('auth:loginSubtitle', 'Login to continue your learning journey')}</p>
 
           {/* Error banner */}
           {error && (
@@ -200,7 +206,7 @@ export default function LoginPage({ onNav }: { onNav?: NavFn }) {
 
           {/* Email */}
           <div style={{ marginBottom: 14 }}>
-            <label style={{ display: 'block', fontSize: 13, fontWeight: 600, color: '#374151', marginBottom: 6 }}>Email</label>
+            <label htmlFor="login-email" style={{ display: 'block', fontSize: 13, fontWeight: 600, color: '#374151', marginBottom: 6 }}>{t('auth:email', 'Email')}</label>
             <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '0 13px', borderRadius: 12, background: emailFoc ? '#fff' : '#f8fafc', border: `1.5px solid ${emailFoc ? '#6366f1' : '#e2e8f0'}`, boxShadow: emailFoc ? '0 0 0 3px rgba(99,102,241,.11)' : 'none', transition: 'all .2s' }}>
               <span style={{ color: emailFoc ? '#6366f1' : '#94a3b8', display: 'flex', flexShrink: 0 }}>
                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></svg>
@@ -209,7 +215,8 @@ export default function LoginPage({ onNav }: { onNav?: NavFn }) {
                 id="login-email"
                 ref={emailRef}
                 type="email"
-                placeholder="student@example.com"
+                placeholder={t('auth:emailPlaceholder', 'student@example.com')}
+                aria-label={t('auth:email', 'Email')}
                 onFocus={() => setEmailFoc(true)}
                 onBlur={() => setEmailFoc(false)}
                 onKeyDown={handleKeyDown}
@@ -220,7 +227,7 @@ export default function LoginPage({ onNav }: { onNav?: NavFn }) {
 
           {/* Password */}
           <div style={{ marginBottom: 16 }}>
-            <label style={{ display: 'block', fontSize: 13, fontWeight: 600, color: '#374151', marginBottom: 6 }}>Password</label>
+            <label htmlFor="login-password" style={{ display: 'block', fontSize: 13, fontWeight: 600, color: '#374151', marginBottom: 6 }}>{t('auth:password', 'Password')}</label>
             <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '0 13px', borderRadius: 12, background: pwFoc ? '#fff' : '#f8fafc', border: `1.5px solid ${pwFoc ? '#6366f1' : '#e2e8f0'}`, boxShadow: pwFoc ? '0 0 0 3px rgba(99,102,241,.11)' : 'none', transition: 'all .2s' }}>
               <span style={{ color: pwFoc ? '#6366f1' : '#94a3b8', display: 'flex', flexShrink: 0 }}>
                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
@@ -230,12 +237,13 @@ export default function LoginPage({ onNav }: { onNav?: NavFn }) {
                 ref={passwordRef}
                 type={showPw ? 'text' : 'password'}
                 placeholder="••••••••••"
+                aria-label={t('auth:password', 'Password')}
                 onFocus={() => setPwFoc(true)}
                 onBlur={() => setPwFoc(false)}
                 onKeyDown={handleKeyDown}
                 style={{ flex: 1, border: 'none', outline: 'none', background: 'transparent', fontSize: 14, color: '#0f172a', padding: '12px 0', fontFamily: 'Inter,sans-serif' }}
               />
-              <button onClick={() => setShowPw(!showPw)} style={{ border: 'none', background: 'none', cursor: 'pointer', color: '#94a3b8', display: 'flex', padding: 0 }}>{showPw ? eyeOff : eyeOn}</button>
+              <button onClick={() => setShowPw(!showPw)} aria-label="Toggle password visibility" style={{ border: 'none', background: 'none', cursor: 'pointer', color: '#94a3b8', display: 'flex', padding: 0 }}>{showPw ? eyeOff : eyeOn}</button>
             </div>
           </div>
 
@@ -245,24 +253,24 @@ export default function LoginPage({ onNav }: { onNav?: NavFn }) {
               <div onClick={() => setRemember(!remember)} style={{ width: 18, height: 18, borderRadius: 5, background: remember ? 'linear-gradient(135deg,#06b6d4,#6366f1)' : '#fff', border: `1.5px solid ${remember ? 'transparent' : '#cbd5e1'}`, display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', transition: 'all .2s', boxShadow: remember ? '0 2px 8px rgba(99,102,241,.3)' : 'none' }}>
                 {remember && <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="3"><path d="M5 13l4 4L19 7"/></svg>}
               </div>
-              <span style={{ fontSize: 13, color: '#374151', fontWeight: 500 }}>Remember Me</span>
+              <span style={{ fontSize: 13, color: '#374151', fontWeight: 500 }}>{t('auth:rememberMe', 'Remember Me')}</span>
             </label>
-            <a href="#" style={{ fontSize: 13, fontWeight: 600, textDecoration: 'none', background: 'linear-gradient(135deg,#06b6d4,#6366f1)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent', backgroundClip: 'text' }}>Forgot Password?</a>
+            <a href="#" style={{ fontSize: 13, fontWeight: 600, textDecoration: 'none', background: 'linear-gradient(135deg,#06b6d4,#6366f1)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent', backgroundClip: 'text' }}>{t('auth:forgotPassword', 'Forgot Password?')}</a>
           </div>
 
           <GradBtn onClick={handleLogin} style={{ opacity: loading || ssoLoading ? 0.75 : 1, cursor: loading || ssoLoading ? 'not-allowed' : 'pointer' }}>
             {loading
               ? <span style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}>
                   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2" style={{ animation: 'spinSlow 1s linear infinite' }}><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg>
-                  Signing in…
+                  {t('auth:signingIn', 'Signing in…')}
                 </span>
-              : 'Login →'}
+              : t('auth:login', 'Login →')}
           </GradBtn>
 
           {/* Divider */}
           <div style={{ display: 'flex', alignItems: 'center', gap: 12, margin: '18px 0' }}>
             <div style={{ flex: 1, height: 1, background: '#e2e8f0' }} />
-            <span style={{ fontSize: 12, color: '#94a3b8', fontWeight: 500 }}>or enterprise sign-in</span>
+            <span style={{ fontSize: 12, color: '#94a3b8', fontWeight: 500 }}>{t('auth:orEnterprise', 'or enterprise sign-in')}</span>
             <div style={{ flex: 1, height: 1, background: '#e2e8f0' }} />
           </div>
 
@@ -295,14 +303,14 @@ export default function LoginPage({ onNav }: { onNav?: NavFn }) {
             {ssoLoading ? (
               <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" style={{ animation: 'spinSlow 1s linear infinite' }}><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg>
-                Connecting to Identity Provider…
+                {t('auth:connectingIdp', 'Connecting to Identity Provider…')}
               </span>
             ) : (
               <>
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                   <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
                 </svg>
-                Continue with Enterprise SSO
+                {t('auth:enterpriseSso', 'Continue with Enterprise SSO')}
               </>
             )}
           </button>
@@ -315,19 +323,19 @@ export default function LoginPage({ onNav }: { onNav?: NavFn }) {
           </div>
 
           <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', gap: 6, marginBottom: 12, fontSize: 12 }}>
-            <span style={{ color: '#64748b' }}>Have a pending OTP?</span>
+            <span style={{ color: '#64748b' }}>{t('auth:pendingOtp', 'Have a pending OTP?')}</span>
             <a
               href="#"
               onClick={e => { e.preventDefault(); handleNav(ROUTES.REGISTER) }}
               style={{ fontWeight: 600, color: '#6366f1', textDecoration: 'none' }}
             >
-              Verify OTP code →
+              {t('auth:verifyOtpLink', 'Verify OTP code →')}
             </a>
           </div>
 
           <p style={{ textAlign: 'center', fontSize: 13, color: '#64748b' }}>
-            {"Don't have an account? "}
-            <a href="#" onClick={e => { e.preventDefault(); handleNav(ROUTES.REGISTER) }} style={{ fontWeight: 700, textDecoration: 'none', background: 'linear-gradient(135deg,#06b6d4,#6366f1)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent', backgroundClip: 'text' }}>Sign up</a>
+            {t('auth:noAccount', "Don't have an account? ")}
+            <a href="#" onClick={e => { e.preventDefault(); handleNav(ROUTES.REGISTER) }} style={{ fontWeight: 700, textDecoration: 'none', background: 'linear-gradient(135deg,#06b6d4,#6366f1)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent', backgroundClip: 'text' }}>{t('auth:signUp', 'Sign up')}</a>
           </p>
         </div>
       </div>

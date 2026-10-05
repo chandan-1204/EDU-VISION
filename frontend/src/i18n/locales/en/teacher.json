@@ -1,0 +1,18 @@
+{
+  "facultyIntelligence": "Faculty & Teacher Intelligence Dashboard",
+  "assignedCohorts": "Assigned Class Offerings & Cohorts",
+  "totalStudents": "Total Assigned Students",
+  "atRiskCount": "Students Requiring Intervention",
+  "interventionCenter": "Faculty Intervention Action Center",
+  "createIntervention": "Initiate Academic Intervention",
+  "directiveType": "Intervention Directive Type",
+  "severity": "Priority Severity",
+  "cohortReports": "Cohort Academic Reports",
+  "studentReports": "Student 360° Intelligence Reports",
+  "downloadPdf": "Download Academic PDF Report",
+  "downloadJson": "Export Structured JSON",
+  "observationalNote": "Observed change following intervention — observational; does not establish causation.",
+  "noAssignedOfferings": "No active class offerings assigned to your profile.",
+  "selectOffering": "Select Teaching Assignment Offering",
+  "allStudents": "All Assigned Students"
+}

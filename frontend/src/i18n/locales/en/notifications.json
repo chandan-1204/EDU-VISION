@@ -1,0 +1,10 @@
+{
+  "notificationCenter": "Academic Notification Center",
+  "unreadCount_one": "{{count}} unread notification",
+  "unreadCount_other": "{{count}} unread notifications",
+  "markAllRead": "Mark All as Read",
+  "viewAllCenter": "View all in Notification Center →",
+  "noNotifications": "You are all caught up! No notifications.",
+  "filterAll": "All Alerts",
+  "filterUnread": "Unread Only"
+}

@@ -1,0 +1,10 @@
+{
+  "notificationCenter": "ಶೈಕ್ಷಣಿಕ ಅಧಿಸೂಚನಾ ಕೇಂದ್ರ",
+  "unreadCount_one": "{{count}} ಓದದ ಅಧಿಸೂಚನೆ",
+  "unreadCount_other": "{{count}} ಓದದ ಅಧಿಸೂಚನೆಗಳು",
+  "markAllRead": "ಎಲ್ಲವನ್ನೂ ಓದಲಾಗಿದೆ ಎಂದು ಗುರುತಿಸಿ",
+  "viewAllCenter": "ಅಧಿಸೂಚನಾ ಕೇಂದ್ರದಲ್ಲಿ ಎಲ್ಲವನ್ನೂ ವೀಕ್ಷಿಸಿ →",
+  "noNotifications": "ಯಾವುದೇ ಹೊಸ ಅಧಿಸೂಚನೆಗಳಿಲ್ಲ!",
+  "filterAll": "ಎಲ್ಲಾ ಸೂಚನೆಗಳು",
+  "filterUnread": "ಓದದಿರುವವುಗಳು ಮಾತ್ರ"
+}

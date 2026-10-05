@@ -1,0 +1,21 @@
+{
+  "administration": "Institution Administration & Governance",
+  "academicStructure": "Academic Structure & Offerings",
+  "userGovernance": "User Lifecycle & Provisioning",
+  "systemAnalytics": "Institutional Analytics & Evidence Quality",
+  "departments": "Departments",
+  "subjects": "Curriculum Subjects",
+  "sections": "Academic Sections",
+  "classOfferings": "Class Offerings",
+  "teacherAssignments": "Faculty Course Assignments",
+  "enrollments": "Student Enrollments",
+  "assignFaculty": "Assign Faculty to Offering",
+  "enrollStudent": "Enroll Student in Offering",
+  "collegeProfile": "Affiliated College Profile",
+  "totalFaculty": "Total Active Faculty",
+  "totalEnrollments": "Active Enrollments",
+  "createDepartment": "Create Department",
+  "createSubject": "Add Subject",
+  "createSection": "Create Section",
+  "createOffering": "Create Class Offering"
+}

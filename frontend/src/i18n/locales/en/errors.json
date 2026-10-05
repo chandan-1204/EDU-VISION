@@ -1,0 +1,15 @@
+{
+  "somethingWentWrong": "Something went wrong while processing your request.",
+  "networkError": "Network connectivity issue. Please check your internet connection.",
+  "accessRestricted": "Access Restricted",
+  "accessRestrictedDesc": "Your current account role ({{role}}) does not have privileges to view this section of EDU-VISION.",
+  "contactAdmin": "Security enforcement is active. Please contact your institution administrator if your faculty or student assignment requires adjustment.",
+  "pageNotFound": "Academic Resource Not Found",
+  "pageNotFoundDesc": "The URL or module you requested does not exist, has been reorganized, or is no longer accessible.",
+  "previousPage": "← Previous Page",
+  "returnToDashboard": "Return to Dashboard",
+  "returnToHome": "Return to Home",
+  "returnToPortal": "Return to Authorized Portal",
+  "sessionExpired": "Your session has expired. Please sign in again.",
+  "rateLimitExceeded": "Too many requests. Please wait a moment before retrying."
+}

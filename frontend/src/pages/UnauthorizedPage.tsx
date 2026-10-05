@@ -7,11 +7,13 @@
  */
 
 import { useNavigate } from 'react-router-dom'
+import { useTranslation } from 'react-i18next'
 import { useAuth } from '../context/AuthContext'
 import { getRoleHome } from '../router/navigation'
 import { ROUTES } from '../router/routes'
 
 export default function UnauthorizedPage() {
+  const { t } = useTranslation(['errors', 'common', 'navigation'])
   const { user } = useAuth()
   const navigate = useNavigate()
 
@@ -54,19 +56,21 @@ export default function UnauthorizedPage() {
         <div style={{ fontSize: 52, marginBottom: 16 }}>🛡️</div>
 
         <h1 style={{ fontSize: 22, fontWeight: 700, margin: '0 0 12px', color: '#f8fafc' }}>
-          Access Restricted
+          {t('errors:unauthorized', 'Access Restricted')}
         </h1>
 
         <p style={{ fontSize: 14, color: 'rgba(148, 163, 184, 0.9)', lineHeight: 1.6, margin: '0 0 16px' }}>
-          Your current account role (
+          {t('errors:unauthorizedDesc', 'You do not have administrative or faculty authorization to view this resource.')}
+          {' '}
+          (
           <strong style={{ color: '#38bdf8', textTransform: 'uppercase' }}>
             {user?.role ?? 'Unauthenticated'}
           </strong>
-          ) does not have privileges to view this section of EDU-VISION.
+          )
         </p>
 
         <p style={{ fontSize: 12.5, color: '#94a3b8', margin: '0 0 28px', background: 'rgba(255, 255, 255, 0.04)', padding: '10px 14px', borderRadius: 8 }}>
-          ℹ️ Security enforcement is active. Please contact your institution administrator if your faculty or student assignment requires adjustment.
+          ℹ️ {t('errors:securityEnforcement', 'Security enforcement is active. Please contact your institution administrator if your faculty or student assignment requires adjustment.')}
         </p>
 
         <div style={{ display: 'flex', gap: 12, justifyContent: 'center', flexWrap: 'wrap' }}>
@@ -84,7 +88,7 @@ export default function UnauthorizedPage() {
               transition: 'all 0.2s ease',
             }}
           >
-            ← Previous Page
+            {t('common:back', '← Previous Page')}
           </button>
 
           <button
@@ -102,7 +106,7 @@ export default function UnauthorizedPage() {
               transition: 'all 0.2s ease',
             }}
           >
-            Return to Authorized Portal
+            {t('navigation:returnAuthorized', 'Return to Authorized Portal')}
           </button>
         </div>
       </div>

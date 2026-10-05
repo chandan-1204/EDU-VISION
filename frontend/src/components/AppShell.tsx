@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
+import { useTranslation } from 'react-i18next'
 import { Logo } from './Shared'
+import { LanguageSelector } from './LanguageSelector'
 import { useAuth } from '../context/AuthContext'
 import {
   NotificationItem,
@@ -32,6 +34,7 @@ export function AppShell({ children, active, onNav, title }: {
   onNav?: NavFn
   title?: string
 }) {
+  const { t } = useTranslation(['navigation', 'notifications', 'common', 'auth'])
   const navigate = useNavigate()
   const location = useLocation()
   const [collapsed, setCollapsed] = useState(false)
@@ -39,6 +42,37 @@ export function AppShell({ children, active, onNav, title }: {
   const [unreadCount, setUnreadCount] = useState(0)
   const [recentNotifs, setRecentNotifs] = useState<NotificationItem[]>([])
   const { user, logout } = useAuth()
+
+  const getNavLabel = (id: string, fallback: string): string => {
+    switch (id) {
+      case 'dashboard':
+        return user?.role === 'teacher'
+          ? t('navigation:teacherDashboard', 'Teacher Dashboard')
+          : user?.role === 'admin' || user?.role === 'super_admin'
+          ? t('navigation:adminDashboard', 'Admin Dashboard')
+          : t('navigation:dashboard', fallback)
+      case 'chatbot':
+        return t('navigation:chatbot', fallback)
+      case 'rag':
+        return t('navigation:rag', fallback)
+      case 'testgen':
+        return t('navigation:mockExam', fallback)
+      case 'performance':
+        return t('navigation:performance', fallback)
+      case 'career':
+        return t('navigation:career', fallback)
+      case 'library':
+        return t('navigation:study', fallback)
+      case 'profile':
+        return t('navigation:profile', fallback)
+      case 'settings':
+        return t('navigation:settings', fallback)
+      case 'admin-dashboard':
+        return t('navigation:administration', fallback)
+      default:
+        return fallback
+    }
+  }
 
   useEffect(() => {
     if (title) {
@@ -198,14 +232,15 @@ export function AppShell({ children, active, onNav, title }: {
             ...NAV_ITEMS.slice(1),
           ].map(item => {
             const isActive = currentActive === item.id
+            const displayLabel = getNavLabel(item.id, item.label)
             return (
               <button key={item.id} onClick={() => handleNav(item.id)}
-                title={collapsed ? item.label : undefined}
+                title={collapsed ? displayLabel : undefined}
                 style={{ width: '100%', display: 'flex', alignItems: 'center', gap: 11, padding: collapsed ? '10px 0' : '10px 12px', justifyContent: collapsed ? 'center' : 'flex-start', borderRadius: 11, border: 'none', cursor: 'pointer', marginBottom: 3, fontFamily: 'Inter,sans-serif', fontSize: 13.5, fontWeight: isActive ? 600 : 500, transition: 'all .18s', background: isActive ? 'linear-gradient(135deg,rgba(6,182,212,.1),rgba(99,102,241,.1))' : 'transparent', color: isActive ? '#6366f1' : '#64748b', borderLeft: isActive && !collapsed ? '3px solid #6366f1' : '3px solid transparent' }}
                 onMouseEnter={e => { if (!isActive) { e.currentTarget.style.background = 'rgba(248,250,252,1)'; e.currentTarget.style.color = '#374151' } }}
                 onMouseLeave={e => { if (!isActive) { e.currentTarget.style.background = 'transparent'; e.currentTarget.style.color = '#64748b' } }}>
                 <span style={{ flexShrink: 0, opacity: isActive ? 1 : 0.75 }}>{item.icon}</span>
-                {!collapsed && <span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{item.label}</span>}
+                {!collapsed && <span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{displayLabel}</span>}
               </button>
             )
           })}
@@ -248,16 +283,20 @@ export function AppShell({ children, active, onNav, title }: {
             {title && <h1 style={{ fontSize: 16, fontWeight: 700, color: '#0f172a', whiteSpace: 'nowrap' }}>{title}</h1>}
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '7px 13px', borderRadius: 11, background: '#f8fafc', border: '1px solid #e2e8f0', maxWidth: 340, flex: 1 }}>
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" strokeWidth="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-              <input placeholder="Search anything..." style={{ border: 'none', outline: 'none', background: 'transparent', fontSize: 13.5, color: '#374151', fontFamily: 'Inter,sans-serif', flex: 1 }} />
+              <input placeholder={t('common:search', 'Search anything...')} style={{ border: 'none', outline: 'none', background: 'transparent', fontSize: 13.5, color: '#374151', fontFamily: 'Inter,sans-serif', flex: 1 }} />
             </div>
           </div>
 
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            {/* Language Selector */}
+            <LanguageSelector variant="compact" />
+
             {/* Notifs */}
             <div style={{ position: 'relative' }}>
               <button
                 onClick={() => setNotifOpen(!notifOpen)}
-                title="Notifications & Academic Alerts"
+                title={t('notifications:title', 'Notifications & Academic Alerts')}
+                aria-label={t('notifications:title', 'Notifications & Academic Alerts')}
                 style={{
                   width: 38,
                   height: 38,
@@ -327,7 +366,7 @@ export function AppShell({ children, active, onNav, title }: {
                     }}
                   >
                     <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                      <span style={{ fontSize: 13.5, fontWeight: 700, color: '#0f172a' }}>Academic Alerts</span>
+                      <span style={{ fontSize: 13.5, fontWeight: 700, color: '#0f172a' }}>{t('notifications:title', 'Academic Alerts')}</span>
                       {unreadCount > 0 && (
                         <span style={{ fontSize: 11, background: '#fee2e2', color: '#ef4444', fontWeight: 700, padding: '1px 6px', borderRadius: 10 }}>
                           {unreadCount}
@@ -339,14 +378,14 @@ export function AppShell({ children, active, onNav, title }: {
                         onClick={handleMarkAllRead}
                         style={{ fontSize: 11.5, color: '#6366f1', fontWeight: 600, cursor: 'pointer' }}
                       >
-                        Mark all read
+                        {t('notifications:markAllRead', 'Mark all read')}
                       </span>
                     )}
                   </div>
 
                   {recentNotifs.length === 0 ? (
                     <div style={{ padding: '24px 16px', textAlign: 'center', color: '#94a3b8', fontSize: 13 }}>
-                      🎉 All caught up! No notifications.
+                      {t('notifications:empty', '🎉 All caught up! No notifications.')}
                     </div>
                   ) : (
                     <div style={{ maxHeight: 310, overflowY: 'auto' }}>
@@ -406,30 +445,31 @@ export function AppShell({ children, active, onNav, title }: {
                       cursor: 'pointer',
                     }}
                   >
-                    View all in Notification Center →
+                    {t('notifications:viewAll', 'View all in Notification Center →')}
                   </div>
                 </div>
               )}
             </div>
 
             {/* Back to landing */}
-            <button onClick={() => handleNav('landing')} style={{ padding: '7px 14px', borderRadius: 10, border: '1.5px solid #e2e8f0', background: '#f8fafc', cursor: 'pointer', fontSize: 12.5, fontWeight: 600, color: '#64748b', fontFamily: 'Inter,sans-serif', display: 'flex', alignItems: 'center', gap: 6 }}>
+            <button onClick={() => handleNav('landing')} title={t('navigation:home', 'Home')} aria-label={t('navigation:home', 'Home')} style={{ padding: '7px 14px', borderRadius: 10, border: '1.5px solid #e2e8f0', background: '#f8fafc', cursor: 'pointer', fontSize: 12.5, fontWeight: 600, color: '#64748b', fontFamily: 'Inter,sans-serif', display: 'flex', alignItems: 'center', gap: 6 }}>
               <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
-              Home
+              {t('navigation:home', 'Home')}
             </button>
 
             {/* Logout shortcut in topbar */}
             {user && (
-              <button onClick={handleLogout} title="Logout" style={{ padding: '7px 12px', borderRadius: 10, border: '1.5px solid rgba(239,68,68,.22)', background: 'rgba(239,68,68,.06)', cursor: 'pointer', fontSize: 12.5, fontWeight: 600, color: '#dc2626', fontFamily: 'Inter,sans-serif', display: 'flex', alignItems: 'center', gap: 5 }}>
+              <button onClick={handleLogout} title={t('auth:logout', 'Logout')} aria-label={t('auth:logout', 'Logout')} style={{ padding: '7px 12px', borderRadius: 10, border: '1.5px solid rgba(239,68,68,.22)', background: 'rgba(239,68,68,.06)', cursor: 'pointer', fontSize: 12.5, fontWeight: 600, color: '#dc2626', fontFamily: 'Inter,sans-serif', display: 'flex', alignItems: 'center', gap: 5 }}>
                 <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
-                Logout
+                {t('auth:logout', 'Logout')}
               </button>
             )}
 
             {/* Avatar */}
             <div
               onClick={() => handleNav('profile')}
-              title="My Profile"
+              title={t('navigation:profile', 'My Profile')}
+              aria-label={t('navigation:profile', 'My Profile')}
               style={{ width: 36, height: 36, borderRadius: '50%', background: 'linear-gradient(135deg,#06b6d4,#6366f1)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 15, cursor: 'pointer', boxShadow: '0 3px 10px rgba(99,102,241,.3)' }}
             >
               👤
@@ -446,7 +486,8 @@ export function AppShell({ children, active, onNav, title }: {
       {/* Floating AI button */}
       <button
         onClick={() => handleNav('chatbot')}
-        title="Open EDU-VISION AI Assistant"
+        title={t('navigation:chatbot', 'AI Chatbot')}
+        aria-label={t('navigation:chatbot', 'AI Chatbot')}
         style={{
           position: 'fixed', bottom: 26, right: 26, width: 60, height: 60,
           borderRadius: '50%', border: '2.5px solid #ffffff', cursor: 'pointer',
@@ -462,7 +503,7 @@ export function AppShell({ children, active, onNav, title }: {
       >
         <img
           src="/edu_vision_ai_bot.png"
-          alt="AI Assistant"
+          alt={t('navigation:chatbot', 'AI Chatbot')}
           style={{ width: '100%', height: '100%', objectFit: 'cover' }}
         />
       </button>

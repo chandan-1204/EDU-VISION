@@ -121,14 +121,41 @@ export function resolveLegacyNav(pageKey: string, role?: string | null): string 
   }
 }
 
+const TITLE_MAP_KN: Record<string, string> = {
+  'Intelligent Academic Platform': 'ಬುದ್ಧಿವಂತ ಶೈಕ್ಷಣಿಕ ವೇದಿಕೆ',
+  'Sign In': 'ಲಾಗಿನ್',
+  'Register Account': 'ಖಾತೆ ನೋಂದಣಿ',
+  'Student Dashboard': 'ವಿದ್ಯಾರ್ಥಿ ಡ್ಯಾಶ್‌ಬೋರ್ಡ್',
+  'Performance Intelligence': 'ಕಾರ್ಯಕ್ಷಮತೆ ವಿಶ್ಲೇಷಣೆ',
+  'Curriculum Library & Notes': 'ಪಠ್ಯಕ್ರಮ ಗ್ರಂಥಾಲಯ ಮತ್ತು ಟಿಪ್ಪಣಿಗಳು',
+  'Mock Exam Generator': 'ಮಾದರಿ ಪರೀಕ್ಷೆ ತಯಾರಕ',
+  'Exam Performance Results': 'ಪರೀಕ್ಷಾ ಫಲಿತಾಂಶಗಳು',
+  'AI Academic Assistant': 'ಕೃತಕ ಬುದ್ಧಿಮತ್ತೆ ಶೈಕ್ಷಣಿಕ ಸಹಾಯಕ',
+  'RAG Research & Uploads': 'ಆರ್‌ಎಜಿ ಸಂಶೋಧನೆ ಮತ್ತು ದಾಖಲೆಗಳು',
+  'Career Pathway & Recommendations': 'ವೃತ್ತಿ ಮಾರ್ಗ ಮತ್ತು ಶಿಫಾರಸುಗಳು',
+  'Academic Alerts & Notifications': 'ಶೈಕ್ಷಣಿಕ ಎಚ್ಚರಿಕೆಗಳು ಮತ್ತು ಅಧಿಸೂಚನೆಗಳು',
+  'User Profile': 'ಬಳಕೆದಾರರ ಪ್ರೊಫೈಲ್',
+  'System Preferences': 'ವ್ಯವಸ್ಥೆಯ ಸೆಟ್ಟಿಂಗ್‌ಗಳು',
+  'Teacher Intelligence Dashboard': 'ಶಿಕ್ಷಕರ ಗುಪ್ತಚರ ಡ್ಯಾಶ್‌ಬೋರ್ಡ್',
+  'Institution Administration': 'ಸಂಸ್ಥೆಯ ಆಡಳಿತ',
+  'Access Restricted': 'ಪ್ರವೇಶ ನಿರ್ಬಂಧಿಸಲಾಗಿದೆ',
+  'Page Not Found': 'ಪುಟ ಕಂಡುಬಂದಿಲ್ಲ',
+}
+
 /**
  * Updates document.title safely without exposing confidential data.
+ * Supports localized Kannada titles when active language is 'kn'.
  */
 export function updateDocumentTitle(title?: string): void {
   if (typeof document === 'undefined') return
+  const isKn = document.documentElement?.lang === 'kn' ||
+    (typeof localStorage !== 'undefined' && localStorage.getItem('edu_vision_language') === 'kn')
+
   if (title) {
-    document.title = `EDU-VISION — ${title}`
+    const localized = isKn && TITLE_MAP_KN[title] ? TITLE_MAP_KN[title] : title
+    document.title = `EDU-VISION — ${localized}`
   } else {
-    document.title = 'EDU-VISION — Intelligent Academic Platform'
+    const defaultTitle = isKn ? 'ಬುದ್ಧಿವಂತ ಶೈಕ್ಷಣಿಕ ವೇದಿಕೆ' : 'Intelligent Academic Platform'
+    document.title = `EDU-VISION — ${defaultTitle}`
   }
 }

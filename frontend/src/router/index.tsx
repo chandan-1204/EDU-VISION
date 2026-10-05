@@ -107,14 +107,19 @@ function RouteManager() {
     }
   }, [navigate, user?.role])
 
-  // 2. Synchronize route-aware document titles
+  // 2. Synchronize route-aware document titles (with reactive language change support)
   useEffect(() => {
-    const meta = ROUTE_METADATA[location.pathname]
-    if (meta?.title) {
-      updateDocumentTitle(meta.title)
-    } else {
-      updateDocumentTitle()
+    const syncTitle = () => {
+      const meta = ROUTE_METADATA[location.pathname]
+      if (meta?.title) {
+        updateDocumentTitle(meta.title)
+      } else {
+        updateDocumentTitle()
+      }
     }
+    syncTitle()
+    window.addEventListener('languagechange', syncTitle)
+    return () => window.removeEventListener('languagechange', syncTitle)
   }, [location.pathname])
 
   // 3. Reusable backward-compatible onNav adapter for all existing components

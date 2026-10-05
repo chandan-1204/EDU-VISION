@@ -1,0 +1,21 @@
+{
+  "administration": "ಸಂಸ್ಥೆಯ ಆಡಳಿತ ಮತ್ತು ಆಡಳಿತ ಮಂಡಳಿ",
+  "academicStructure": "ಶೈಕ್ಷಣಿಕ ರಚನೆ ಮತ್ತು ತರಗತಿಗಳು",
+  "userGovernance": "ಬಳಕೆದಾರರ ಜೀವನಚಕ್ರ ಮತ್ತು ಅನುಮೋದನೆ",
+  "systemAnalytics": "ಸಾಂಸ್ಥಿಕ ವಿಶ್ಲೇಷಣೆ ಮತ್ತು ಪುರಾವೆ ಗುಣಮಟ್ಟ",
+  "departments": "ವಿಭಾಗಗಳು (Departments)",
+  "subjects": "ಪಠ್ಯಕ್ರಮದ ವಿಷಯಗಳು",
+  "sections": "ಶೈಕ್ಷಣಿಕ ವಿಭಾಗಗಳು (Sections)",
+  "classOfferings": "ತರಗತಿ ಕೊಡುಗೆಗಳು",
+  "teacherAssignments": "ಅಧ್ಯಾಪಕರ ವಿಷಯ ನಿಯೋಜನೆಗಳು",
+  "enrollments": "ವಿದ್ಯಾರ್ಥಿ ದಾಖಲಾತಿಗಳು",
+  "assignFaculty": "ತರಗತಿಗೆ ಅಧ್ಯಾಪಕರನ್ನು ನಿಯೋಜಿಸಿ",
+  "enrollStudent": "ವಿದ್ಯಾರ್ಥಿಯನ್ನು ದಾಖಲಿಸಿ",
+  "collegeProfile": "ಸಂಯೋಜಿತ ಕಾಲೇಜು ಪ್ರೊಫೈಲ್",
+  "totalFaculty": "ಒಟ್ಟು ಸಕ್ರಿಯ ಅಧ್ಯಾಪಕರು",
+  "totalEnrollments": "ಸಕ್ರಿಯ ದಾಖಲಾತಿಗಳು",
+  "createDepartment": "ವಿಭಾಗವನ್ನು ರಚಿಸಿ",
+  "createSubject": "ವಿಷಯವನ್ನು ಸೇರಿಸಿ",
+  "createSection": "ಸೆಕ್ಷನ್ ರಚಿಸಿ",
+  "createOffering": "ತರಗತಿ ಕೊಡುಗೆ ರಚಿಸಿ"
+}

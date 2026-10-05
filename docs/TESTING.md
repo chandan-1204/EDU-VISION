@@ -59,6 +59,7 @@ Tests are organized by phase and feature area. Each major development phase has 
 | `test_phase52_storage.py` | 52 | Production File Storage | Vendor-neutral FileStorage (local, S3), safe deterministic keys, checksum integrity, file migration |
 | `test_phase52_vector_store.py` | 52 | Production Vector Storage | BaseVectorStore abstraction, ChromaDB, PostgreSQL pgvector, vector migration, reindexing |
 | `src/router/routing.test.ts` | 53 | Professional Frontend Routing | Declarative routes, protected routes, role guards, returnTo sanitization, SSO callback, deep linking |
+| `src/i18n/i18n.test.ts` | 54 | Internationalization & Localization | Catalogs, English fallback, Kannada localization, language switching, persistence, formatters, pluralization, unicode |
 | `test_institution_isolation.py` | — | Cross-cutting | Institution boundary enforcement |
 | `test_api.py` | — | Core API | Basic API health checks |
 | `test_rag_ask.py` | — | RAG | Ask endpoint integration |
@@ -126,10 +127,22 @@ The following phases do not have standalone test files. Their functionality is e
 - Non-target comparative reference delta verification
 - Institution isolation and admin/teacher RBAC enforcement
 
+### Internationalization & Localization Tests (Phase 54)
+- Initialization & canonical fallback (English default, fallback on unselected or invalid locales)
+- Comprehensive namespace coverage across all 8 catalogs in English and Kannada
+- Reactive in-memory language switching without requiring full-page reloads
+- Variable interpolation across locales (`{{name}}`, `{{count}}`)
+- Natural pluralization rules supported in English and Kannada
+- Native `Intl` locale-aware formatters for dates, times, numbers, and percentages (preserving mathematical precision)
+- Text direction foundation (`getDirection` -> `ltr`)
+- Kannada script Unicode integrity verification (zero `\uFFFD` corruption glyphs)
+- Localized dynamic document titles with PII and secret leak protection
+- Frontend routing & security preservation (clean canonical URLs, role guards, returnTo sanitization, SSO callback safety)
+
 ### Frontend Build Verification
-- TypeScript compilation (via Vite build)
-- Import resolution
-- Production bundle generation
+- TypeScript compilation (`npx tsc --noEmit` with zero errors)
+- Production bundle generation (`npm run build`)
+- React 19 + i18next + react-i18next integration stability
 
 ## Running Tests
 
@@ -142,16 +155,10 @@ python -m pytest tests/ -q
 ### Specific Phase
 ```bash
 cd backend
-python -m pytest tests/test_phase49_pdf_reporting.py -v
+python -m pytest tests/test_phase51_enterprise_sso.py -v
 ```
 
-### Security Tests Only
-```bash
-cd backend
-python -m pytest tests/test_phase44_security_hardening.py tests/test_institution_isolation.py -v
-```
-
-### Frontend Tests (Phase 53 Routing + Architecture)
+### Frontend Tests (Phase 54 i18n + Phase 53 Routing + Architecture)
 ```bash
 cd frontend
 npm test
@@ -166,15 +173,17 @@ npm run build
 
 ## Final Test Results
 
-> Results from Phase 53 verification run.
+> Results from Phase 54 verification run.
 
 ### Frontend
+- **i18n & Localization Engine**: i18next ^26.4.2 + react-i18next ^17.0.15
 - **Routing Engine**: React Router DOM v7.18.4
 - **TypeScript**: Strict mode via tsconfig (`npx tsc --noEmit` passing with 0 errors)
-- **Unit Tests**: 49 passed, 0 failed across 14 test suites (`npm test`)
-  - Phase 53 Routing Suite: 28 passed, 0 failed
+- **Unit Tests**: 72 passed, 0 failed across 24 test suites (`npm test`)
+  - Phase 54 Internationalization & Localization Suite: 23 passed, 0 failed
+  - Phase 53 Routing & Guard Security Suite: 28 passed, 0 failed
   - Morphology Algorithm Suite: 21 passed, 0 failed
-- **Build Status**: Clean production bundle built in 1.35s via Vite (`npm run build`)
+- **Build Status**: Clean production bundle built in 681ms via Vite (`npm run build`)
 
 ### Backend
 - **Total test files**: 41
@@ -194,4 +203,5 @@ npm run build
 - **Migration tool**: Alembic
 - **Head**: `ef56ab78cd90` (single head)
 - **Status**: Consistent, applied cleanly (`Phase 51 Enterprise SSO: ExternalIdentity model`)
+
 

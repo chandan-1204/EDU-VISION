@@ -1,0 +1,21 @@
+{
+  "enrolledIdentity": "VTU ನೋಂದಾಯಿತ ವಿದ್ಯಾರ್ಥಿ ಗುರುತು",
+  "affiliatedCollege": "ಸಂಯೋಜಿತ ಸಂಸ್ಥೆ",
+  "collegeCode": "ಕಾಲೇಜು ಸಂಕೇತ",
+  "predictedSgpa": "ಅಂದಾಜು SGPA",
+  "academicConfidence": "ವಿಶ್ವಾಸಾರ್ಹತೆಯ ಮೌಲ್ಯಮಾಪನ",
+  "highConfidence": "ಹೆಚ್ಚಿನ ವಿಶ್ವಾಸಾರ್ಹತೆ ✓",
+  "learningGapsTitle": "ಗುರುತಿಸಲಾದ ಕಲಿಕಾ ಅಂತರಗಳು",
+  "recommendationsTitle": "ವೈಯಕ್ತಿಕ ಅಧ್ಯಯನ ಮಾರ್ಗದರ್ಶಿ",
+  "examReadinessTitle": "ಪರೀಕ್ಷಾ ಸಿದ್ಧತೆಯ ಮೌಲ್ಯಮಾಪನ",
+  "recentActivity": "ಇತ್ತೀಚಿನ ಶೈಕ್ಷಣಿಕ ಚಟುವಟಿಕೆಗಳು",
+  "topicMastery": "ವಿಷಯ ಪರಿಣತಿ ಮಟ್ಟ",
+  "scoreHistory": "ಮೌಲ್ಯಮಾಪನ ಇತಿಹಾಸ",
+  "startMockExam": "ಮಾದರಿ ಪರೀಕ್ಷೆ ಪ್ರಾರಂಭಿಸಿ",
+  "reviewWeakAreas": "ಕಲಿಕಾ ಅಂತರಗಳನ್ನು ಪರಿಶೀಲಿಸಿ",
+  "viewFullReport": "ಕಾರ್ಯಕ್ಷಮತೆಯ ಸಂಪೂರ್ಣ ವರದಿ ನೋಡಿ",
+  "noGapsDetected": "ಯಾವುದೇ ಗಂಭೀರ ಕಲಿಕಾ ಅಂತರಗಳು ಕಂಡುಬಂದಿಲ್ಲ. ಉತ್ತಮ ಪ್ರಗತಿ!",
+  "noRecommendations": "ವೈಯಕ್ತಿಕ AI ಶಿಫಾರಸುಗಳನ್ನು ಪಡೆಯಲು ಮಾದರಿ ಪರೀಕ್ಷೆಗಳನ್ನು ಪೂರ್ಣಗೊಳಿಸಿ.",
+  "subjectBreakdown": "ಪಠ್ಯಕ್ರಮದ ವಿಷಯ ವಿಂಗಡಣೆ",
+  "sgpaTrend": "SGPA ಪ್ರಗತಿಯ ಪ್ರವೃತ್ತಿ"
+}

@@ -37,11 +37,15 @@ export interface AppSettings {
   fontSize: 'sm' | 'base' | 'lg'
   highContrast: boolean
   reduceAnimations: boolean
+
+  // Localization
+  language: 'en' | 'kn'
 }
 
 export const DEFAULT_SETTINGS: AppSettings = {
   theme: 'system',
   compactMode: false,
+  language: 'en',
 
   aiResponseStyle: 'balanced',
   aiDifficulty: 'intermediate',
@@ -128,6 +132,11 @@ export function applyGlobalPreferences(settings: AppSettings): void {
   // Accessibility classes
   doc.classList.toggle('reduce-motion', !!settings.reduceAnimations)
   doc.classList.toggle('high-contrast', !!settings.highContrast)
+
+  // Language & Direction
+  const lang = settings.language || 'en'
+  doc.setAttribute('lang', lang)
+  doc.setAttribute('dir', 'ltr')
 }
 
 // System color scheme change watcher

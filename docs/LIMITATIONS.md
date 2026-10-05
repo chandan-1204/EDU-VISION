@@ -74,6 +74,21 @@ Frontend routing has been transitioned to a **declarative, centralized React Rou
 
 Rate limiter state is offloaded to **Redis sorted sets with automatic key TTL expiry (`EXPIRE`)**, ensuring stale entries do not accumulate in Python process memory. The in-memory fallback retains bounded LRU pruning for single-instance scenarios.
 
-## 12. Internationalization (i18n)
+## 12. Internationalization (i18n) [RESOLVED & MITIGATED FOR UI — Phase 54]
 
-The platform UI and API responses are **English-only**. Multi-language support is not implemented. Adding i18n would require translating UI strings, API error messages, and academic terminology.
+The frontend user interface now features a scalable **Internationalization (i18n) & Localization Architecture** supporting **English (en)** as the canonical fallback and **Kannada (kn)** as a first-class localized language.
+
+### Key Capabilities Introduced in Phase 54:
+- **Centralized Localization Engine**: Powered by `i18next` and `react-i18next` with bundled, namespaced catalogs (`common`, `navigation`, `auth`, `student`, `teacher`, `admin`, `notifications`, `errors`).
+- **Reactive Language Switching**: In-memory locale switching updates visible UI immediately without requiring full-page reloads.
+- **Client Preference Persistence**: User language selection persists in `localStorage` (`edu_vision_language` and `edu_vision_user_settings`) across page refreshes and browser sessions.
+- **Accessible Language Selector**: Compact pill selector in topbar header and card selector in Settings with full keyboard accessibility.
+- **Route Preservation**: Clean URLs remain unchanged (no `/en/` or `/kn/` prefixes); browser history, deep links, role guards, and SSO callback workflows remain completely preserved.
+- **Locale-Aware Formatters**: Native `Intl`-backed formatters for dates, times, numbers, and percentages (preserving mathematical precision).
+- **Typography & Font Stack**: Integrated `Noto Sans Kannada`, `Nirmala UI`, and `Tunga` fallbacks to ensure rendering without Unicode artifacts or tofu characters.
+- **Safe Document Titles**: Dynamic route-aware document titles translate reactively without leaking PII or secrets.
+
+### Scope Boundaries & Future AI Enhancements:
+- **Academic AI / RAG Boundary**: AI-generated responses, RAG document retrieval, vector search, embeddings, exam question generation, and pedagogical reasoning remain in their canonical source language (English) in Phase 54. UI labels surrounding these features are localized; multilingual AI/RAG capabilities are planned for future phases.
+- **Backend API Error Codes**: Backend API contracts continue to return structured semantic error codes and canonical English details; localized user-friendly mappings are rendered safely on the frontend.
+

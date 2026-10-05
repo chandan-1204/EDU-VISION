@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react'
 import { AppShell } from '../components/AppShell'
+import { LanguageSelector } from '../components/LanguageSelector'
 import { useAuth } from '../context/AuthContext'
 import { changePassword } from '../services/api'
 import {
@@ -316,6 +317,11 @@ export default function SettingsPage({ onNav }: { onNav: NavFn }) {
                   )
                 })}
               </div>
+            </div>
+
+            {/* Language Selection */}
+            <div style={{ marginBottom: 24, paddingTop: 18, borderTop: '1px solid var(--border-color, #f1f5f9)' }}>
+              <LanguageSelector variant="card" />
             </div>
 
             {/* Compact mode */}

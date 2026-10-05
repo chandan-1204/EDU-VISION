@@ -1,0 +1,21 @@
+{
+  "enrolledIdentity": "VTU Enrolled Student Identity",
+  "affiliatedCollege": "Affiliated Institution",
+  "collegeCode": "College Code",
+  "predictedSgpa": "Predicted SGPA",
+  "academicConfidence": "Confidence Assessment",
+  "highConfidence": "High Confidence ✓",
+  "learningGapsTitle": "Identified Learning Gaps",
+  "recommendationsTitle": "Adaptive Study Directives",
+  "examReadinessTitle": "Exam Readiness Assessment",
+  "recentActivity": "Recent Academic Activity",
+  "topicMastery": "Subject Topic Mastery",
+  "scoreHistory": "Evaluation History",
+  "startMockExam": "Start Mock Exam",
+  "reviewWeakAreas": "Review Learning Gaps",
+  "viewFullReport": "View Performance Intelligence",
+  "noGapsDetected": "No critical learning gaps detected. Excellent progress!",
+  "noRecommendations": "Complete mock assessments to generate personalized AI directives.",
+  "subjectBreakdown": "Curriculum Subject Breakdown",
+  "sgpaTrend": "SGPA Progression Trend"
+}

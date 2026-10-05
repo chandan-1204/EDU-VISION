@@ -8,11 +8,13 @@
  */
 
 import { useNavigate } from 'react-router-dom'
+import { useTranslation } from 'react-i18next'
 import { useAuth } from '../context/AuthContext'
 import { getRoleHome } from '../router/navigation'
 import { ROUTES } from '../router/routes'
 
 export default function NotFoundPage() {
+  const { t } = useTranslation(['errors', 'common', 'navigation'])
   const { user } = useAuth()
   const navigate = useNavigate()
 
@@ -68,11 +70,11 @@ export default function NotFoundPage() {
         </div>
 
         <h1 style={{ fontSize: 22, fontWeight: 700, margin: '0 0 12px', color: '#f8fafc' }}>
-          Academic Resource Not Found
+          {t('errors:notFound', 'Academic Resource Not Found')}
         </h1>
 
         <p style={{ fontSize: 14, color: 'rgba(148, 163, 184, 0.9)', lineHeight: 1.6, margin: '0 0 28px' }}>
-          The URL or module you requested does not exist, has been reorganized, or is no longer accessible.
+          {t('errors:notFoundDesc', 'The URL or module you requested does not exist, has been reorganized, or is no longer accessible.')}
         </p>
 
         <div style={{ display: 'flex', gap: 12, justifyContent: 'center', flexWrap: 'wrap' }}>
@@ -90,7 +92,7 @@ export default function NotFoundPage() {
               transition: 'all 0.2s ease',
             }}
           >
-            ← Previous Page
+            {t('common:back', '← Previous Page')}
           </button>
 
           <button
@@ -108,7 +110,7 @@ export default function NotFoundPage() {
               transition: 'all 0.2s ease',
             }}
           >
-            {user ? 'Return to Dashboard' : 'Return to Home'}
+            {user ? t('navigation:returnDashboard', 'Return to Dashboard') : t('navigation:returnHome', 'Return to Home')}
           </button>
         </div>
       </div>
