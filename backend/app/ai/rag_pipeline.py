@@ -227,14 +227,19 @@ class RAGPipeline:
             }
 
         # 3. Curriculum retrieval + Universal Intelligence
-        retrieved_chunks = self.retriever.retrieve(
-            query=question,
-            top_k=top_k,
-            document_id=document_id,
-            user_id=user_id,
-            db=db,
-            allowed_document_ids=allowed_document_ids,
-        )
+        retrieved_chunks = []
+        try:
+            retrieved_chunks = self.retriever.retrieve(
+                query=question,
+                top_k=top_k,
+                document_id=document_id,
+                user_id=user_id,
+                db=db,
+                allowed_document_ids=allowed_document_ids,
+            )
+        except Exception as exc:
+            logger.warning("RAGPipeline.chat: Document retrieval failed (falling back to general intelligence): %s", exc)
+            retrieved_chunks = []
 
         curriculum_context = ""
         sources = []

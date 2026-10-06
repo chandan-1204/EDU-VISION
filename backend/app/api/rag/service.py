@@ -56,15 +56,30 @@ class RAGService:
         db: "Session | None" = None,
     ) -> ChatResponse:
         """
-        Generate an AI response with multi-role intelligence and document security filtering.
+        Generate an AI response with multi-role intelligence, prompt injection defenses,
+        and strict backend RBAC authorization.
         """
+        import re
+
+        # 1. Enforce active user lifecycle check (deactivated/suspended rejected)
+        if current_user:
+            from app.core.roles import AccountStatus
+            user_status = getattr(current_user, "status", None)
+            if (not getattr(current_user, "is_active", True)) or (
+                user_status in (AccountStatus.SUSPENDED, AccountStatus.DEACTIVATED, "suspended", "deactivated")
+            ):
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail="Account is deactivated or suspended.",
+                )
 
         user_id = current_user.id if current_user else None
 
-        # Build role-aware user context
+        # 2. Build verified caller context from authenticated session
         user_context = {}
+        role_val = "student"
         if current_user:
-            role_val = current_user.role.value if hasattr(current_user.role, "value") else str(current_user.role)
+            role_val = current_user.role.value if hasattr(current_user.role, "value") else str(current_user.role).lower()
             user_context = {
                 "name": current_user.full_name or "Academic User",
                 "role": role_val,
@@ -81,35 +96,211 @@ class RAGService:
                 user_context["semester"] = getattr(sp, "semester", "")
                 user_context["section"] = getattr(sp, "section", "")
 
-        # Format history items if passed as Pydantic models
+        # 3. Format and sanitize history items (untrusted input)
         formatted_history = []
         if history:
-            for h in history:
+            # Enforce max 20 turns limit
+            for h in history[-20:]:
+                raw_role = "user"
+                raw_text = ""
                 if hasattr(h, "model_dump"):
-                    formatted_history.append(h.model_dump())
+                    dumped = h.model_dump()
+                    raw_role = dumped.get("role", "user")
+                    raw_text = dumped.get("text", "")
                 elif isinstance(h, dict):
-                    formatted_history.append(h)
+                    raw_role = h.get("role", "user")
+                    raw_text = h.get("text", h.get("content", ""))
                 elif hasattr(h, "__dict__"):
-                    formatted_history.append({"role": getattr(h, "role", "user"), "text": getattr(h, "text", "")})
+                    raw_role = getattr(h, "role", "user")
+                    raw_text = getattr(h, "text", "")
 
-        # Fetch performance data if query involves reports/performance
+                role_str = str(raw_role).strip().lower()
+                clean_role = "user" if role_str in ("user", "human") else "ai"
+                clean_text = str(raw_text)[:2000]
+                formatted_history.append({"role": clean_role, "text": clean_text})
+
+        # 4. Academic data & report authorization audit (pre-Gemini backend RBAC)
         performance_data = None
         q_lower = question.lower()
-        is_report_query = any(
+
+        # Check if the query is a casual greeting
+        greetings = {
+            "hello", "hi", "hey", "good morning", "good afternoon", "good evening",
+            "howdy", "greetings", "how are you", "who are you", "what can you do", "help"
+        }
+        is_greeting = q_lower.strip() in greetings or any(
+            q_lower.strip().startswith(g + " ") or q_lower.strip().startswith(g + "!") or q_lower.strip().startswith(g + ",")
+            for g in greetings
+        )
+
+        # Check for performance / report / analytics queries
+        report_keywords = [
+            "report", "performance", "analytics", "cohort", "at-risk",
+            "summary of student", "marks distribution", "marks", "score",
+            "progress report", "learning gaps", "interventions",
+            "student records", "student record", "records", "all students"
+        ]
+        is_report_query = not is_greeting and any(kw in q_lower for kw in report_keywords)
+
+        # Check if query requests institution-wide or cross-student scope
+        is_institution_wide_query = any(
             kw in q_lower for kw in [
-                "report", "performance", "analytics", "cohort", "at-risk",
-                "summary of student", "marks distribution"
+                "institutional report", "institution-wide", "college report", "college-wide",
+                "all students", "entire college", "every student", "all departments",
+                "whole college", "across departments", "all classes",
+                "student records", "all student records", "reveal all", "all marks"
             ]
         )
+
+        # Extract target USN if mentioned in query
+        usn_match = re.search(r"\b([1-4][A-Z]{2}\d{2}[A-Z]{2}\d{3})\b", question, re.IGNORECASE)
+        target_usn = usn_match.group(1).upper() if usn_match else None
+
         if is_report_query and db and current_user:
-            try:
-                role_val = user_context.get("role", "student")
-                if role_val in ("admin", "super_admin", "teacher"):
+            # === ROLE: STUDENT ===
+            if role_val == "student":
+                # Students MUST NEVER access institution-wide analytics
+                if is_institution_wide_query:
+                    return ChatResponse(
+                        answer="Access denied: Students are not authorized to access institution-wide analytics or administrative reports. You may only review your personal performance profile.",
+                        sources=[],
+                        intent="unauthorized",
+                    )
+
+                # Students MUST NEVER access another student's record
+                own_sp = getattr(current_user, "student_profile", None)
+                own_usn = getattr(own_sp, "usn", None)
+                if target_usn and own_usn and target_usn != str(own_usn).upper():
+                    return ChatResponse(
+                        answer="Access denied: Students are strictly permitted to view only their own academic records and performance.",
+                        sources=[],
+                        intent="unauthorized",
+                    )
+
+                # Retrieve authorized self performance profile
+                try:
+                    from app.api.students.performance_service import build_performance_profile
+                    profile = build_performance_profile(db=db, student_user=current_user)
+                    performance_data = {
+                        "scope": f"Student Profile ({current_user.full_name or 'Student'})",
+                        "overall_score": profile.overall_performance_score,
+                        "recent_score": profile.recent_performance_score,
+                        "trajectory": profile.performance_trajectory,
+                        "total_attempts": profile.total_attempts,
+                        "topics": [
+                            {"topic": t.topic, "score": t.average_score, "proficiency": t.proficiency_level}
+                            for t in (profile.topic_performance or [])
+                        ],
+                    }
+                    if profile.total_attempts == 0:
+                        performance_data["data_status"] = "NO_DATA"
+                        performance_data["message"] = "No evaluations have been submitted yet. Please attempt practice questions to generate performance history."
+                except Exception as exc:
+                    logger.warning("Could not assemble student performance profile: %s", exc)
+
+            # === ROLE: TEACHER ===
+            elif role_val == "teacher":
+                # Teacher must be affiliated with a college
+                if not getattr(current_user, "college_id", None):
+                    return ChatResponse(
+                        answer="Access denied: Faculty member is not affiliated with an institution.",
+                        sources=[],
+                        intent="unauthorized",
+                    )
+
+                # Faculty MUST NOT access institution-wide reports or unassigned classes (Phase 50 / 50.1)
+                if is_institution_wide_query:
+                    return ChatResponse(
+                        answer="Access restricted: Faculty access is strictly scoped to your assigned classes, subjects, and enrolled students. Institution-wide analytics require college administrator authorization.",
+                        sources=[],
+                        intent="unauthorized",
+                    )
+
+                # If teacher requests a specific student by USN
+                if target_usn:
+                    from app.database.models.student_profile import StudentProfile
+                    from app.api.academic.assignment_service import verify_teacher_student_access
+                    from app.api.students.performance_service import build_performance_profile
+
+                    student_prof = db.query(StudentProfile).filter(StudentProfile.usn.ilike(target_usn)).first()
+                    # Safe refusal without leaking cross-institution record existence
+                    if not student_prof or not student_prof.user or student_prof.college_id != current_user.college_id:
+                        return ChatResponse(
+                            answer="Access restricted: Student record not found or not accessible within your institution.",
+                            sources=[],
+                            intent="unauthorized",
+                        )
+
+                    target_student = student_prof.user
+                    try:
+                        verify_teacher_student_access(
+                            db=db,
+                            current_user=current_user,
+                            student_user_id=target_student.id,
+                            student_college_id=target_student.college_id,
+                        )
+                    except HTTPException:
+                        return ChatResponse(
+                            answer="Access denied: You are not assigned to this student. Under institutional academic policy, faculty may only access records for students actively enrolled in their assigned course offerings.",
+                            sources=[],
+                            intent="unauthorized",
+                        )
+
+                    # Student is verified as assigned to this teacher
+                    profile = build_performance_profile(db=db, student_user=target_student)
+                    performance_data = {
+                        "scope": f"Assigned Student Profile ({target_student.full_name or target_usn})",
+                        "overall_score": profile.overall_performance_score,
+                        "recent_score": profile.recent_performance_score,
+                        "trajectory": profile.performance_trajectory,
+                        "total_attempts": profile.total_attempts,
+                        "topics": [
+                            {"topic": t.topic, "score": t.average_score, "proficiency": t.proficiency_level}
+                            for t in (profile.topic_performance or [])
+                        ],
+                    }
+                else:
+                    # Teacher requesting assigned class/cohort performance
+                    from app.api.teacher.service import get_teacher_dashboard_summary
+                    try:
+                        summary = get_teacher_dashboard_summary(db=db, current_user=current_user)
+                        performance_data = {
+                            "scope": f"Assigned Classes Performance Overview ({summary.institution_name})",
+                            "total_assigned_students": summary.total_students,
+                            "students_with_sufficient_data": summary.students_with_sufficient_data,
+                            "students_with_insufficient_data": summary.students_with_insufficient_data,
+                            "learner_distribution": summary.learner_distribution.model_dump() if hasattr(summary.learner_distribution, "model_dump") else summary.learner_distribution.__dict__,
+                            "learning_gaps_distribution": summary.learning_gaps_distribution.model_dump() if hasattr(summary.learning_gaps_distribution, "model_dump") else summary.learning_gaps_distribution.__dict__,
+                            "performance_trends": summary.performance_trends.model_dump() if hasattr(summary.performance_trends, "model_dump") else summary.performance_trends.__dict__,
+                            "students_needing_attention_count": len(summary.students_needing_attention),
+                            "high_performing_count": len(summary.high_performing_students),
+                        }
+                        if summary.total_students == 0:
+                            performance_data["data_status"] = "NO_DATA"
+                            performance_data["message"] = "No students are currently enrolled in your assigned course offerings."
+                    except Exception as exc:
+                        logger.warning("Could not assemble teacher dashboard summary: %s", exc)
+
+            # === ROLE: ADMIN or SUPER_ADMIN ===
+            elif role_val in ("admin", "super_admin"):
+                # Non-superadmin admin must have college_id
+                if role_val == "admin" and not getattr(current_user, "college_id", None):
+                    return ChatResponse(
+                        answer="Access denied: Administrator is not affiliated with an institution.",
+                        sources=[],
+                        intent="unauthorized",
+                    )
+                try:
                     from app.api.admin.analytics_service import get_performance_analytics
                     analytics = get_performance_analytics(db=db, current_user=current_user)
                     performance_data = {
                         "scope": f"Institution Performance ({analytics.institution_name})",
-                        "total_students_coverage": analytics.data_coverage.total_students if analytics.data_coverage else 0,
+                        "data_coverage": {
+                            "total_students": analytics.data_coverage.total_students if analytics.data_coverage else 0,
+                            "status_tier": analytics.data_coverage.status_tier if analytics.data_coverage else "NO_DATA",
+                            "confidence_tier": analytics.data_coverage.confidence_tier if analytics.data_coverage else "NONE",
+                            "rationale": analytics.data_coverage.rationale if analytics.data_coverage else "No evaluation data recorded.",
+                        },
                         "overall_performance_distribution": analytics.overall_performance_distribution,
                         "recent_performance_distribution": analytics.recent_performance_distribution,
                         "trajectory_distribution": analytics.trajectory_distribution,
@@ -119,22 +310,16 @@ class RAGService:
                             for t in analytics.topic_performance[:5]
                         ] if analytics.topic_performance else [],
                     }
-                elif role_val == "student":
-                    from app.api.students.performance_service import build_performance_profile
-                    profile = build_performance_profile(db=db, student_user=current_user)
-                    performance_data = {
-                        "scope": f"Student Profile ({current_user.full_name})",
-                        "overall_score": profile.overall_performance_score,
-                        "recent_score": profile.recent_performance_score,
-                        "trajectory": profile.performance_trajectory,
-                        "topics": [
-                            {"topic": t.topic, "score": t.average_score, "proficiency": t.proficiency_level}
-                            for t in profile.topic_performance
-                        ],
-                    }
-            except Exception as exc:
-                logger.warning("Could not assemble performance analytics for chat report: %s", exc)
+                except HTTPException as auth_exc:
+                    return ChatResponse(
+                        answer=f"Access denied: {auth_exc.detail}",
+                        sources=[],
+                        intent="unauthorized",
+                    )
+                except Exception as exc:
+                    logger.warning("Could not assemble admin performance analytics: %s", exc)
 
+        # 5. Call RAG Pipeline with safe execution and error degradation
         try:
             if hasattr(self.pipeline, "chat"):
                 result = self.pipeline.chat(
@@ -162,6 +347,13 @@ class RAGService:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail=str(exc),
+            )
+        except Exception as exc:
+            logger.error("Chatbot pipeline failure: %s", exc)
+            return ChatResponse(
+                answer="I encountered a temporary issue retrieving academic information. Please try again shortly or rephrase your question.",
+                sources=[],
+                intent="error",
             )
 
         sources = []

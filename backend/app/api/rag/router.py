@@ -12,7 +12,7 @@ from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 
 from app.api.auth.dependencies import get_current_active_user
-from app.core.rate_limit import rag_heavy_rate_limiter
+from app.core.rate_limit import chat_rate_limiter, rag_heavy_rate_limiter
 from app.api.rag.schemas import (
     AskRequest,
     AskResponse,
@@ -49,6 +49,7 @@ service = RAGService()
 @router.post(
     "/chat",
     response_model=ChatResponse,
+    dependencies=[Depends(chat_rate_limiter)],
 )
 def chat(
     request: ChatRequest,

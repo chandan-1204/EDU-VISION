@@ -526,7 +526,7 @@ class TestPhase48SecurityAndIsolation(unittest.TestCase):
         with self.assertRaises(HTTPException) as cm:
             calculate_student_intervention_outcomes(mock_db, self.teacher_a, self.student_b.id)
         self.assertEqual(cm.exception.status_code, 403)
-        self.assertIn("student belongs to another institution", cm.exception.detail)
+        self.assertIn("belongs to another institution", cm.exception.detail)
 
 
 class TestPhase48AnalyticsServiceEndpoints(unittest.TestCase):

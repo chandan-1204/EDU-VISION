@@ -32,7 +32,19 @@ SUPPORTED_MARKS = {5, 6, 7, 8, 10}
 class ChatHistoryItem(BaseModel):
     """A past turn in the chat session for multi-turn conversational context."""
     role: str = Field(description="Role of the sender: 'user' or 'ai'")
-    text: str = Field(description="Text message content")
+    text: str = Field(..., min_length=1, max_length=2000, description="Text message content")
+
+    @field_validator("role")
+    @classmethod
+    def validate_role(cls, v: str) -> str:
+        clean = (v or "").strip().lower()
+        if clean in ("user", "human"):
+            return "user"
+        if clean in ("ai", "assistant", "model", "edu-vision ai"):
+            return "ai"
+        raise ValueError(
+            "Invalid role: must be 'user' or 'ai'. Unauthorized roles such as 'system', 'admin', or 'developer' are prohibited."
+        )
 
 
 class ChatRequest(BaseModel):
@@ -52,7 +64,8 @@ class ChatRequest(BaseModel):
     )
     history: list[ChatHistoryItem] | None = Field(
         default=None,
-        description="Recent conversation message history for multi-turn conversational context",
+        max_length=20,
+        description="Recent conversation message history for multi-turn conversational context (max 20 turns)",
     )
 
 
@@ -72,7 +85,10 @@ class ChatResponse(BaseModel):
 
     answer: str
     sources: list[SourceResponse]
-    intent: Optional[str] = Field(default="general", description="Detected intent: 'greeting', 'report', 'academic', 'general'")
+    intent: Optional[str] = Field(
+        default="general",
+        description="Detected intent: 'greeting', 'report', 'academic', 'general', 'unauthorized', 'error'",
+    )
 
 
 # ---------------------------------------------------------------------------

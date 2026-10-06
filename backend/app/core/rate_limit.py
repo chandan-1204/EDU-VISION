@@ -229,3 +229,4 @@ register_rate_limiter = create_rate_limiter(max_requests=10, window_seconds=60, 
 otp_rate_limiter = create_rate_limiter(max_requests=15, window_seconds=60, prefix="auth_otp")
 resend_otp_rate_limiter = create_rate_limiter(max_requests=5, window_seconds=60, prefix="auth_resend_otp")
 rag_heavy_rate_limiter = create_rate_limiter(max_requests=20, window_seconds=60, prefix="rag_heavy")
+chat_rate_limiter = create_rate_limiter(max_requests=30, window_seconds=60, prefix="rag_chat")
