@@ -13,10 +13,13 @@ Phase 14 upgrade:
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Optional
+import logging
+from typing import TYPE_CHECKING, Any, Optional
 from uuid import UUID
 
 from fastapi import HTTPException, status
+
+logger = logging.getLogger(__name__)
 
 from app.ai.rag_pipeline import RAGPipeline
 from app.api.rag.schemas import (
@@ -48,22 +51,108 @@ class RAGService:
         self,
         question: str,
         document_id: UUID | str | None = None,
+        history: list[Any] | None = None,
         current_user: "User | None" = None,
         db: "Session | None" = None,
     ) -> ChatResponse:
         """
-        Generate an AI response with document security filtering.
+        Generate an AI response with multi-role intelligence and document security filtering.
         """
 
         user_id = current_user.id if current_user else None
 
+        # Build role-aware user context
+        user_context = {}
+        if current_user:
+            role_val = current_user.role.value if hasattr(current_user.role, "value") else str(current_user.role)
+            user_context = {
+                "name": current_user.full_name or "Academic User",
+                "role": role_val,
+                "email": current_user.email or "",
+            }
+            if getattr(current_user, "college", None):
+                user_context["institution"] = current_user.college.name
+            elif getattr(current_user, "institution", None):
+                user_context["institution"] = current_user.institution.name
+
+            if getattr(current_user, "student_profile", None):
+                sp = current_user.student_profile
+                user_context["branch"] = getattr(sp, "branch", "")
+                user_context["semester"] = getattr(sp, "semester", "")
+                user_context["section"] = getattr(sp, "section", "")
+
+        # Format history items if passed as Pydantic models
+        formatted_history = []
+        if history:
+            for h in history:
+                if hasattr(h, "model_dump"):
+                    formatted_history.append(h.model_dump())
+                elif isinstance(h, dict):
+                    formatted_history.append(h)
+                elif hasattr(h, "__dict__"):
+                    formatted_history.append({"role": getattr(h, "role", "user"), "text": getattr(h, "text", "")})
+
+        # Fetch performance data if query involves reports/performance
+        performance_data = None
+        q_lower = question.lower()
+        is_report_query = any(
+            kw in q_lower for kw in [
+                "report", "performance", "analytics", "cohort", "at-risk",
+                "summary of student", "marks distribution"
+            ]
+        )
+        if is_report_query and db and current_user:
+            try:
+                role_val = user_context.get("role", "student")
+                if role_val in ("admin", "super_admin", "teacher"):
+                    from app.api.admin.analytics_service import get_performance_analytics
+                    analytics = get_performance_analytics(db=db, current_user=current_user)
+                    performance_data = {
+                        "scope": f"Institution Performance ({analytics.institution_name})",
+                        "total_students_coverage": analytics.data_coverage.total_students if analytics.data_coverage else 0,
+                        "overall_performance_distribution": analytics.overall_performance_distribution,
+                        "recent_performance_distribution": analytics.recent_performance_distribution,
+                        "trajectory_distribution": analytics.trajectory_distribution,
+                        "topics_evaluated": len(analytics.topic_performance) if analytics.topic_performance else 0,
+                        "sample_topics": [
+                            {"topic": t.get("topic"), "average_score": t.get("average_score"), "proficiency": t.get("proficiency_level")}
+                            for t in analytics.topic_performance[:5]
+                        ] if analytics.topic_performance else [],
+                    }
+                elif role_val == "student":
+                    from app.api.students.performance_service import build_performance_profile
+                    profile = build_performance_profile(db=db, student_user=current_user)
+                    performance_data = {
+                        "scope": f"Student Profile ({current_user.full_name})",
+                        "overall_score": profile.overall_performance_score,
+                        "recent_score": profile.recent_performance_score,
+                        "trajectory": profile.performance_trajectory,
+                        "topics": [
+                            {"topic": t.topic, "score": t.average_score, "proficiency": t.proficiency_level}
+                            for t in profile.topic_performance
+                        ],
+                    }
+            except Exception as exc:
+                logger.warning("Could not assemble performance analytics for chat report: %s", exc)
+
         try:
-            result = self.pipeline.ask(
-                question=question,
-                document_id=document_id,
-                user_id=user_id,
-                db=db,
-            )
+            if hasattr(self.pipeline, "chat"):
+                result = self.pipeline.chat(
+                    question=question,
+                    document_id=document_id,
+                    user_id=user_id,
+                    user_context=user_context,
+                    history=formatted_history,
+                    performance_data=performance_data,
+                    db=db,
+                )
+            else:
+                result = self.pipeline.ask(
+                    question=question,
+                    document_id=document_id,
+                    user_id=user_id,
+                    db=db,
+                )
         except PermissionError as exc:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
@@ -99,6 +188,7 @@ class RAGService:
         return ChatResponse(
             answer=result["answer"],
             sources=sources,
+            intent=result.get("intent", "general"),
         )
 
     # ------------------------------------------------------------------

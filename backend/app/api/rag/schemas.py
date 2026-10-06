@@ -29,20 +29,30 @@ SUPPORTED_MARKS = {5, 6, 7, 8, 10}
 # Chat schemas (unchanged)
 # ---------------------------------------------------------------------------
 
+class ChatHistoryItem(BaseModel):
+    """A past turn in the chat session for multi-turn conversational context."""
+    role: str = Field(description="Role of the sender: 'user' or 'ai'")
+    text: str = Field(description="Text message content")
+
+
 class ChatRequest(BaseModel):
     """
-    Chat request schema.
+    Chat request schema supporting multi-turn conversation and context.
     """
 
     question: str = Field(
         ...,
         min_length=1,
-        max_length=2000,
-        description="Student question",
+        max_length=4000,
+        description="Student, teacher, or administrator question or instruction",
     )
     document_id: UUID | None = Field(
         default=None,
         description="Optional document ID filter",
+    )
+    history: list[ChatHistoryItem] | None = Field(
+        default=None,
+        description="Recent conversation message history for multi-turn conversational context",
     )
 
 
@@ -62,6 +72,7 @@ class ChatResponse(BaseModel):
 
     answer: str
     sources: list[SourceResponse]
+    intent: Optional[str] = Field(default="general", description="Detected intent: 'greeting', 'report', 'academic', 'general'")
 
 
 # ---------------------------------------------------------------------------

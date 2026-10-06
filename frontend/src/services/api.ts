@@ -2096,15 +2096,21 @@ export interface ChatApiResponse {
   answer: string
   sources: ChatSourceItem[]
   context?: string
+  intent?: string
 }
 
 export async function sendChatMessage(
   question: string,
   documentId?: string,
+  history?: { role: string; text: string }[],
 ): Promise<ChatApiResponse> {
   return apiFetch<ChatApiResponse>('/rag/chat', {
     method: 'POST',
-    body: JSON.stringify({ question, document_id: documentId || null }),
+    body: JSON.stringify({
+      question,
+      document_id: documentId || null,
+      history: history || null,
+    }),
   })
 }
 

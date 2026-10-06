@@ -258,6 +258,22 @@ class Settings(BaseSettings):
     )
 
     # ------------------------------------------------------------------ #
+    #  AI & LLM Provider Configuration (Phase 53: Gemini Integration)    #
+    # ------------------------------------------------------------------ #
+    GEMINI_API_KEY: Optional[str] = Field(
+        default=None,
+        description="Google Gemini API key for fast, high-quality cloud LLM generation.",
+    )
+    GEMINI_MODEL: str = Field(
+        default="gemini-2.5-flash",
+        description="Gemini model name (e.g., gemini-2.5-flash, gemini-flash-latest, gemini-2.5-pro).",
+    )
+    LLM_PROVIDER: str = Field(
+        default="auto",
+        description="LLM provider: 'auto', 'gemini', or 'ollama'. 'auto' selects gemini if GEMINI_API_KEY is configured, else ollama.",
+    )
+
+    # ------------------------------------------------------------------ #
     #  Pydantic-settings v2 configuration                                  #
     # ------------------------------------------------------------------ #
     model_config = SettingsConfigDict(

@@ -62,6 +62,7 @@ def chat(
     return service.chat(
         question=request.question,
         document_id=request.document_id,
+        history=request.history,
         current_user=current_user,
         db=db,
     )

@@ -149,6 +149,129 @@ class RAGPipeline:
         }
 
     # ------------------------------------------------------------------
+    # chat() — Phase 53 Super-Intelligence Conversational Assistant
+    # ------------------------------------------------------------------
+
+    def chat(
+        self,
+        question: str,
+        top_k: int = 4,
+        document_id: UUID | str | None = None,
+        user_id: UUID | str | None = None,
+        user_context: dict | None = None,
+        history: list[dict] | None = None,
+        performance_data: dict | None = None,
+        db: "Session | None" = None,
+        allowed_document_ids: list[UUID | str] | None = None,
+    ) -> dict:
+        """
+        Universal Super-Intelligence chat for students, teachers, and administrators.
+
+        - Instant, natural conversational responses for greetings ("hello", "good morning").
+        - Comprehensive analytical reports when requested (student performance, cohort analytics).
+        - Document-grounded answers with citations when study materials are uploaded.
+        - Deep academic, technical, mathematical, coding, and administrative answers for any query.
+        """
+        q_clean = question.strip().lower()
+        greetings = {
+            "hello", "hi", "hey", "good morning", "good afternoon", "good evening",
+            "howdy", "greetings", "how are you", "who are you", "what can you do", "help"
+        }
+        is_greeting = q_clean in greetings or any(
+            q_clean.startswith(g + " ") or q_clean.startswith(g + "!") or q_clean.startswith(g + ",")
+            for g in greetings
+        )
+
+        # 1. Greetings / casual conversation: Answer directly with role-tailored warmth
+        if is_greeting:
+            if hasattr(self.generator, "generate_super_intelligence"):
+                answer = self.generator.generate_super_intelligence(
+                    question=question,
+                    user_context=user_context,
+                    chat_history=history,
+                    performance_metrics=None,
+                    curriculum_context="",
+                )
+            elif hasattr(self.generator, "generate_conversational"):
+                answer = self.generator.generate_conversational(question=question)
+            else:
+                answer = "Hello! I am your EDU VISION AI Academic Assistant. How can I help you today?"
+
+            return {
+                "answer": answer,
+                "sources": [],
+                "document_id": document_id,
+                "intent": "greeting",
+            }
+
+        # 2. Performance / Analytics report intent
+        report_keywords = [
+            "report", "performance", "analytics", "cohort", "at-risk",
+            "overall score", "summary of student", "marks distribution"
+        ]
+        is_report_request = bool(performance_data) or any(kw in q_clean for kw in report_keywords)
+
+        if is_report_request and hasattr(self.generator, "generate_super_intelligence"):
+            answer = self.generator.generate_super_intelligence(
+                question=question,
+                user_context=user_context,
+                chat_history=history,
+                performance_metrics=performance_data,
+                curriculum_context="",
+            )
+            return {
+                "answer": answer,
+                "sources": [],
+                "document_id": document_id,
+                "intent": "report",
+            }
+
+        # 3. Curriculum retrieval + Universal Intelligence
+        retrieved_chunks = self.retriever.retrieve(
+            query=question,
+            top_k=top_k,
+            document_id=document_id,
+            user_id=user_id,
+            db=db,
+            allowed_document_ids=allowed_document_ids,
+        )
+
+        curriculum_context = ""
+        sources = []
+        if retrieved_chunks:
+            context_chunks = [c["content"] for c in retrieved_chunks if c.get("content")]
+            if context_chunks:
+                curriculum_context = "\n\n".join(context_chunks)
+                for chunk in retrieved_chunks:
+                    meta = dict(chunk.get("metadata", {}))
+                    if "score" in chunk:
+                        meta["score"] = chunk["score"]
+                    sources.append(meta)
+
+        if hasattr(self.generator, "generate_super_intelligence"):
+            answer = self.generator.generate_super_intelligence(
+                question=question,
+                user_context=user_context,
+                chat_history=history,
+                performance_metrics=performance_data,
+                curriculum_context=curriculum_context,
+            )
+        elif hasattr(self.generator, "generate_conversational"):
+            answer = self.generator.generate_conversational(question=question)
+        else:
+            answer = self.generator.generate(
+                question=question,
+                context=curriculum_context or "General Academic Knowledge Base",
+            )
+
+        return {
+            "answer": answer,
+            "sources": sources if curriculum_context else [],
+            "document_id": document_id,
+            "intent": "academic" if curriculum_context else "general",
+        }
+
+    # ------------------------------------------------------------------
     # New ask_vtu() — Phase 14 VTU exam answer flow
     # ------------------------------------------------------------------
 

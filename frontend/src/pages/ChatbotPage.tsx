@@ -161,7 +161,8 @@ export default function ChatbotPage({ onNav }: { onNav: NavFn }) {
 
     setTyping(true)
     try {
-      const res = await sendChatMessage(txt)
+      const historyPayload = msgs.slice(-8).map(m => ({ role: m.role, text: m.text }))
+      const res = await sendChatMessage(txt, undefined, historyPayload)
       const aiTime = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
       const aiMsg: Msg = {
         id: Date.now() + 1,

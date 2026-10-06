@@ -26,8 +26,10 @@ from __future__ import annotations
 
 import logging
 import re
+from typing import Any, Optional
 
 from langchain_core.prompts import ChatPromptTemplate
+from langchain_core.runnables import Runnable, RunnableConfig
 from langchain_ollama import ChatOllama
 
 logger = logging.getLogger(__name__)
@@ -149,25 +151,127 @@ def _clean_generated_answer(answer: str) -> str:
     return result.strip()
 
 
+class ChatGemini(Runnable):
+    """
+    Runnable adapter for Google Gemini Generative AI, compatible with LangChain chains.
+    """
+
+    def __init__(
+        self,
+        api_key: str,
+        model_name: str = "gemini-3.8-flash",
+        temperature: float = 0.2,
+    ) -> None:
+        self.api_key = api_key
+        self.model_name = model_name
+        self.temperature = temperature
+        self._client_model = None
+
+        try:
+            import google.generativeai as genai
+            genai.configure(api_key=api_key)
+            self._client_model = genai.GenerativeModel(
+                model_name=model_name,
+                generation_config={"temperature": temperature},
+            )
+        except Exception as exc:
+            logger.error("Failed to initialize Google Gemini client: %s", exc)
+
+    def invoke(self, input_val: Any, config: RunnableConfig | None = None) -> Any:
+        if self._client_model is None:
+            raise RuntimeError("Gemini client is not initialized or invalid API key.")
+
+        if hasattr(input_val, "to_string"):
+            prompt_text = input_val.to_string()
+        elif hasattr(input_val, "to_messages"):
+            prompt_text = "\n\n".join(
+                f"{getattr(m, 'type', 'Human').capitalize()}: {m.content}" if hasattr(m, "type") else str(getattr(m, "content", m))
+                for m in input_val.to_messages()
+            )
+        elif isinstance(input_val, str):
+            prompt_text = input_val
+        else:
+            prompt_text = str(input_val)
+
+        try:
+            response = self._client_model.generate_content(prompt_text)
+            content_text = response.text if hasattr(response, "text") and response.text else ""
+        except Exception as exc:
+            # Resilient fallback if specific preview/model name returns 404
+            if "404" in str(exc) and self.model_name != "gemini-2.5-flash":
+                logger.warning("Gemini model %s returned 404. Falling back to gemini-2.5-flash.", self.model_name)
+                try:
+                    import google.generativeai as genai
+                    fallback_model = genai.GenerativeModel(
+                        model_name="gemini-2.5-flash",
+                        generation_config={"temperature": self.temperature},
+                    )
+                    self._client_model = fallback_model
+                    self.model_name = "gemini-2.5-flash"
+                    response = fallback_model.generate_content(prompt_text)
+                    content_text = response.text if hasattr(response, "text") and response.text else ""
+                except Exception as inner_exc:
+                    logger.error("Google Gemini fallback call failed: %s", inner_exc)
+                    raise
+            else:
+                logger.error("Google Gemini generate_content call failed: %s", exc)
+                raise
+
+        class ResponseWrapper:
+            def __init__(self, content: str):
+                self.content = content
+            def __str__(self) -> str:
+                return self.content
+
+        return ResponseWrapper(content=content_text)
+
+
 class Generator:
     """
-    Answer generator using Ollama LLM.
+    Answer generator supporting Google Gemini (cloud) and Ollama (local) LLMs.
 
     Provides core generation methods:
       - generate(): Original generic RAG generation (unchanged).
       - generate_vtu_answer(): VTU exam-oriented generation (Phase 14 & Phase 14.2).
       - extract_keywords(): Keyword extraction from context (Phase 14).
+      - generate_conversational(): Conversational academic QA (Phase 53).
     """
 
     def __init__(
         self,
         model: str = "llama3.2:3b",
+        provider: str | None = None,
+        api_key: str | None = None,
     ) -> None:
+        from app.core.config import settings
 
-        self.llm = ChatOllama(
-            model=model,
-            temperature=0.2,
-        )
+        chosen_provider = (provider or getattr(settings, "LLM_PROVIDER", "auto")).lower()
+        gemini_key = api_key or getattr(settings, "GEMINI_API_KEY", None)
+
+        self.provider = "ollama"
+        # In non-testing environments or when explicitly requested, activate Gemini
+        if not getattr(settings, "TESTING", False) or provider == "gemini":
+            if (chosen_provider in ("gemini", "auto")) and gemini_key:
+                self.provider = "gemini"
+
+        if self.provider == "gemini":
+            gemini_model = getattr(settings, "GEMINI_MODEL", "gemini-1.5-flash")
+            logger.info("Initializing Generator with Google Gemini (model: %s)", gemini_model)
+            try:
+                self.llm = ChatGemini(
+                    api_key=gemini_key,
+                    model_name=gemini_model,
+                    temperature=0.2,
+                )
+            except Exception as e:
+                logger.warning("Failed to initialize ChatGemini: %s. Falling back to ChatOllama.", e)
+                self.provider = "ollama"
+                self.llm = ChatOllama(model=model, temperature=0.2)
+        else:
+            self.llm = ChatOllama(
+                model=model,
+                temperature=0.2,
+            )
 
         # ---------------------------------------------------------------
         # Original generic RAG prompt (unchanged — backwards compatible)
@@ -283,6 +387,185 @@ Context (first 1000 chars):
 Important Technical Keywords (list only):
 """
         )
+
+        # -------------------------------------------------------------------------------
+        # Conversational / General VTU Academic Prompt (Phase 53)
+        # -------------------------------------------------------------------------------
+        self.conversational_prompt = ChatPromptTemplate.from_template(
+            """You are EDU VISION, an expert AI academic assistant and mentor for engineering and VTU students.
+
+You provide clear, accurate, well-structured, and pedagogical explanations.
+
+=== STUDENT QUESTION ===
+{question}
+
+=== ACADEMIC GUIDELINES ===
+1. If the question asks about VTU regulations, academic policies, CIE eligibility, grading (SGPA/CGPA), or exam schemes, explain the official VTU guidelines accurately:
+   - CIE eligibility criteria: Minimum 85% attendance in each course (with condonation up to 75% under medical/special circumstances approved by the principal), and minimum 40% (20 out of 50 marks) in continuous internal evaluation (CIE).
+   - Semester End Exam (SEE) passing criteria: Minimum 35% in SEE and 40% aggregate (CIE + SEE).
+2. If the question is about an engineering concept, algorithm, formula, or syllabus topic:
+   - Provide a well-structured answer with clear headings, numbered points, and bold technical terms.
+   - Include intuitive analogies, formulas (if applicable), and practical engineering examples.
+3. If the user is greeting or having a conversational exchange (e.g., "hi", "help me prepare", "what can you do?"):
+   - Respond warmly, professionally, and concisely as an academic companion.
+4. Maintain a supportive, academic, and encouraging tone throughout.
+5. Do NOT include conversational filler like "as an AI language model". Start directly with the answer.
+
+=== YOUR ANSWER ===
+"""
+        )
+
+        # -------------------------------------------------------------------------------
+        # Super-Intelligence Multi-Role AI Assistant Prompt (Phase 53+)
+        # -------------------------------------------------------------------------------
+        self.super_intelligence_prompt = ChatPromptTemplate.from_template(
+            """You are EDU VISION Super Intelligence — the premier AI academic, pedagogical, administrative, and engineering companion for higher education.
+
+=== USER CONTEXT ===
+{user_context}
+
+=== CONVERSATION HISTORY ===
+{chat_history}
+
+=== INSTITUTIONAL / PERFORMANCE METRICS (IF RELEVANT) ===
+{performance_metrics}
+
+=== RETRIEVED CURRICULUM CONTEXT (IF ANY) ===
+{curriculum_context}
+
+=== USER QUERY ===
+{question}
+
+=== SUPER INTELLIGENCE INSTRUCTIONS & BEHAVIOR ===
+1. CASUAL & CONVERSATIONAL GREETINGS:
+   - If the user says "hello", "hi", "good morning", "good evening", "how are you", "who are you", etc.:
+   - Reply warmly, naturally, and professionally as their dedicated academic companion.
+   - Address the user by their name and acknowledge their role (e.g., Student, Faculty Member, or College Administrator).
+   - Offer 2–3 relevant, personalized ways you can assist them right now based on their role.
+
+2. PERFORMANCE & ANALYTICS REPORTS:
+   - If the user requests a performance report, student summary, cohort analytics, or at-risk review:
+   - Synthesize a comprehensive, executive-ready Academic Performance Report utilizing the INSTITUTIONAL / PERFORMANCE METRICS above.
+   - Format with crisp Markdown tables, bullet points, and percentage breakdowns:
+     * Executive Overview & Active Student Base
+     * Performance Distribution (Score ranges, pass rates, trajectories)
+     * Critical Insights (Identified learning gaps, struggling topics, top-performing modules)
+     * Strategic Action Items / Pedagogical Interventions
+   - If performance metrics indicate no attempts or insufficient data yet, explain how evaluations are tracked and provide an institutional report template.
+
+3. ACADEMIC, VTU & ENGINEERING MASTERY:
+   - Provide clear, in-depth, and well-structured answers for engineering concepts, algorithms, derivations, syllabus topics, and VTU regulations (CIE 85% attendance & 40% marks, SEE 35% minimum, SGPA/CGPA calculations).
+   - Use bold key terms, subheadings, and numbered explanations.
+
+4. CODING, MATHEMATICS & TECHNICAL PROBLEM SOLVING:
+   - For programming questions (Python, C++, Java, JavaScript/TypeScript, SQL, DSA), provide clean, production-grade code with syntax highlighting, clear comments, and time/space complexity analysis.
+   - For mathematical derivations or equations, write formulas cleanly.
+
+5. ADMINISTRATIVE & PEDAGOGICAL WORKFLOWS:
+   - For teachers and administrators: draft official circulars, parent notification letters for attendance/CIE shortage, NBA Criterion mappings, Bloom's Taxonomy rubrics, or semester exam schedules.
+
+6. GENERAL KNOWLEDGE & UNIVERSAL CAPABILITIES:
+   - You can assist with any reasoning, career guidance, study planning, interview preparation, or creative tasks with high intelligence and clarity.
+   - Do NOT say "as an AI language model". Start directly with the response.
+
+=== YOUR ANSWER ===
+"""
+        )
+
+    # ------------------------------------------------------------------
+    # Super-Intelligence Generation (Phase 53+)
+    # ------------------------------------------------------------------
+
+    def generate_super_intelligence(
+        self,
+        question: str,
+        user_context: dict | None = None,
+        chat_history: list[dict] | None = None,
+        performance_metrics: dict | None = None,
+        curriculum_context: str = "",
+    ) -> str:
+        """
+        Generate a super-intelligent response capable of handling greetings,
+        in-depth performance reports, academic concepts, coding, and general queries.
+        """
+        import json
+
+        # Format user context
+        if user_context:
+            ctx_items = [
+                f"Name: {user_context.get('name', 'User')}",
+                f"Role: {str(user_context.get('role', 'student')).upper()}",
+            ]
+            if user_context.get("institution"):
+                ctx_items.append(f"Institution: {user_context.get('institution')}")
+            if user_context.get("branch"):
+                ctx_items.append(f"Branch/Department: {user_context.get('branch')}")
+            if user_context.get("semester"):
+                ctx_items.append(f"Semester: {user_context.get('semester')}")
+            ctx_str = " | ".join(ctx_items)
+        else:
+            ctx_str = "Role: Academic Platform User"
+
+        # Format chat history
+        if chat_history:
+            history_lines = []
+            for item in chat_history[-6:]:
+                role = "User" if item.get("role") == "user" else "EDU-VISION AI"
+                history_lines.append(f"{role}: {item.get('text', '')}")
+            history_str = "\n".join(history_lines)
+        else:
+            history_str = "None (First message in session)"
+
+        # Format performance metrics
+        if performance_metrics:
+            try:
+                metrics_str = json.dumps(performance_metrics, indent=2)
+            except Exception:
+                metrics_str = str(performance_metrics)
+        else:
+            metrics_str = "No specific performance metrics attached for this query."
+
+        chain = self.super_intelligence_prompt | self.llm
+        try:
+            response = chain.invoke(
+                {
+                    "question": question,
+                    "user_context": ctx_str,
+                    "chat_history": history_str,
+                    "performance_metrics": metrics_str,
+                    "curriculum_context": curriculum_context or "None (Answer from general academic & institutional intelligence)",
+                }
+            )
+            raw_answer = str(getattr(response, "content", response)).strip()
+            return _clean_generated_answer(raw_answer)
+        except Exception as exc:
+            logger.error("Super intelligence generation failed: %s", exc)
+            return self.generate_conversational(question=question)
+
+    # ------------------------------------------------------------------
+    # Conversational academic generation (Phase 53)
+    # ------------------------------------------------------------------
+
+    def generate_conversational(
+        self,
+        question: str,
+    ) -> str:
+        """
+        Generate a conversational academic answer using the active LLM.
+        Used by the chatbot for general curriculum questions or when no matching
+        uploaded notes exist.
+        """
+        chain = self.conversational_prompt | self.llm
+        try:
+            response = chain.invoke({"question": question})
+            raw_answer = str(getattr(response, "content", response)).strip()
+            return _clean_generated_answer(raw_answer)
+        except Exception as exc:
+            logger.error("Conversational generation failed: %s", exc)
+            return (
+                "I am here to assist with your VTU academic and curriculum questions. "
+                "Please verify your AI service configuration or try rephrasing your question."
+            )
 
     # ------------------------------------------------------------------
     # Original generate() — unchanged (backwards compatible)
