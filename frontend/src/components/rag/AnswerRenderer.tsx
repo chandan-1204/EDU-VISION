@@ -27,12 +27,14 @@ import React from 'react'
 // ---------------------------------------------------------------------------
 function inlineHtml(text: string): string {
   return text
+    // Format inline LaTeX formulas: $E = mc^2$ or $C \times G$
+    .replace(/\$([^$]+)\$/g, '<code style="font-family:\'JetBrains Mono\',monospace;font-size:12.5px;background:rgba(99,102,241,.08);padding:1.5px 5px;border-radius:4px;color:#4f46e5;font-weight:600">$1</code>')
     .replace(/\*\*(.*?)\*\*/g, '<strong style="font-weight:700;color:#0f172a">$1</strong>')
     .replace(/__(.*?)__/g, '<strong style="font-weight:700;color:#0f172a">$1</strong>')
-    .replace(/\*(.*?)\*/g, '<em>$1</em>')
-    .replace(/_(.*?)_/g, '<em>$1</em>')
+    .replace(/\*(.*?)\*/g, '<em style="color:#475569">$1</em>')
+    .replace(/_(.*?)_/g, '<em style="color:#475569">$1</em>')
     .replace(/`([^`]+)`/g,
-      '<code style="font-family:\'JetBrains Mono\',\'Fira Code\',monospace;font-size:12.5px;background:#f1f5f9;padding:1px 6px;border-radius:4px;color:#0f172a;border:1px solid #e2e8f0">$1</code>'
+      '<code style="font-family:\'JetBrains Mono\',\'Fira Code\',monospace;font-size:12.5px;background:#f1f5f9;padding:2px 6px;border-radius:4px;color:#0f172a;border:1px solid #e2e8f0;font-weight:500">$1</code>'
     )
 }
 
@@ -40,7 +42,14 @@ function inlineHtml(text: string): string {
 // Equation normalisation
 // ---------------------------------------------------------------------------
 export function cleanEquation(raw: string): string {
-  return raw
+  let s = raw.replace(/^\$\$|\$\$$/g, '').trim()
+  s = s.replace(/\\text\{([^}]+)\}/g, '$1')
+  s = s.replace(/\\sum/g, '∑')
+  s = s.replace(/\\times/g, '×')
+  s = s.replace(/\\cdot/g, '·')
+  s = s.replace(/\\frac\{([^}]+)\}\{([^}]+)\}/g, '($1) / ($2)')
+  s = s.replace(/\\left|\\right/g, '')
+  return s
     .replace(/ˆ/g, '^')
     .replace(/−/g, '-')
     .replace(/·/g, '×')
@@ -53,17 +62,19 @@ export function cleanEquation(raw: string): string {
 
 function looksLikeEquation(line: string): boolean {
   const s = line.trim()
-  if (!s || s.length > 200) return false
+  if (!s || s.length > 300) return false
+  if (s.startsWith('$$') || s.endsWith('$$') || s.startsWith('\\[') || s.startsWith('\\begin{equation}')) return true
 
   const mathChars = /[=\^∑∫√≤≥≠±→←↔∝∀∃∈∉∩∪⊂⊃⊕⊖αβγδεζηθικλμνξοπρστυφχψωΑΒΓΔΕΖΗΘΙΚΛΜΝΞΟΠΡΣΤΥΦΧΨΩ]/
   const hasEqNum  = /\(\d+[-–]\d+\)/.test(s)  // (9-8) style
   const hasGreek  = /[αβγδεζηθλμπρσφψω]/i.test(s)
+  const hasLatexMath = /\\(?:frac|sum|sqrt|times|cdot|alpha|beta|sigma|mu|pi)/.test(s)
 
   // Short symbolic lines with few regular words
   const words = (s.match(/[a-zA-Z]{4,}/g) ?? []).length
-  const isShortSymbolic = s.length < 80 && words <= 2 && mathChars.test(s)
+  const isShortSymbolic = s.length < 120 && words <= 3 && mathChars.test(s)
 
-  return hasEqNum || hasGreek || isShortSymbolic
+  return hasEqNum || hasGreek || hasLatexMath || isShortSymbolic
 }
 
 // ---------------------------------------------------------------------------
@@ -108,9 +119,10 @@ function parseBlocks(raw: string): Block[] {
     }
 
     // ── Heading ──
-    const hm = trimmed.match(/^(#{1,3})\s+(.+)$/)
+    const hm = trimmed.match(/^(#{1,4})\s+(.+)$/)
     if (hm) {
-      blocks.push({ type: 'heading', level: hm[1].length as 1|2|3, text: hm[2] })
+      const lvl = Math.min(hm[1].length, 3) as 1|2|3
+      blocks.push({ type: 'heading', level: lvl, text: hm[2] })
       i++; continue
     }
 
@@ -172,12 +184,13 @@ function parseBlocks(raw: string): Block[] {
     const pl: string[] = []
     while (
       i < lines.length && lines[i].trim() &&
-      !/^#{1,3}\s/.test(lines[i].trim()) &&
+      !/^#{1,4}\s/.test(lines[i].trim()) &&
       !/^[-*•]\s/.test(lines[i].trim()) &&
       !/^\d+[.)]\s/.test(lines[i].trim()) &&
       !lines[i].trim().startsWith('> ') &&
       !lines[i].trim().startsWith('```') &&
       !lines[i].trim().includes('|') &&
+      !/^(-{3,}|\*{3,}|_{3,})$/.test(lines[i].trim()) &&
       !looksLikeEquation(lines[i].trim())
     ) { pl.push(lines[i]); i++ }
     if (pl.length) blocks.push({ type: 'paragraph', text: pl.join(' ') })
@@ -190,19 +203,24 @@ function parseBlocks(raw: string): Block[] {
 // Block renderers
 // ---------------------------------------------------------------------------
 function RenderHeading({ level, text }: { level: 1|2|3; text: string }) {
-  const sizes:   Record<number,string> = { 1: '22px',    2: '18px',   3: '15.5px' }
-  const margins: Record<number,string> = { 1: '28px 0 12px', 2: '22px 0 10px', 3: '16px 0 7px' }
-  const padLeft: Record<number,string> = { 1: '12px',    2: '10px',   3: '0' }
+  const sizes:   Record<number,string> = { 1: '19px',    2: '16.5px',   3: '15px' }
+  const margins: Record<number,string> = { 1: '18px 0 8px', 2: '14px 0 6px', 3: '12px 0 4px' }
+  const padLeft: Record<number,string> = { 1: '10px',    2: '8px',   3: '8px' }
   const borders: Record<number,string> = {
-    1: '4px solid #6366f1',
+    1: '3.5px solid #6366f1',
     2: '3px solid #06b6d4',
-    3: 'none',
+    3: '3px solid #8b5cf6',
+  }
+  const colors: Record<number,string> = {
+    1: '#0f172a',
+    2: '#1e293b',
+    3: '#312e81',
   }
   return (
     <div
       style={{
-        fontSize: sizes[level], fontWeight: 700, color: '#0f172a',
-        margin: margins[level], lineHeight: 1.35, letterSpacing: '-0.3px',
+        fontSize: sizes[level], fontWeight: 700, color: colors[level],
+        margin: margins[level], lineHeight: 1.45, letterSpacing: '-0.2px',
         paddingLeft: padLeft[level],
         borderLeft: borders[level],
       }}
@@ -214,7 +232,7 @@ function RenderHeading({ level, text }: { level: 1|2|3; text: string }) {
 function RenderParagraph({ text }: { text: string }) {
   return (
     <p
-      style={{ fontSize: 15, color: '#374151', lineHeight: 1.8, margin: '0 0 14px 0' }}
+      style={{ fontSize: 14, color: '#334151', lineHeight: 1.75, margin: '0 0 10px 0' }}
       dangerouslySetInnerHTML={{ __html: inlineHtml(text) }}
     />
   )
@@ -222,14 +240,14 @@ function RenderParagraph({ text }: { text: string }) {
 
 function RenderBullet({ items }: { items: string[] }) {
   return (
-    <ul style={{ margin: '8px 0 16px 0', paddingLeft: 0, listStyle: 'none' }}>
+    <ul style={{ margin: '6px 0 12px 0', paddingLeft: 0, listStyle: 'none' }}>
       {items.map((item, i) => (
-        <li key={i} style={{ display: 'flex', gap: 10, alignItems: 'flex-start', marginBottom: 7 }}>
+        <li key={i} style={{ display: 'flex', gap: 9, alignItems: 'flex-start', marginBottom: 5 }}>
           <span style={{
-            color: '#6366f1', fontSize: 14, fontWeight: 700, flexShrink: 0, marginTop: 4, lineHeight: 1,
+            color: '#6366f1', fontSize: 16, fontWeight: 800, flexShrink: 0, lineHeight: 1.3,
           }}>•</span>
           <span
-            style={{ fontSize: 14.5, color: '#374151', lineHeight: 1.75 }}
+            style={{ fontSize: 14, color: '#334151', lineHeight: 1.7 }}
             dangerouslySetInnerHTML={{ __html: inlineHtml(item) }}
           />
         </li>
@@ -240,19 +258,19 @@ function RenderBullet({ items }: { items: string[] }) {
 
 function RenderOrdered({ items }: { items: string[] }) {
   return (
-    <ol style={{ margin: '8px 0 16px 0', paddingLeft: 0, listStyle: 'none' }}>
+    <ol style={{ margin: '6px 0 12px 0', paddingLeft: 0, listStyle: 'none' }}>
       {items.map((item, i) => (
-        <li key={i} style={{ display: 'flex', gap: 11, alignItems: 'flex-start', marginBottom: 8 }}>
+        <li key={i} style={{ display: 'flex', gap: 10, alignItems: 'flex-start', marginBottom: 6 }}>
           <span style={{
-            minWidth: 24, height: 24, borderRadius: 7, flexShrink: 0,
+            minWidth: 22, height: 22, borderRadius: 6, flexShrink: 0,
             background: 'linear-gradient(135deg,rgba(6,182,212,.15),rgba(99,102,241,.15))',
-            color: '#6366f1', fontSize: 11.5, fontWeight: 700,
+            color: '#4f46e5', fontSize: 11, fontWeight: 700,
             display: 'flex', alignItems: 'center', justifyContent: 'center', marginTop: 2,
           }}>
             {i + 1}
           </span>
           <span
-            style={{ fontSize: 14.5, color: '#374151', lineHeight: 1.75 }}
+            style={{ fontSize: 14, color: '#334151', lineHeight: 1.7 }}
             dangerouslySetInnerHTML={{ __html: inlineHtml(item) }}
           />
         </li>
@@ -263,7 +281,7 @@ function RenderOrdered({ items }: { items: string[] }) {
 
 function RenderTable({ headers, rows }: { headers: string[]; rows: string[][] }) {
   return (
-    <div className="rag-table-wrap">
+    <div className="rag-table-wrap" style={{ margin: '12px 0 16px', borderRadius: 10, overflow: 'hidden' }}>
       <table className="rag-table">
         <thead>
           <tr>
@@ -287,14 +305,29 @@ function RenderTable({ headers, rows }: { headers: string[]; rows: string[][] })
 }
 
 function RenderCode({ lang, text }: { lang: string; text: string }) {
+  const [copied, setCopied] = React.useState(false)
+
+  const handleCopy = () => {
+    navigator.clipboard.writeText(text)
+    setCopied(true)
+    setTimeout(() => setCopied(false), 2000)
+  }
+
   return (
-    <div style={{ margin: '12px 0 18px', borderRadius: 10, overflow: 'hidden', border: '1px solid rgba(226,232,240,.9)' }}>
-      {lang && (
-        <div style={{ background: '#1e293b', padding: '7px 16px', fontSize: 11.5, color: '#94a3b8', fontFamily: 'monospace', fontWeight: 600, letterSpacing: '.2px' }}>
-          {lang}
-        </div>
-      )}
-      <pre style={{ background: '#0f172a', padding: '16px 18px', margin: 0, overflowX: 'auto', fontSize: 13, color: '#e2e8f0', lineHeight: 1.7, fontFamily: "'JetBrains Mono','Fira Code',monospace" }}>
+    <div style={{ margin: '12px 0 16px', borderRadius: 10, overflow: 'hidden', border: '1px solid rgba(226,232,240,.9)', boxShadow: '0 2px 10px rgba(0,0,0,.04)' }}>
+      <div style={{ background: '#1e293b', padding: '7px 14px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+        <span style={{ fontSize: 11.5, color: '#94a3b8', fontFamily: 'monospace', fontWeight: 600, letterSpacing: '.2px' }}>
+          {lang || 'code'}
+        </span>
+        <button
+          type="button"
+          onClick={handleCopy}
+          style={{ background: 'none', border: 'none', color: copied ? '#34d399' : '#94a3b8', cursor: 'pointer', fontSize: 11, fontWeight: 600 }}
+        >
+          {copied ? '✓ Copied' : '📋 Copy'}
+        </button>
+      </div>
+      <pre style={{ background: '#0f172a', padding: '14px 16px', margin: 0, overflowX: 'auto', fontSize: 13, color: '#e2e8f0', lineHeight: 1.65, fontFamily: "'JetBrains Mono','Fira Code',monospace" }}>
         {text}
       </pre>
     </div>
@@ -304,12 +337,12 @@ function RenderCode({ lang, text }: { lang: string; text: string }) {
 function RenderBlockquote({ text }: { text: string }) {
   return (
     <div style={{
-      margin: '10px 0 16px', padding: '12px 16px',
+      margin: '10px 0 14px', padding: '10px 15px',
       borderLeft: '4px solid #06b6d4',
-      background: 'rgba(6,182,212,.05)', borderRadius: '0 10px 10px 0',
+      background: 'rgba(6,182,212,.06)', borderRadius: '0 8px 8px 0',
     }}>
       <p
-        style={{ fontSize: 14, color: '#374151', lineHeight: 1.8, fontStyle: 'italic', margin: 0 }}
+        style={{ fontSize: 13.5, color: '#334151', lineHeight: 1.7, fontStyle: 'italic', margin: 0 }}
         dangerouslySetInnerHTML={{ __html: inlineHtml(text) }}
       />
     </div>
@@ -318,8 +351,22 @@ function RenderBlockquote({ text }: { text: string }) {
 
 function RenderEquation({ text }: { text: string }) {
   return (
-    <div className="rag-equation-wrap">
-      <code className="rag-equation">{text}</code>
+    <div className="rag-equation-wrap" style={{
+      margin: '10px 0 14px',
+      padding: '10px 16px',
+      background: 'linear-gradient(135deg,rgba(99,102,241,.05),rgba(6,182,212,.05))',
+      border: '1px solid rgba(99,102,241,.15)',
+      borderLeft: '4px solid #6366f1',
+      borderRadius: '0 10px 10px 0',
+      overflowX: 'auto',
+    }}>
+      <code className="rag-equation" style={{
+        fontFamily: "'JetBrains Mono','Fira Code',monospace",
+        fontSize: 13.5,
+        color: '#1e293b',
+        fontWeight: 600,
+        display: 'block',
+      }}>{text}</code>
     </div>
   )
 }

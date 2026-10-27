@@ -74,50 +74,53 @@ export function resolveLegacyNav(pageKey: string, role?: string | null): string 
     return pageKey
   }
 
-  switch (pageKey) {
+  const [rawKey, qs] = pageKey.split('?')
+  const querySuffix = qs ? `?${qs}` : ''
+
+  switch (rawKey) {
     case 'landing':
     case 'home':
-      return ROUTES.HOME
+      return `${ROUTES.HOME}${querySuffix}`
     case 'login':
-      return ROUTES.LOGIN
+      return `${ROUTES.LOGIN}${querySuffix}`
     case 'register':
-      return ROUTES.REGISTER
+      return `${ROUTES.REGISTER}${querySuffix}`
     case 'dashboard':
-      return getRoleHome(role)
+      return `${getRoleHome(role)}${querySuffix}`
     case 'admin-dashboard':
     case 'admin':
-      return ROUTES.ADMIN_DASHBOARD
+      return `${ROUTES.ADMIN_DASHBOARD}${querySuffix}`
     case 'performance':
-      return ROUTES.STUDENT_PERFORMANCE
+      return `${ROUTES.STUDENT_PERFORMANCE}${querySuffix}`
     case 'library':
     case 'study':
-      return ROUTES.STUDENT_STUDY
+      return `${ROUTES.STUDENT_STUDY}${querySuffix}`
     case 'testgen':
     case 'mock-exam':
-      return ROUTES.STUDENT_MOCK_EXAM
+      return `${ROUTES.STUDENT_MOCK_EXAM}${querySuffix}`
     case 'testresults':
     case 'mock-exam-results':
-      return ROUTES.STUDENT_MOCK_RESULTS
+      return `${ROUTES.STUDENT_MOCK_RESULTS}${querySuffix}`
     case 'chatbot':
-      return ROUTES.STUDENT_CHATBOT
+      return `${ROUTES.STUDENT_CHATBOT}${querySuffix}`
     case 'rag':
-      return ROUTES.STUDENT_RAG
+      return `${ROUTES.STUDENT_RAG}${querySuffix}`
     case 'career':
-      return ROUTES.STUDENT_CAREER
+      return `${ROUTES.STUDENT_CAREER}${querySuffix}`
     case 'notifications':
-      if (role === 'teacher') return ROUTES.TEACHER_NOTIFICATIONS
-      if (role === 'admin' || role === 'super_admin') return ROUTES.ADMIN_NOTIFICATIONS
-      return ROUTES.STUDENT_NOTIFICATIONS
+      if (role === 'teacher') return `${ROUTES.TEACHER_NOTIFICATIONS}${querySuffix}`
+      if (role === 'admin' || role === 'super_admin') return `${ROUTES.ADMIN_NOTIFICATIONS}${querySuffix}`
+      return `${ROUTES.STUDENT_NOTIFICATIONS}${querySuffix}`
     case 'profile':
-      if (role === 'teacher') return ROUTES.TEACHER_PROFILE
-      if (role === 'admin' || role === 'super_admin') return ROUTES.ADMIN_PROFILE
-      return ROUTES.STUDENT_PROFILE
+      if (role === 'teacher') return `${ROUTES.TEACHER_PROFILE}${querySuffix}`
+      if (role === 'admin' || role === 'super_admin') return `${ROUTES.ADMIN_PROFILE}${querySuffix}`
+      return `${ROUTES.STUDENT_PROFILE}${querySuffix}`
     case 'settings':
-      if (role === 'teacher') return ROUTES.TEACHER_SETTINGS
-      if (role === 'admin' || role === 'super_admin') return ROUTES.ADMIN_SETTINGS
-      return ROUTES.STUDENT_SETTINGS
+      if (role === 'teacher') return `${ROUTES.TEACHER_SETTINGS}${querySuffix}`
+      if (role === 'admin' || role === 'super_admin') return `${ROUTES.ADMIN_SETTINGS}${querySuffix}`
+      return `${ROUTES.STUDENT_SETTINGS}${querySuffix}`
     default:
-      return `/${pageKey}`
+      return `/${rawKey}${querySuffix}`
   }
 }
 

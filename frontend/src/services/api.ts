@@ -398,7 +398,7 @@ export const uploadDocument = async (
   formData: FormData
 ): Promise<{ message: string; document_id: string; total_chunks?: number }> => {
   const token = sessionStorage.getItem(TOKEN_KEY)
-  const res = await fetch('/api/v1/rag/upload', {
+  const res = await fetch(`${BASE}/rag/upload`, {
     method: 'POST',
     headers: token ? { Authorization: `Bearer ${token}` } : {},
     body: formData,
@@ -409,6 +409,36 @@ export const uploadDocument = async (
   }
   return res.json()
 }
+
+/** GET /documents/{id}/download — download or view document PDF file */
+export const downloadDocumentFile = async (
+  documentId: string,
+  defaultName: string = 'document.pdf'
+): Promise<void> => {
+  const token = sessionStorage.getItem(TOKEN_KEY)
+  const res = await fetch(`${BASE}/documents/${documentId}/download`, {
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+  })
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}))
+    throw new Error(err.detail || 'Failed to download document.')
+  }
+  const blob = await res.blob()
+  const disposition = res.headers.get('Content-Disposition')
+  let filename = defaultName
+  if (disposition && disposition.includes('filename=')) {
+    filename = disposition.split('filename=')[1].replace(/"/g, '').trim()
+  }
+  const url = window.URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = filename
+  document.body.appendChild(a)
+  a.click()
+  a.remove()
+  window.URL.revokeObjectURL(url)
+}
+
 
 /**
  * POST /rag/mock-exam/evaluate
@@ -2121,20 +2151,30 @@ export interface StudentTopicProficiency {
   proficiency_level: string
 }
 
-export interface StudentPerformanceProfileResponse {
+export interface StudentPerformanceProfileResponse extends Partial<StudentPerformanceProfile> {
   student_id: string
-  usn: string
+  usn: string | null
   full_name: string
-  branch: string
-  semester: number
-  section: string
-  total_evaluations: number
-  overall_score: number | null
-  recent_score: number | null
-  score_trend: number | null
-  improvement_direction: string
-  topic_breakdown: StudentTopicProficiency[]
-  scheme_alignment: {
+  branch: string | null
+  semester: number | null
+  section?: string | null
+  total_evaluations?: number
+  total_attempts?: number
+  total_questions_attempted?: number
+  overall_score?: number | null
+  overall_performance_score?: number | null
+  average_mock_score?: number | null
+  recent_score?: number | null
+  recent_performance_score?: number | null
+  score_trend?: number | null
+  improvement_direction?: string
+  improvement_trend?: string
+  improvement_trend_explanation?: string
+  topic_breakdown?: StudentTopicProficiency[]
+  topic_performance?: TopicPerformanceMetric[]
+  strong_areas?: string[]
+  areas_needing_attention?: string[]
+  scheme_alignment?: {
     aligned_schemes: string[]
     primary_scheme: string
     alignment_confidence: number

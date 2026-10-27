@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useRef } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { Logo } from './Shared'
@@ -42,6 +42,21 @@ export function AppShell({ children, active, onNav, title }: {
   const [unreadCount, setUnreadCount] = useState(0)
   const [recentNotifs, setRecentNotifs] = useState<NotificationItem[]>([])
   const { user, logout } = useAuth()
+  const notifRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    function handleClickOutside(event: MouseEvent) {
+      if (notifRef.current && !notifRef.current.contains(event.target as Node)) {
+        setNotifOpen(false)
+      }
+    }
+    if (notifOpen) {
+      document.addEventListener('mousedown', handleClickOutside)
+    }
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside)
+    }
+  }, [notifOpen])
 
   const getNavLabel = (id: string, fallback: string): string => {
     switch (id) {
@@ -194,10 +209,10 @@ export function AppShell({ children, active, onNav, title }: {
   }
 
   return (
-    <div style={{ display: 'flex', height: '100vh', fontFamily: 'Inter,sans-serif', background: 'var(--bg-app, #f0f4ff)', overflow: 'hidden' }}>
+    <div className="app-shell-root" style={{ display: 'flex', height: '100vh', fontFamily: 'Inter,sans-serif', background: 'var(--bg-app, #f0f4ff)', overflow: 'hidden' }}>
 
       {/* ── SIDEBAR ── */}
-      <aside style={{ width: collapsed ? 68 : 232, flexShrink: 0, background: 'var(--bg-card, #fff)', borderRight: '1px solid var(--border-color, rgba(226,232,240,.8))', display: 'flex', flexDirection: 'column', transition: 'width .25s cubic-bezier(.4,0,.2,1)', overflow: 'hidden' }}>
+      <aside className="app-shell-aside print-hide" style={{ width: collapsed ? 68 : 232, flexShrink: 0, background: 'var(--bg-card, #fff)', borderRight: '1px solid var(--border-color, rgba(226,232,240,.8))', display: 'flex', flexDirection: 'column', transition: 'width .25s cubic-bezier(.4,0,.2,1)', overflow: 'hidden' }}>
         {/* Logo */}
         <div style={{ padding: collapsed ? '18px 0' : '18px 16px', display: 'flex', alignItems: 'center', justifyContent: collapsed ? 'center' : 'space-between', borderBottom: '1px solid rgba(226,232,240,.6)', flexShrink: 0 }}>
           {!collapsed && <Logo />}
@@ -276,9 +291,21 @@ export function AppShell({ children, active, onNav, title }: {
       </aside>
 
       {/* ── MAIN ── */}
-      <div style={{ flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden', minWidth: 0 }}>
+      <div className="app-shell-content" style={{ flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden', minWidth: 0 }}>
         {/* Top bar */}
-        <header style={{ height: 60, background: 'rgba(255,255,255,.94)', backdropFilter: 'blur(20px)', borderBottom: '1px solid rgba(226,232,240,.7)', display: 'flex', alignItems: 'center', gap: 14, padding: '0 24px', flexShrink: 0 }}>
+        <header className="app-shell-header print-hide" style={{
+          height: 60,
+          background: 'rgba(255,255,255,.94)',
+          backdropFilter: 'blur(20px)',
+          borderBottom: '1px solid rgba(226,232,240,.7)',
+          display: 'flex',
+          alignItems: 'center',
+          gap: 14,
+          padding: '0 24px',
+          flexShrink: 0,
+          position: 'relative',
+          zIndex: 1000,
+        }}>
           <div style={{ flex: 1, display: 'flex', alignItems: 'center', gap: 10 }}>
             {title && <h1 style={{ fontSize: 16, fontWeight: 700, color: '#0f172a', whiteSpace: 'nowrap' }}>{title}</h1>}
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '7px 13px', borderRadius: 11, background: '#f8fafc', border: '1px solid #e2e8f0', maxWidth: 340, flex: 1 }}>
@@ -292,9 +319,13 @@ export function AppShell({ children, active, onNav, title }: {
             <LanguageSelector variant="compact" />
 
             {/* Notifs */}
-            <div style={{ position: 'relative' }}>
+            <div ref={notifRef} style={{ position: 'relative', zIndex: 1001 }}>
               <button
-                onClick={() => setNotifOpen(!notifOpen)}
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation()
+                  setNotifOpen(!notifOpen)
+                }}
                 title={t('notifications:title', 'Notifications & Academic Alerts')}
                 aria-label={t('notifications:title', 'Notifications & Academic Alerts')}
                 style={{
@@ -302,13 +333,14 @@ export function AppShell({ children, active, onNav, title }: {
                   height: 38,
                   borderRadius: 11,
                   border: '1.5px solid #e2e8f0',
-                  background: '#f8fafc',
+                  background: notifOpen ? '#f1f5f9' : '#f8fafc',
                   cursor: 'pointer',
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
-                  color: '#64748b',
+                  color: notifOpen ? '#4f46e5' : '#64748b',
                   position: 'relative',
+                  transition: 'all 0.15s ease',
                 }}
               >
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
@@ -333,6 +365,7 @@ export function AppShell({ children, active, onNav, title }: {
                       justifyContent: 'center',
                       padding: '0 4px',
                       border: '2px solid white',
+                      boxShadow: '0 2px 6px rgba(239,68,68,.35)',
                     }}
                   >
                     {unreadCount > 99 ? '99+' : unreadCount}
@@ -344,20 +377,21 @@ export function AppShell({ children, active, onNav, title }: {
                 <div
                   style={{
                     position: 'absolute',
-                    top: 46,
+                    top: 48,
                     right: 0,
-                    width: 330,
-                    background: 'white',
+                    width: 360,
+                    background: '#ffffff',
                     borderRadius: 16,
-                    border: '1px solid #e2e8f0',
-                    boxShadow: '0 12px 40px rgba(0,0,0,.12)',
-                    zIndex: 100,
+                    border: '1px solid #cbd5e1',
+                    boxShadow: '0 20px 50px rgba(0,0,0,.22), 0 4px 14px rgba(0,0,0,.08)',
+                    zIndex: 10000,
                     overflow: 'hidden',
+                    animation: 'fadeIn .18s ease',
                   }}
                 >
                   <div
                     style={{
-                      padding: '12px 16px',
+                      padding: '13px 18px',
                       borderBottom: '1px solid #e2e8f0',
                       display: 'flex',
                       justifyContent: 'space-between',
@@ -365,10 +399,10 @@ export function AppShell({ children, active, onNav, title }: {
                       background: '#f8fafc',
                     }}
                   >
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
                       <span style={{ fontSize: 13.5, fontWeight: 700, color: '#0f172a' }}>{t('notifications:title', 'Academic Alerts')}</span>
                       {unreadCount > 0 && (
-                        <span style={{ fontSize: 11, background: '#fee2e2', color: '#ef4444', fontWeight: 700, padding: '1px 6px', borderRadius: 10 }}>
+                        <span style={{ fontSize: 11, background: '#fee2e2', color: '#ef4444', fontWeight: 700, padding: '1.5px 7px', borderRadius: 10 }}>
                           {unreadCount}
                         </span>
                       )}
@@ -384,46 +418,53 @@ export function AppShell({ children, active, onNav, title }: {
                   </div>
 
                   {recentNotifs.length === 0 ? (
-                    <div style={{ padding: '24px 16px', textAlign: 'center', color: '#94a3b8', fontSize: 13 }}>
+                    <div style={{ padding: '30px 18px', textAlign: 'center', color: '#94a3b8', fontSize: 13 }}>
                       {t('notifications:empty', '🎉 All caught up! No notifications.')}
                     </div>
                   ) : (
-                    <div style={{ maxHeight: 310, overflowY: 'auto' }}>
+                    <div style={{ maxHeight: 340, overflowY: 'auto' }}>
                       {recentNotifs.map(n => (
                         <div
                           key={n.id}
                           onClick={() => handleItemClick(n)}
                           style={{
-                            padding: '11px 14px',
+                            padding: '12px 16px',
                             display: 'flex',
-                            gap: 10,
+                            gap: 12,
                             alignItems: 'flex-start',
-                            borderBottom: '1px solid rgba(226,232,240,.5)',
-                            background: n.is_read ? 'transparent' : 'rgba(99,102,241,.035)',
+                            borderBottom: '1px solid #f1f5f9',
+                            background: n.is_read ? '#ffffff' : 'rgba(99,102,241,.05)',
                             cursor: 'pointer',
-                            transition: 'background 0.15s',
+                            transition: 'background 0.15s ease',
                           }}
                           onMouseEnter={e => {
                             e.currentTarget.style.background = '#f8fafc'
                           }}
                           onMouseLeave={e => {
-                            e.currentTarget.style.background = n.is_read ? 'transparent' : 'rgba(99,102,241,.035)'
+                            e.currentTarget.style.background = n.is_read ? '#ffffff' : 'rgba(99,102,241,.05)'
                           }}
                         >
-                          <span style={{ fontSize: 18, marginTop: 1 }}>
+                          <span style={{ fontSize: 20, marginTop: 1, flexShrink: 0 }}>
                             {n.notification_type === 'LEARNING_GAP' ? '🧠' : n.notification_type === 'RECOMMENDATION' ? '💡' : n.severity === 'HIGH' ? '⚠️' : '🔔'}
                           </span>
                           <div style={{ flex: 1, minWidth: 0 }}>
-                            <div style={{ fontSize: 12.5, fontWeight: n.is_read ? 500 : 700, color: '#0f172a', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                              {n.title}
+                            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
+                              <div style={{ fontSize: 13, fontWeight: n.is_read ? 600 : 700, color: '#0f172a', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                                {n.title}
+                              </div>
+                              {!n.is_read && (
+                                <span style={{ fontSize: 10, padding: '1px 6px', borderRadius: 999, background: '#fee2e2', color: '#ef4444', fontWeight: 700, flexShrink: 0 }}>
+                                  NEW
+                                </span>
+                              )}
                             </div>
-                            <div style={{ fontSize: 11.5, color: '#64748b', marginTop: 2, display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden', lineHeight: 1.35 }}>
+                            <div style={{ fontSize: 12, color: '#475569', marginTop: 3, display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden', lineHeight: 1.4 }}>
                               {n.message}
                             </div>
+                            <div style={{ fontSize: 10.5, color: '#94a3b8', marginTop: 4 }}>
+                              {n.created_at ? new Date(n.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : 'Recent'}
+                            </div>
                           </div>
-                          {!n.is_read && (
-                            <div style={{ width: 7, height: 7, background: '#6366f1', borderRadius: '50%', flexShrink: 0, marginTop: 5 }} />
-                          )}
                         </div>
                       ))}
                     </div>
@@ -435,17 +476,24 @@ export function AppShell({ children, active, onNav, title }: {
                       handleNav('notifications')
                     }}
                     style={{
-                      padding: '10px 16px',
+                      padding: '11px 16px',
                       background: '#f8fafc',
                       borderTop: '1px solid #e2e8f0',
                       textAlign: 'center',
-                      fontSize: 12,
-                      fontWeight: 600,
-                      color: '#6366f1',
+                      fontSize: 12.5,
+                      fontWeight: 700,
+                      color: '#4f46e5',
                       cursor: 'pointer',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      gap: 6,
+                      transition: 'background 0.15s ease',
                     }}
+                    onMouseEnter={e => { (e.currentTarget as HTMLElement).style.background = '#f1f5f9' }}
+                    onMouseLeave={e => { (e.currentTarget as HTMLElement).style.background = '#f8fafc' }}
                   >
-                    {t('notifications:viewAll', 'View all in Notification Center →')}
+                    <span>{t('notifications:viewAll', 'View all in Notification Center')} &rarr;</span>
                   </div>
                 </div>
               )}
@@ -478,13 +526,14 @@ export function AppShell({ children, active, onNav, title }: {
         </header>
 
         {/* Page content */}
-        <main style={{ flex: 1, overflowY: 'auto', padding: 22, position: 'relative' }}>
+        <main className="app-shell-main" style={{ flex: 1, overflowY: 'auto', padding: 22, position: 'relative' }}>
           {children}
         </main>
       </div>
 
       {/* Floating AI button */}
       <button
+        className="floating-ai-btn print-hide"
         onClick={() => handleNav('chatbot')}
         title={t('navigation:chatbot', 'AI Chatbot')}
         aria-label={t('navigation:chatbot', 'AI Chatbot')}

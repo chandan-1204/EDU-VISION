@@ -185,7 +185,18 @@ export default function TestResultsPage({ onNav, attempts }: {
   const [stored, setStored]         = useState(false)
   const ranRef = useRef(false)
 
-  const questionsToEval = attempts ?? DEMO_ATTEMPTS
+  const storedAttempts = (() => {
+    try {
+      const raw = sessionStorage.getItem('edu_vision_active_attempts')
+      if (raw) {
+        const parsed = JSON.parse(raw)
+        if (Array.isArray(parsed) && parsed.length > 0) return parsed
+      }
+    } catch {}
+    return null
+  })()
+
+  const questionsToEval = attempts ?? storedAttempts ?? DEMO_ATTEMPTS
 
   // ── Run evaluations once on mount ──────────────────────────────────────────
   useEffect(() => {

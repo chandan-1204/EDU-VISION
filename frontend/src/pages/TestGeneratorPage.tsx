@@ -1,31 +1,103 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { AppShell } from '../components/AppShell'
 import { useAuth } from '../context/AuthContext'
+import { ROUTES } from '../router/routes'
+import { evaluateMockAnswer } from '../services/api'
+import { appendEvaluation } from '../services/evalStore'
+import { VTUExamPrintDocument, type GeneratedQuestion } from '../components/VTUExamPrintDocument'
 
 type NavFn = (p: string) => void
-
-interface GeneratedQuestion {
-  id: number
-  question: string
-  options?: string[]
-  marks: number
-  bloomLevel: string
-  co: string
-}
 
 export default function TestGeneratorPage({ onNav }: { onNav: NavFn }) {
   const { user } = useAuth()
   const role = user?.role || 'student'
+  const storageKey = `edu_vision_testgen_state_${user?.id || 'default'}`
+
+  // Print & PDF Export modal and options states
+  const [printModalOpen, setPrintModalOpen] = useState(false)
+  const [printMode, setPrintMode] = useState<'question_paper' | 'evaluated_report'>('question_paper')
+  const [printOptions, setPrintOptions] = useState({
+    showRuledLines: true,
+    showBloomCO: true,
+    showSignatures: true,
+    showUsnBox: true,
+  })
+
+  // Load saved state from localStorage
+  const loadSaved = () => {
+    try {
+      const raw = localStorage.getItem(storageKey)
+      if (raw) return JSON.parse(raw)
+    } catch {}
+    return null
+  }
+  const saved = loadSaved()
 
   // Form states
-  const [subject, setSubject] = useState('')
-  const [moduleUnit, setModuleUnit] = useState('All Modules')
-  const [difficulty, setDifficulty] = useState('Medium — Applied Knowledge')
-  const [qCount, setQCount] = useState(5)
+  const [subject, setSubject] = useState<string>(saved?.subject || '')
+  const [moduleUnit, setModuleUnit] = useState<string>(saved?.moduleUnit || 'All Modules')
+  const [difficulty, setDifficulty] = useState<string>(saved?.difficulty || 'Medium — Applied Knowledge')
+  const [qCount, setQCount] = useState<number>(saved?.qCount || 5)
   const [generating, setGenerating] = useState(false)
-  const [generatedQuestions, setGeneratedQuestions] = useState<GeneratedQuestion[]>([])
-  const [studentAnswers, setStudentAnswers] = useState<Record<number, string>>({})
-  const [submitted, setSubmitted] = useState(false)
+  const [generatedQuestions, setGeneratedQuestions] = useState<GeneratedQuestion[]>(saved?.generatedQuestions || [])
+  const [studentAnswers, setStudentAnswers] = useState<Record<number, string>>(saved?.studentAnswers || {})
+  const [submitted, setSubmitted] = useState<boolean>(saved?.submitted || false)
+
+  // Timer states (Student Assessment Mode)
+  const [timerDurationMin, setTimerDurationMin] = useState<number>(saved?.timerDurationMin ?? 30)
+  const [timeRemaining, setTimeRemaining] = useState<number>(() => {
+    if (typeof saved?.timeRemaining === 'number') {
+      if (saved?.lastTickTime && !saved?.submitted && !saved?.timerPaused && (saved?.timerDurationMin ?? 30) > 0) {
+        const elapsedSec = Math.floor((Date.now() - saved.lastTickTime) / 1000)
+        return Math.max(0, saved.timeRemaining - elapsedSec)
+      }
+      return saved.timeRemaining
+    }
+    return (saved?.timerDurationMin ?? 30) * 60
+  })
+  const [timerPaused, setTimerPaused] = useState<boolean>(saved?.timerPaused || false)
+  const [autoSubmitted, setAutoSubmitted] = useState<boolean>(saved?.autoSubmitted || false)
+  const [timeSpentSec, setTimeSpentSec] = useState<number>(saved?.timeSpentSec || 0)
+
+  // Sync test generator state to localStorage
+  useEffect(() => {
+    try {
+      localStorage.setItem(
+        storageKey,
+        JSON.stringify({
+          subject,
+          moduleUnit,
+          difficulty,
+          qCount,
+          timerDurationMin,
+          timeRemaining,
+          timerPaused,
+          autoSubmitted,
+          timeSpentSec,
+          lastTickTime: Date.now(),
+          generatedQuestions,
+          studentAnswers,
+          submitted,
+        }),
+      )
+    } catch (e) {
+      console.warn('TestGeneratorPage: Failed to write to localStorage', e)
+    }
+  }, [
+    subject,
+    moduleUnit,
+    difficulty,
+    qCount,
+    timerDurationMin,
+    timeRemaining,
+    timerPaused,
+    autoSubmitted,
+    timeSpentSec,
+    generatedQuestions,
+    studentAnswers,
+    submitted,
+    storageKey,
+  ])
 
   // Subject options based on branch
   const getSubjects = () => {
@@ -54,19 +126,99 @@ export default function TestGeneratorPage({ onNav }: { onNav: NavFn }) {
     ]
   }
 
+  // Format MM:SS helper
+  const formatTime = (secs: number) => {
+    const mins = Math.floor(secs / 60)
+    const s = secs % 60
+    return `${mins.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}`
+  }
+
+  const handleSubmitTest = (isAuto = false) => {
+    setSubmitted(true)
+    setAutoSubmitted(isAuto)
+    const spent = timerDurationMin > 0 ? Math.max(1, (timerDurationMin * 60) - Math.max(0, timeRemaining)) : 0
+    setTimeSpentSec(spent)
+
+    const attempts = generatedQuestions.map((q, idx) => ({
+      no: idx + 1,
+      question: q.question,
+      student_answer: studentAnswers[q.id]?.trim() || '(No answer provided)',
+      maximum_marks: q.marks,
+    }))
+
+    try {
+      sessionStorage.setItem('edu_vision_active_attempts', JSON.stringify(attempts))
+      sessionStorage.setItem(
+        'edu_vision_active_exam_meta',
+        JSON.stringify({
+          subject,
+          moduleUnit,
+          difficulty,
+          timerDurationMin,
+          timeSpentSec: spent,
+          autoSubmitted: isAuto,
+          totalQuestions: generatedQuestions.length,
+          submittedAt: new Date().toISOString(),
+        }),
+      )
+    } catch {}
+
+    // Immediately trigger background evaluation so attempts are saved to DB
+    attempts.forEach(async (att) => {
+      try {
+        const res = await evaluateMockAnswer(att.question, att.maximum_marks, att.student_answer)
+        if (res && typeof res.estimated_marks === 'number') {
+          appendEvaluation(res, 'single')
+        }
+      } catch (e) {
+        console.warn('Test evaluation background sync:', e)
+      }
+    })
+  }
+
+  // Countdown timer hook with auto-submit on time expiration
+  useEffect(() => {
+    if (role !== 'student') return
+    if (submitted || timerPaused || timerDurationMin <= 0 || generatedQuestions.length === 0) return
+
+    // If remaining time is already 0, immediately auto-submit
+    if (timeRemaining <= 0) {
+      handleSubmitTest(true)
+      return
+    }
+
+    const interval = window.setInterval(() => {
+      setTimeRemaining(prev => {
+        if (prev <= 1) {
+          clearInterval(interval)
+          handleSubmitTest(true)
+          return 0
+        }
+        return prev - 1
+      })
+    }, 1000)
+
+    return () => clearInterval(interval)
+  }, [role, submitted, timerPaused, timerDurationMin, generatedQuestions.length, timeRemaining])
+
   const handleGenerate = () => {
     if (!subject) return
     setGenerating(true)
-    setGeneratedQuestions([])
     setSubmitted(false)
+    setAutoSubmitted(false)
     setStudentAnswers({})
+    if (timerDurationMin > 0) {
+      setTimeRemaining(timerDurationMin * 60)
+      setTimerPaused(false)
+    }
 
     setTimeout(() => {
       setGenerating(false)
+      const subjClean = subject.split('(')[0].trim()
       const mockSet: GeneratedQuestion[] = [
         {
           id: 1,
-          question: `Explain the fundamental architectural principles of ${subject.split('(')[0].trim()}. What are the critical design trade-offs?`,
+          question: `Explain the fundamental architectural principles of ${subjClean}. What are the critical design trade-offs?`,
           marks: 10,
           bloomLevel: 'L2 (Understand)',
           co: 'CO1',
@@ -74,7 +226,7 @@ export default function TestGeneratorPage({ onNav }: { onNav: NavFn }) {
         },
         {
           id: 2,
-          question: `Given a high-throughput transaction environment, analyze concurrency control and deadlock prevention in ${subject.split('(')[0].trim()}.`,
+          question: `Given a high-throughput transaction environment, analyze concurrency control and deadlock prevention in ${subjClean}.`,
           marks: 10,
           bloomLevel: 'L3 (Apply)',
           co: 'CO2',
@@ -87,14 +239,44 @@ export default function TestGeneratorPage({ onNav }: { onNav: NavFn }) {
           bloomLevel: 'L4 (Analyze)',
           co: 'CO3',
         },
+        {
+          id: 4,
+          question: `Evaluate the reliability, safety, and fault-tolerance mechanisms applicable to ${subjClean} under stress testing.`,
+          marks: 10,
+          bloomLevel: 'L3 (Apply)',
+          co: 'CO4',
+        },
+        {
+          id: 5,
+          question: `Describe the end-to-end execution lifecycle and state transitions for processes and components in ${subjClean}.`,
+          marks: 10,
+          bloomLevel: 'L2 (Understand)',
+          co: 'CO5',
+        },
       ]
       setGeneratedQuestions(mockSet.slice(0, Math.min(qCount, 5)))
-    }, 1200)
+    }, 1000)
+  }
+
+  const handleResetTest = () => {
+    setGeneratedQuestions([])
+    setStudentAnswers({})
+    setSubmitted(false)
+    setAutoSubmitted(false)
+    setTimeSpentSec(0)
+    setTimerPaused(false)
+    setTimeRemaining(timerDurationMin > 0 ? timerDurationMin * 60 : 0)
+    try {
+      localStorage.removeItem(storageKey)
+      sessionStorage.removeItem('edu_vision_active_attempts')
+      sessionStorage.removeItem('edu_vision_active_exam_meta')
+    } catch {}
   }
 
   return (
     <AppShell active="testgen" onNav={onNav} title="Assessment & Test Generator">
-      <div>
+      {/* ── INTERACTIVE SCREEN UI (Hidden during window.print()) ── */}
+      <div className="screen-only">
 
         {/* Header */}
         <div style={{
@@ -246,10 +428,40 @@ export default function TestGeneratorPage({ onNav }: { onNav: NavFn }) {
                   </div>
                   <div style={{ display: 'flex', gap: 8 }}>
                     <button
-                      onClick={() => window.print()}
-                      style={{ padding: '6px 12px', borderRadius: 8, border: '1px solid #e2e8f0', background: '#f8fafc', fontSize: 12, fontWeight: 600, color: '#334155', cursor: 'pointer' }}
+                      type="button"
+                      onClick={handleResetTest}
+                      style={{ padding: '6px 12px', borderRadius: 8, border: '1px solid #fecaca', background: '#fff1f2', fontSize: 12, fontWeight: 600, color: '#e11d48', cursor: 'pointer' }}
                     >
-                      🖨️ Print / Export PDF
+                      Reset Test
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setPrintModalOpen(true)}
+                      style={{
+                        padding: '6px 14px',
+                        borderRadius: 8,
+                        border: '1.5px solid #cbd5e1',
+                        background: '#ffffff',
+                        fontSize: 12,
+                        fontWeight: 700,
+                        color: '#1e293b',
+                        cursor: 'pointer',
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: 6,
+                        boxShadow: '0 2px 5px rgba(0,0,0,0.04)',
+                        transition: 'all 0.15s ease',
+                      }}
+                      onMouseEnter={e => {
+                        e.currentTarget.style.borderColor = '#6366f1'
+                        e.currentTarget.style.color = '#4338ca'
+                      }}
+                      onMouseLeave={e => {
+                        e.currentTarget.style.borderColor = '#cbd5e1'
+                        e.currentTarget.style.color = '#1e293b'
+                      }}
+                    >
+                      <span>🖨️</span> Print / Export PDF
                     </button>
                   </div>
                 </div>
@@ -312,11 +524,13 @@ export default function TestGeneratorPage({ onNav }: { onNav: NavFn }) {
                 {role === 'student' && !submitted && (
                   <div style={{ marginTop: 20, textAlign: 'right' }}>
                     <button
-                      onClick={() => setSubmitted(true)}
+                      type="button"
+                      onClick={handleSubmitTest}
                       style={{
                         padding: '10px 24px', borderRadius: 10, border: 'none',
                         background: 'linear-gradient(135deg,#06b6d4,#6366f1)', color: '#fff',
                         fontSize: 13, fontWeight: 700, cursor: 'pointer',
+                        boxShadow: '0 4px 14px rgba(99,102,241,.3)',
                       }}
                     >
                       Submit Test for AI Evaluation &rarr;
@@ -325,8 +539,39 @@ export default function TestGeneratorPage({ onNav }: { onNav: NavFn }) {
                 )}
 
                 {submitted && (
-                  <div style={{ marginTop: 20, padding: '14px 18px', borderRadius: 12, background: '#ecfdf5', border: '1px solid #a7f3d0', color: '#065f46', fontSize: 13 }}>
-                    🎉 <strong>Assessment Submitted!</strong> Your answers have been recorded. Evaluation metrics will be processed into your Performance Intelligence Profile.
+                  <div style={{ marginTop: 20, padding: '16px 20px', borderRadius: 14, background: '#ecfdf5', border: '1px solid #a7f3d0', color: '#065f46' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12 }}>
+                      <div>
+                        <div style={{ fontSize: 14, fontWeight: 700 }}>🎉 Assessment Submitted & Saved!</div>
+                        <div style={{ fontSize: 12.5, color: '#047857', marginTop: 4 }}>
+                          Your answers have been securely recorded. View your detailed AI Evaluation Scorecard below.
+                        </div>
+                      </div>
+                      <div style={{ display: 'flex', gap: 10 }}>
+                        <button
+                          type="button"
+                          onClick={() => onNav(ROUTES.STUDENT_MOCK_RESULTS)}
+                          style={{
+                            padding: '9px 18px', borderRadius: 10, border: 'none',
+                            background: 'linear-gradient(135deg,#06b6d4,#6366f1)', color: '#fff',
+                            fontSize: 13, fontWeight: 700, cursor: 'pointer',
+                            boxShadow: '0 3px 12px rgba(99,102,241,.35)',
+                          }}
+                        >
+                          View AI Evaluation Scorecard &rarr;
+                        </button>
+                        <button
+                          type="button"
+                          onClick={handleResetTest}
+                          style={{
+                            padding: '9px 16px', borderRadius: 10, border: '1px solid #a7f3d0',
+                            background: '#fff', color: '#065f46', fontSize: 13, fontWeight: 600, cursor: 'pointer',
+                          }}
+                        >
+                          New Test
+                        </button>
+                      </div>
+                    </div>
                   </div>
                 )}
               </div>
@@ -335,6 +580,312 @@ export default function TestGeneratorPage({ onNav }: { onNav: NavFn }) {
 
         </div>
 
+      </div>
+
+      {/* ── PRINT & PDF EXPORT MODAL & LIVE PREVIEW SUITE ── */}
+      {printModalOpen && (
+        <div
+          className="screen-only"
+          style={{
+            position: 'fixed',
+            inset: 0,
+            background: 'rgba(15, 23, 42, 0.72)',
+            backdropFilter: 'blur(8px)',
+            zIndex: 9999,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: 20,
+            overflowY: 'auto',
+          }}
+          onClick={() => setPrintModalOpen(false)}
+        >
+          <div
+            style={{
+              background: '#ffffff',
+              borderRadius: 20,
+              maxWidth: 960,
+              width: '100%',
+              maxHeight: '92vh',
+              display: 'flex',
+              flexDirection: 'column',
+              boxShadow: '0 25px 60px rgba(0,0,0,0.3)',
+              overflow: 'hidden',
+              border: '1px solid #e2e8f0',
+            }}
+            onClick={e => e.stopPropagation()}
+          >
+            {/* Modal Top Bar */}
+            <div
+              style={{
+                padding: '16px 24px',
+                borderBottom: '1px solid #e2e8f0',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                background: '#f8fafc',
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                <div
+                  style={{
+                    width: 40,
+                    height: 40,
+                    borderRadius: 10,
+                    background: 'linear-gradient(135deg,#06b6d4,#6366f1)',
+                    color: '#fff',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    fontSize: 20,
+                    boxShadow: '0 4px 12px rgba(99,102,241,0.25)',
+                  }}
+                >
+                  🖨️
+                </div>
+                <div>
+                  <h3 style={{ margin: 0, fontSize: 16, fontWeight: 800, color: '#0f172a' }}>
+                    VTU Examination Paper &amp; PDF Export Suite
+                  </h3>
+                  <div style={{ fontSize: 12, color: '#64748b', marginTop: 2 }}>
+                    Generate official autonomous examination papers, USN grid headers &amp; evaluation scorecards
+                  </div>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPrintModalOpen(false)}
+                style={{
+                  border: 'none',
+                  background: '#f1f5f9',
+                  width: 32,
+                  height: 32,
+                  borderRadius: 8,
+                  cursor: 'pointer',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  color: '#64748b',
+                  fontSize: 16,
+                  fontWeight: 700,
+                }}
+              >
+                ✕
+              </button>
+            </div>
+
+            {/* Modal Body: Settings & Live Preview */}
+            <div style={{ flex: 1, overflowY: 'auto', padding: '18px 24px', display: 'flex', flexDirection: 'column', gap: 16 }}>
+              {/* Document Mode & Toggles Toolbar */}
+              <div
+                style={{
+                  display: 'flex',
+                  flexWrap: 'wrap',
+                  gap: 14,
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  padding: '12px 18px',
+                  borderRadius: 14,
+                  background: '#f8fafc',
+                  border: '1.5px solid #e2e8f0',
+                }}
+              >
+                {/* Mode Selector */}
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                  <span style={{ fontSize: 12.5, fontWeight: 700, color: '#334155' }}>Format:</span>
+                  <div style={{ display: 'inline-flex', background: '#e2e8f0', borderRadius: 9, padding: 3 }}>
+                    <button
+                      type="button"
+                      onClick={() => setPrintMode('question_paper')}
+                      style={{
+                        padding: '6px 14px',
+                        borderRadius: 7,
+                        border: 'none',
+                        background: printMode === 'question_paper' ? '#2563eb' : 'transparent',
+                        color: printMode === 'question_paper' ? '#ffffff' : '#475569',
+                        fontSize: 12,
+                        fontWeight: 700,
+                        cursor: 'pointer',
+                        transition: 'all 0.15s ease',
+                      }}
+                    >
+                      📄 Official Question Paper
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setPrintMode('evaluated_report')}
+                      style={{
+                        padding: '6px 14px',
+                        borderRadius: 7,
+                        border: 'none',
+                        background: printMode === 'evaluated_report' ? '#059669' : 'transparent',
+                        color: printMode === 'evaluated_report' ? '#ffffff' : '#475569',
+                        fontSize: 12,
+                        fontWeight: 700,
+                        cursor: 'pointer',
+                        transition: 'all 0.15s ease',
+                      }}
+                    >
+                      📑 Evaluated Scorecard
+                    </button>
+                  </div>
+                </div>
+
+                {/* Option Checkboxes */}
+                <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 16, fontSize: 12, color: '#334155' }}>
+                  <label style={{ display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer', userSelect: 'none' }}>
+                    <input
+                      type="checkbox"
+                      checked={printOptions.showRuledLines}
+                      onChange={e => setPrintOptions(p => ({ ...p, showRuledLines: e.target.checked }))}
+                    />
+                    <span style={{ fontWeight: 600 }}>Ruled Writing Space</span>
+                  </label>
+                  <label style={{ display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer', userSelect: 'none' }}>
+                    <input
+                      type="checkbox"
+                      checked={printOptions.showBloomCO}
+                      onChange={e => setPrintOptions(p => ({ ...p, showBloomCO: e.target.checked }))}
+                    />
+                    <span style={{ fontWeight: 600 }}>Bloom Level &amp; CO</span>
+                  </label>
+                  <label style={{ display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer', userSelect: 'none' }}>
+                    <input
+                      type="checkbox"
+                      checked={printOptions.showSignatures}
+                      onChange={e => setPrintOptions(p => ({ ...p, showSignatures: e.target.checked }))}
+                    />
+                    <span style={{ fontWeight: 600 }}>Faculty Signatures</span>
+                  </label>
+                  <label style={{ display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer', userSelect: 'none' }}>
+                    <input
+                      type="checkbox"
+                      checked={printOptions.showUsnBox}
+                      onChange={e => setPrintOptions(p => ({ ...p, showUsnBox: e.target.checked }))}
+                    />
+                    <span style={{ fontWeight: 600 }}>USN 10-Box Grid</span>
+                  </label>
+                </div>
+              </div>
+
+              {/* A4 Paper Live Preview Box */}
+              <div
+                style={{
+                  background: '#64748b',
+                  borderRadius: 12,
+                  padding: '24px 18px',
+                  overflowY: 'auto',
+                  maxHeight: '52vh',
+                  display: 'flex',
+                  justifyContent: 'center',
+                  boxShadow: 'inset 0 2px 8px rgba(0,0,0,0.2)',
+                }}
+              >
+                <VTUExamPrintDocument
+                  collegeName={user?.college_name}
+                  collegeCode={user?.college_code}
+                  branch={user?.branch}
+                  semester={user?.semester}
+                  section={user?.section}
+                  studentName={user?.full_name}
+                  usn={user?.usn}
+                  subject={subject}
+                  moduleUnit={moduleUnit}
+                  difficulty={difficulty}
+                  questions={generatedQuestions}
+                  studentAnswers={studentAnswers}
+                  mode={printMode}
+                  showRuledLines={printOptions.showRuledLines}
+                  showBloomCO={printOptions.showBloomCO}
+                  showSignatures={printOptions.showSignatures}
+                  showUsnBox={printOptions.showUsnBox}
+                  isPrintPreview={true}
+                />
+              </div>
+            </div>
+
+            {/* Modal Footer */}
+            <div
+              style={{
+                padding: '14px 24px',
+                borderTop: '1px solid #e2e8f0',
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                background: '#f8fafc',
+              }}
+            >
+              <div style={{ fontSize: 12, color: '#64748b', display: 'flex', alignItems: 'center', gap: 6 }}>
+                <span>💡</span>
+                <span>
+                  Tip: In the browser print dialog, choose <strong>Destination: Save as PDF</strong> for a high-res vector PDF.
+                </span>
+              </div>
+              <div style={{ display: 'flex', gap: 10 }}>
+                <button
+                  type="button"
+                  onClick={() => setPrintModalOpen(false)}
+                  style={{
+                    padding: '8px 16px',
+                    borderRadius: 9,
+                    border: '1px solid #cbd5e1',
+                    background: '#ffffff',
+                    color: '#475569',
+                    fontSize: 12.5,
+                    fontWeight: 600,
+                    cursor: 'pointer',
+                  }}
+                >
+                  Close
+                </button>
+                <button
+                  type="button"
+                  onClick={() => window.print()}
+                  style={{
+                    padding: '8px 22px',
+                    borderRadius: 9,
+                    border: 'none',
+                    background: 'linear-gradient(135deg, #06b6d4, #6366f1)',
+                    color: '#ffffff',
+                    fontSize: 13,
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 8,
+                    boxShadow: '0 4px 14px rgba(99,102,241,0.3)',
+                  }}
+                >
+                  <span>🖨️</span> Print / Save as PDF
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ── DEDICATED PRINT-ONLY EXAM PAPER CONTAINER (Visible ONLY during window.print()) ── */}
+      <div className="print-only">
+        <VTUExamPrintDocument
+          collegeName={user?.college_name}
+          collegeCode={user?.college_code}
+          branch={user?.branch}
+          semester={user?.semester}
+          section={user?.section}
+          studentName={user?.full_name}
+          usn={user?.usn}
+          subject={subject}
+          moduleUnit={moduleUnit}
+          difficulty={difficulty}
+          questions={generatedQuestions}
+          studentAnswers={studentAnswers}
+          mode={printMode}
+          showRuledLines={printOptions.showRuledLines}
+          showBloomCO={printOptions.showBloomCO}
+          showSignatures={printOptions.showSignatures}
+          showUsnBox={printOptions.showUsnBox}
+          isPrintPreview={false}
+        />
       </div>
     </AppShell>
   )

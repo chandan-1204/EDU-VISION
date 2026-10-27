@@ -167,8 +167,8 @@ async def notifications_websocket(
             settings.SECRET_KEY,
             algorithms=[settings.ALGORITHM],
         )
-        email: Optional[str] = payload.get("sub")
-        if not email:
+        sub: Optional[str] = payload.get("sub")
+        if not sub:
             await websocket.close(
                 code=status.WS_1008_POLICY_VIOLATION,
                 reason="Invalid token payload",
@@ -189,7 +189,18 @@ async def notifications_websocket(
 
     # User lookup & authorization with short-lived session
     with SessionLocal() as db:
-        user = db.execute(select(User).where(User.email == email)).scalars().first()
+        user = None
+        # Standard access tokens store user UUID string in 'sub'
+        try:
+            user_uuid = uuid.UUID(sub)
+            user = db.execute(select(User).where(User.id == user_uuid)).scalars().first()
+        except (ValueError, AttributeError):
+            pass
+
+        # Fallback for tokens storing email in 'sub'
+        if not user:
+            user = db.execute(select(User).where(User.email == sub)).scalars().first()
+
         if not user or not user.is_active or user.status == AccountStatus.SUSPENDED:
             await websocket.close(
                 code=status.WS_1008_POLICY_VIOLATION,

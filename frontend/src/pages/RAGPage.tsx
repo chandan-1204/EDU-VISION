@@ -30,6 +30,8 @@ import VisualLearningSection, { detectVisualizerType } from '../components/rag/V
 import {
   listDocuments,
   ragAsk,
+  uploadDocument,
+  downloadDocumentFile,
   type DocumentItem,
   type AskResponse,
 } from '../services/api'
@@ -105,6 +107,16 @@ export default function RAGPage({ onNav }: { onNav: NavFn }) {
   const [searchLib, setSearchLib]       = useState('')
   const [activeFilter, setFilter]       = useState('All')
 
+  // ── In-page Upload Modal State ─────────────────────────────────────────────
+  const [showUploadModal, setShowUploadModal] = useState(false)
+  const [uploadFile, setUploadFile]           = useState<File | null>(null)
+  const [uploadTitle, setUploadTitle]         = useState('')
+  const [uploadSubject, setUploadSubject]     = useState('')
+  const [uploadScope, setUploadScope]         = useState('private')
+  const [uploading, setUploading]             = useState(false)
+  const [uploadError, setUploadError]         = useState<string | null>(null)
+  const [uploadSuccessName, setUploadSuccessName] = useState<string | null>(null)
+
   // ── Workspace Sidebars State ───────────────────────────────────────────────
   const [showLibrary, setShowLibrary] = useState(false)
   const [showSources, setShowSources] = useState(false)
@@ -124,12 +136,64 @@ export default function RAGPage({ onNav }: { onNav: NavFn }) {
 
   useEffect(() => {
     listDocuments()
-      .then(data => { setDocs(data.documents ?? []); setDocsLoading(false) })
+      .then(data => {
+        const fetchedDocs = data.documents ?? []
+        setDocs(fetchedDocs)
+        setDocsLoading(false)
+
+        const params = new URLSearchParams(window.location.search)
+        const targetDocId = params.get('docId')
+        if (targetDocId && fetchedDocs.length > 0) {
+          const idx = fetchedDocs.findIndex(d => d.id === targetDocId)
+          if (idx !== -1) {
+            setActiveDocIdx(idx)
+          }
+        }
+      })
       .catch(err => {
         setDocsError(err?.message === '__401__' ? 'Session expired. Please log in again.' : 'Could not load documents.')
         setDocsLoading(false)
       })
   }, [])
+
+  const handleUploadSubmit = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!uploadFile) {
+      setUploadError('Please select a PDF file.')
+      return
+    }
+    setUploading(true)
+    setUploadError(null)
+    try {
+      const formData = new FormData()
+      formData.append('file', uploadFile)
+      if (uploadTitle) formData.append('title', uploadTitle)
+      if (uploadSubject) formData.append('subject', uploadSubject)
+      formData.append('access_scope', uploadScope)
+      formData.append('visibility', uploadScope === 'private' ? 'private' : 'shared')
+
+      const res = await uploadDocument(formData)
+      const refreshed = await listDocuments()
+      const newDocs = refreshed.documents ?? []
+      setDocs(newDocs)
+      const newIdx = newDocs.findIndex(d => d.id === res.document_id)
+      if (newIdx !== -1) {
+        setActiveDocIdx(newIdx)
+      }
+      setUploadSuccessName(uploadTitle || uploadFile.name)
+      setTimeout(() => {
+        setShowUploadModal(false)
+        setUploadSuccessName(null)
+        setUploadFile(null)
+        setUploadTitle('')
+        setUploadSubject('')
+      }, 1400)
+    } catch (err: unknown) {
+      setUploadError(err instanceof Error ? err.message : 'Upload failed.')
+    } finally {
+      setUploading(false)
+    }
+  }
 
   const visibleDocs = docs.filter(d => {
     const t = searchLib.trim().toLowerCase()
@@ -261,7 +325,7 @@ export default function RAGPage({ onNav }: { onNav: NavFn }) {
               })}
             </div>
 
-            <button style={uploadBtnStyle} onClick={() => onNav('library')}>
+            <button style={uploadBtnStyle} onClick={() => { setShowUploadModal(true); setUploadError(null); setUploadSuccessName(null) }}>
               <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                 <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
                 <polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/>
@@ -300,6 +364,32 @@ export default function RAGPage({ onNav }: { onNav: NavFn }) {
                 <span>🌐 Searching All Documents</span>
               </div>
             )}
+
+            {/* In-Workspace Upload Shortcut */}
+            <button
+              onClick={() => {
+                setShowUploadModal(true)
+                setUploadError(null)
+                setUploadSuccessName(null)
+              }}
+              style={{
+                background: 'linear-gradient(135deg, #06b6d4, #6366f1)',
+                color: '#ffffff',
+                border: 'none',
+                padding: '6px 13px',
+                borderRadius: 9,
+                fontSize: 12,
+                fontWeight: 600,
+                cursor: 'pointer',
+                display: 'flex',
+                alignItems: 'center',
+                gap: 5,
+                boxShadow: '0 2px 8px rgba(99,102,241,0.25)',
+              }}
+              title="Upload study material or notes directly into AI tutor"
+            >
+              <span>📤</span> Upload PDF
+            </button>
 
             <div style={{ flex: 1 }} />
 
@@ -432,49 +522,104 @@ export default function RAGPage({ onNav }: { onNav: NavFn }) {
 
             {/* Welcome / Empty State */}
             {!answer && !searching && !queryError && (
-              <div className="rag-answer-card" style={{ textAlign: 'center', padding: '54px 24px' }}>
-                <div style={{ width: 68, height: 68, borderRadius: 22, background: 'linear-gradient(135deg,rgba(6,182,212,.12),rgba(99,102,241,.12))', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 32, margin: '0 auto 18px' }}>
-                  🎓
-                </div>
-                <h2 style={{ fontSize: 20, fontWeight: 800, color: '#0f172a', marginBottom: 8, letterSpacing: '-0.3px' }}>
-                  AI Tutor & VTU Exam Assistant
-                </h2>
-                <p style={{ fontSize: 14.5, color: '#64748b', maxWidth: 520, margin: '0 auto 10px', lineHeight: 1.7 }}>
-                  Ask questions to get comprehensive, scheme-aligned answers backed by your actual uploaded textbooks, notes, and exam papers.
-                </p>
-                <p style={{ fontSize: 12.5, color: '#94a3b8', maxWidth: 480, margin: '0 auto 24px', lineHeight: 1.6 }}>
-                  Use the <strong style={{ color: '#6366f1' }}>Auto / 5M / 6M / 8M / 10M</strong> selector to control answer depth.
-                  Sources, textbook figures, and study intelligence are shown automatically.
-                </p>
+              <div className="rag-answer-card" style={{ textAlign: 'center', padding: '42px 24px' }}>
+                {activeDocIdx !== null && docs[activeDocIdx] ? (
+                  <>
+                    <div style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 8,
+                      padding: '6px 16px',
+                      borderRadius: 20,
+                      background: 'rgba(99,102,241,0.08)',
+                      border: '1.5px solid rgba(99,102,241,0.25)',
+                      color: '#4f46e5',
+                      fontSize: 13,
+                      fontWeight: 700,
+                      marginBottom: 16,
+                    }}>
+                      <span>📖</span> Active Study Material: {docs[activeDocIdx].title || docs[activeDocIdx].filename}
+                    </div>
+                    <h2 style={{ fontSize: 20, fontWeight: 800, color: '#0f172a', marginBottom: 8, letterSpacing: '-0.3px' }}>
+                      Studying "{docs[activeDocIdx].title || docs[activeDocIdx].filename}"
+                    </h2>
+                    <p style={{ fontSize: 14, color: '#64748b', maxWidth: 540, margin: '0 auto 18px', lineHeight: 1.6 }}>
+                      Ask questions, verify VTU scheme marking, and view figures extracted directly from this document.
+                    </p>
+                    <div style={{ display: 'flex', gap: 10, justifyContent: 'center', flexWrap: 'wrap', maxWidth: 680, margin: '0 auto' }}>
+                      {[
+                        { q: 'Summarize the key topics and concepts in this document', cat: 'Summary' },
+                        { q: 'Generate 5 important VTU exam questions from this document', cat: 'Exam Prep' },
+                        { q: 'Explain the essential formulas, diagrams, and definitions', cat: 'Core Concepts' },
+                        { q: 'What are the frequently tested questions and marking breakdown?', cat: 'VTU Scheme' },
+                      ].map((item, i) => (
+                        <button
+                          key={i}
+                          onClick={() => { setQuery(item.q); textareaRef.current?.focus() }}
+                          style={{
+                            padding: '8px 14px', borderRadius: 10, border: '1px solid rgba(99,102,241,.25)',
+                            background: 'rgba(99,102,241,.04)', color: '#4f46e5', fontSize: 12.5, fontWeight: 500,
+                            cursor: 'pointer', fontFamily: 'Inter,sans-serif', transition: 'all .15s',
+                            textAlign: 'left',
+                          }}
+                          onMouseEnter={e => { e.currentTarget.style.background = 'rgba(99,102,241,.09)' }}
+                          onMouseLeave={e => { e.currentTarget.style.background = 'rgba(99,102,241,.04)' }}
+                        >
+                          <span style={{
+                            fontSize: 9.5, fontWeight: 700, color: '#94a3b8',
+                            letterSpacing: '.3px', textTransform: 'uppercase', display: 'block', marginBottom: 2,
+                          }}>{item.cat}</span>
+                          {item.q}
+                        </button>
+                      ))}
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <div style={{ width: 68, height: 68, borderRadius: 22, background: 'linear-gradient(135deg,rgba(6,182,212,.12),rgba(99,102,241,.12))', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 32, margin: '0 auto 18px' }}>
+                      🎓
+                    </div>
+                    <h2 style={{ fontSize: 20, fontWeight: 800, color: '#0f172a', marginBottom: 8, letterSpacing: '-0.3px' }}>
+                      AI Tutor & VTU Exam Assistant
+                    </h2>
+                    <p style={{ fontSize: 14.5, color: '#64748b', maxWidth: 520, margin: '0 auto 10px', lineHeight: 1.7 }}>
+                      Ask questions to get comprehensive, scheme-aligned answers backed by your actual uploaded textbooks, notes, and exam papers.
+                    </p>
+                    <p style={{ fontSize: 12.5, color: '#94a3b8', maxWidth: 480, margin: '0 auto 24px', lineHeight: 1.6 }}>
+                      Use the <strong style={{ color: '#6366f1' }}>Auto / 5M / 6M / 8M / 10M</strong> selector to control answer depth.
+                      Sources, textbook figures, and study intelligence are shown automatically.
+                    </p>
 
-                <div style={{ display: 'flex', gap: 10, justifyContent: 'center', flexWrap: 'wrap', maxWidth: 680, margin: '0 auto' }}>
-                  {[
-                    { q: 'Explain morphological erosion and dilation with diagrams', cat: 'Morphology' },
-                    { q: 'What is a structuring element in binary image processing?', cat: 'Theory' },
-                    { q: 'Differentiate between image opening and closing operations', cat: 'Compare' },
-                    { q: 'Explain edge detection using Sobel operator with example', cat: 'Edge Detection' },
-                    { q: 'What is the hit-or-miss transformation in morphology?', cat: 'Advanced' },
-                  ].map((item, i) => (
-                    <button
-                      key={i}
-                      onClick={() => { setQuery(item.q); textareaRef.current?.focus() }}
-                      style={{
-                        padding: '8px 14px', borderRadius: 10, border: '1px solid rgba(99,102,241,.25)',
-                        background: 'rgba(99,102,241,.04)', color: '#4f46e5', fontSize: 12.5, fontWeight: 500,
-                        cursor: 'pointer', fontFamily: 'Inter,sans-serif', transition: 'all .15s',
-                        textAlign: 'left',
-                      }}
-                      onMouseEnter={e => { e.currentTarget.style.background = 'rgba(99,102,241,.09)' }}
-                      onMouseLeave={e => { e.currentTarget.style.background = 'rgba(99,102,241,.04)' }}
-                    >
-                      <span style={{
-                        fontSize: 9.5, fontWeight: 700, color: '#94a3b8',
-                        letterSpacing: '.3px', textTransform: 'uppercase', display: 'block', marginBottom: 2,
-                      }}>{item.cat}</span>
-                      {item.q}
-                    </button>
-                  ))}
-                </div>
+                    <div style={{ display: 'flex', gap: 10, justifyContent: 'center', flexWrap: 'wrap', maxWidth: 680, margin: '0 auto' }}>
+                      {[
+                        { q: 'Explain morphological erosion and dilation with diagrams', cat: 'Morphology' },
+                        { q: 'What is a structuring element in binary image processing?', cat: 'Theory' },
+                        { q: 'Differentiate between image opening and closing operations', cat: 'Compare' },
+                        { q: 'Explain edge detection using Sobel operator with example', cat: 'Edge Detection' },
+                        { q: 'What is the hit-or-miss transformation in morphology?', cat: 'Advanced' },
+                      ].map((item, i) => (
+                        <button
+                          key={i}
+                          onClick={() => { setQuery(item.q); textareaRef.current?.focus() }}
+                          style={{
+                            padding: '8px 14px', borderRadius: 10, border: '1px solid rgba(99,102,241,.25)',
+                            background: 'rgba(99,102,241,.04)', color: '#4f46e5', fontSize: 12.5, fontWeight: 500,
+                            cursor: 'pointer', fontFamily: 'Inter,sans-serif', transition: 'all .15s',
+                            textAlign: 'left',
+                          }}
+                          onMouseEnter={e => { e.currentTarget.style.background = 'rgba(99,102,241,.09)' }}
+                          onMouseLeave={e => { e.currentTarget.style.background = 'rgba(99,102,241,.04)' }}
+                        >
+                          <span style={{
+                            fontSize: 9.5, fontWeight: 700, color: '#94a3b8',
+                            letterSpacing: '.3px', textTransform: 'uppercase', display: 'block', marginBottom: 2,
+                          }}>{item.cat}</span>
+                          {item.q}
+                        </button>
+                      ))}
+                    </div>
+                  </>
+                )}
               </div>
             )}
 
@@ -688,6 +833,163 @@ export default function RAGPage({ onNav }: { onNav: NavFn }) {
         </div>
 
       </div>
+
+      {/* ════════════════════════════════════════════════════════
+          IN-PAGE QUICK UPLOAD MODAL FOR STUDENTS
+      ════════════════════════════════════════════════════════ */}
+      {showUploadModal && (
+        <div
+          style={{
+            position: 'fixed',
+            inset: 0,
+            background: 'rgba(15, 23, 42, 0.65)',
+            backdropFilter: 'blur(6px)',
+            zIndex: 9999,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: 16,
+          }}
+        >
+          <div
+            style={{
+              background: '#ffffff',
+              borderRadius: 20,
+              maxWidth: 480,
+              width: '100%',
+              padding: '26px',
+              boxShadow: '0 20px 40px rgba(0,0,0,0.2)',
+            }}
+          >
+            {uploadSuccessName ? (
+              <div style={{ textAlign: 'center', padding: '20px 10px' }}>
+                <div style={{ fontSize: 40, marginBottom: 10 }}>🎉</div>
+                <h3 style={{ fontSize: 18, fontWeight: 700, color: '#0f172a', margin: '0 0 6px' }}>
+                  Uploaded & Activated!
+                </h3>
+                <p style={{ fontSize: 13.5, color: '#64748b', margin: 0 }}>
+                  "{uploadSuccessName}" is now indexed and active. You can start querying right away!
+                </p>
+              </div>
+            ) : (
+              <>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
+                  <div>
+                    <h3 style={{ fontSize: 17, fontWeight: 700, color: '#0f172a', margin: 0 }}>
+                      Upload Study PDF to AI Tutor
+                    </h3>
+                    <p style={{ fontSize: 12.5, color: '#64748b', margin: '2px 0 0 0' }}>
+                      Upload notes, textbook chapter, or VTU question paper.
+                    </p>
+                  </div>
+                  <button
+                    onClick={() => setShowUploadModal(false)}
+                    style={{ background: 'none', border: 'none', fontSize: 18, color: '#94a3b8', cursor: 'pointer' }}
+                  >
+                    ✕
+                  </button>
+                </div>
+
+                {uploadError && (
+                  <div style={{ background: '#fef2f2', border: '1px solid #fecaca', color: '#dc2626', padding: '10px 14px', borderRadius: 10, fontSize: 13, marginBottom: 14 }}>
+                    {uploadError}
+                  </div>
+                )}
+
+                <form onSubmit={handleUploadSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+                  <div>
+                    <label style={{ display: 'block', fontSize: 12.5, fontWeight: 600, color: '#334155', marginBottom: 6 }}>
+                      Select PDF File *
+                    </label>
+                    <input
+                      type="file"
+                      accept=".pdf"
+                      required
+                      onChange={(e) => {
+                        const f = e.target.files?.[0] || null
+                        setUploadFile(f)
+                        if (f && !uploadTitle) {
+                          setUploadTitle(f.name.replace(/\.pdf$/i, '').replace(/[-_]/g, ' '))
+                        }
+                      }}
+                      style={{ width: '100%', fontSize: 13, padding: '8px', border: '1.5px dashed #cbd5e1', borderRadius: 10, background: '#f8fafc' }}
+                    />
+                  </div>
+
+                  <div>
+                    <label style={{ display: 'block', fontSize: 12.5, fontWeight: 600, color: '#334155', marginBottom: 6 }}>
+                      Document Title
+                    </label>
+                    <input
+                      type="text"
+                      placeholder="e.g. Distributed Systems Unit 4"
+                      value={uploadTitle}
+                      onChange={(e) => setUploadTitle(e.target.value)}
+                      style={{ width: '100%', padding: '9px 12px', borderRadius: 10, border: '1px solid #e2e8f0', fontSize: 13 }}
+                    />
+                  </div>
+
+                  <div>
+                    <label style={{ display: 'block', fontSize: 12.5, fontWeight: 600, color: '#334155', marginBottom: 6 }}>
+                      Subject (Optional)
+                    </label>
+                    <input
+                      type="text"
+                      placeholder="e.g. Cloud Computing"
+                      value={uploadSubject}
+                      onChange={(e) => setUploadSubject(e.target.value)}
+                      style={{ width: '100%', padding: '9px 12px', borderRadius: 10, border: '1px solid #e2e8f0', fontSize: 13 }}
+                    />
+                  </div>
+
+                  <div>
+                    <label style={{ display: 'block', fontSize: 12.5, fontWeight: 600, color: '#334155', marginBottom: 6 }}>
+                      Visibility
+                    </label>
+                    <select
+                      value={uploadScope}
+                      onChange={(e) => setUploadScope(e.target.value)}
+                      style={{ width: '100%', padding: '9px 12px', borderRadius: 10, border: '1px solid #e2e8f0', fontSize: 13, background: '#f8fafc' }}
+                    >
+                      <option value="private">🔒 Private (Only visible to me)</option>
+                      <option value="institution">🏛️ College-Wide (Share with classmates)</option>
+                    </select>
+                  </div>
+
+                  <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, marginTop: 12 }}>
+                    <button
+                      type="button"
+                      onClick={() => setShowUploadModal(false)}
+                      style={{ padding: '8px 16px', borderRadius: 10, border: '1px solid #cbd5e1', background: '#fff', fontSize: 13, cursor: 'pointer' }}
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="submit"
+                      disabled={uploading}
+                      style={{
+                        padding: '9px 20px',
+                        borderRadius: 10,
+                        border: 'none',
+                        background: 'linear-gradient(135deg, #06b6d4, #6366f1)',
+                        color: '#fff',
+                        fontSize: 13,
+                        fontWeight: 600,
+                        cursor: uploading ? 'not-allowed' : 'pointer',
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: 6,
+                      }}
+                    >
+                      {uploading ? '⏳ Indexing PDF...' : '📤 Upload & Study'}
+                    </button>
+                  </div>
+                </form>
+              </>
+            )}
+          </div>
+        </div>
+      )}
     </AppShell>
   )
 }

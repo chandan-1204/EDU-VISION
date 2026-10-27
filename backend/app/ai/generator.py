@@ -159,7 +159,7 @@ class ChatGemini(Runnable):
     def __init__(
         self,
         api_key: str,
-        model_name: str = "gemini-3.8-flash",
+        model_name: str = "gemini-3.5-flash-lite",
         temperature: float = 0.2,
     ) -> None:
         self.api_key = api_key
@@ -194,21 +194,27 @@ class ChatGemini(Runnable):
             prompt_text = str(input_val)
 
         try:
-            response = self._client_model.generate_content(prompt_text)
+            response = self._client_model.generate_content(
+                prompt_text,
+                request_options={"timeout": 20},
+            )
             content_text = response.text if hasattr(response, "text") and response.text else ""
         except Exception as exc:
-            # Resilient fallback if specific preview/model name returns 404
-            if "404" in str(exc) and self.model_name != "gemini-2.5-flash":
-                logger.warning("Gemini model %s returned 404. Falling back to gemini-2.5-flash.", self.model_name)
+            # Resilient fallback to fast production model if configured model errors/timeouts
+            if self.model_name != "gemini-3.5-flash-lite":
+                logger.warning("Gemini model %s call failed (%s). Falling back to gemini-3.5-flash-lite.", self.model_name, exc)
                 try:
                     import google.generativeai as genai
                     fallback_model = genai.GenerativeModel(
-                        model_name="gemini-2.5-flash",
+                        model_name="gemini-3.5-flash-lite",
                         generation_config={"temperature": self.temperature},
                     )
                     self._client_model = fallback_model
-                    self.model_name = "gemini-2.5-flash"
-                    response = fallback_model.generate_content(prompt_text)
+                    self.model_name = "gemini-3.5-flash-lite"
+                    response = fallback_model.generate_content(
+                        prompt_text,
+                        request_options={"timeout": 20},
+                    )
                     content_text = response.text if hasattr(response, "text") and response.text else ""
                 except Exception as inner_exc:
                     logger.error("Google Gemini fallback call failed: %s", inner_exc)
@@ -255,7 +261,7 @@ class Generator:
                 self.provider = "gemini"
 
         if self.provider == "gemini":
-            gemini_model = getattr(settings, "GEMINI_MODEL", "gemini-1.5-flash")
+            gemini_model = getattr(settings, "GEMINI_MODEL", "gemini-3.5-flash-lite")
             logger.info("Initializing Generator with Google Gemini (model: %s)", gemini_model)
             try:
                 self.llm = ChatGemini(

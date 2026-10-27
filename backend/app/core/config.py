@@ -265,8 +265,8 @@ class Settings(BaseSettings):
         description="Google Gemini API key for fast, high-quality cloud LLM generation.",
     )
     GEMINI_MODEL: str = Field(
-        default="gemini-2.5-flash",
-        description="Gemini model name (e.g., gemini-2.5-flash, gemini-flash-latest, gemini-2.5-pro).",
+        default="gemini-3.5-flash-lite",
+        description="Gemini model name (e.g., gemini-3.5-flash-lite, gemini-2.5-flash, gemini-2.5-pro).",
     )
     LLM_PROVIDER: str = Field(
         default="auto",

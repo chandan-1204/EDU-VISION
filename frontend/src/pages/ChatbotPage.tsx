@@ -2,6 +2,7 @@ import { useState, useRef, useEffect } from 'react'
 import { AppShell } from '../components/AppShell'
 import { useAuth } from '../context/AuthContext'
 import { sendChatMessage, type ChatSourceItem } from '../services/api'
+import AnswerRenderer from '../components/rag/AnswerRenderer'
 
 type NavFn = (p: string) => void
 type Msg = {
@@ -31,6 +32,14 @@ function TypingDots() {
 
 function ChatBubble({ msg }: { msg: Msg }) {
   const isAI = msg.role === 'ai'
+  const [copied, setCopied] = useState(false)
+
+  const handleCopy = () => {
+    navigator.clipboard.writeText(msg.text)
+    setCopied(true)
+    setTimeout(() => setCopied(false), 2000)
+  }
+
   return (
     <div style={{ display: 'flex', gap: 12, alignItems: 'flex-start', flexDirection: isAI ? 'row' : 'row-reverse', marginBottom: 22, animation: 'fadeIn .25s ease' }}>
       <div style={{
@@ -50,33 +59,65 @@ function ChatBubble({ msg }: { msg: Msg }) {
         ) : '👤'}
       </div>
 
-
-      <div style={{ maxWidth: '75%' }}>
-        <div style={{ fontSize: 11, color: '#94a3b8', fontWeight: 600, marginBottom: 5, textAlign: isAI ? 'left' : 'right' }}>
-          {isAI ? 'EDU-VISION Intelligence' : 'You'} &bull; {msg.time}
+      <div style={{ maxWidth: isAI ? '88%' : '75%', width: isAI ? '100%' : 'auto' }}>
+        <div style={{
+          fontSize: 11,
+          color: '#94a3b8',
+          fontWeight: 600,
+          marginBottom: 6,
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: isAI ? 'space-between' : 'flex-end',
+        }}>
+          <span>{isAI ? 'EDU-VISION Intelligence' : 'You'} &bull; {msg.time}</span>
+          {isAI && (
+            <button
+              onClick={handleCopy}
+              style={{
+                background: copied ? 'rgba(16,185,129,.1)' : 'rgba(241,245,249,.8)',
+                border: copied ? '1px solid #10b981' : '1px solid rgba(226,232,240,.8)',
+                color: copied ? '#059669' : '#64748b',
+                cursor: 'pointer',
+                fontSize: 11,
+                fontWeight: 600,
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 4,
+                padding: '2px 8px',
+                borderRadius: 6,
+                transition: 'all 0.15s ease',
+              }}
+              title="Copy answer to clipboard"
+            >
+              {copied ? '✓ Copied' : '📋 Copy'}
+            </button>
+          )}
         </div>
         <div style={{
-          padding: '14px 18px',
-          borderRadius: isAI ? '4px 18px 18px 18px' : '18px 4px 18px 18px',
-          background: isAI ? 'rgba(255,255,255,.94)' : 'linear-gradient(135deg,#06b6d4,#3b82f6,#6366f1)',
+          padding: isAI ? '16px 20px' : '12px 18px',
+          borderRadius: isAI ? '4px 20px 20px 20px' : '20px 4px 20px 20px',
+          background: isAI ? 'rgba(255,255,255,.96)' : 'linear-gradient(135deg,#06b6d4,#3b82f6,#6366f1)',
           backdropFilter: isAI ? 'blur(20px)' : 'none',
           border: isAI ? '1px solid rgba(226,232,240,.9)' : 'none',
-          boxShadow: isAI ? '0 4px 20px rgba(0,0,0,.06)' : '0 4px 20px rgba(99,102,241,.3)',
+          boxShadow: isAI ? '0 4px 24px rgba(0,0,0,.06)' : '0 4px 20px rgba(99,102,241,.3)',
           color: isAI ? '#0f172a' : '#ffffff',
           fontSize: 14, lineHeight: 1.7,
         }}>
-          {msg.text.split('\n').map((line, i) => {
-            if (!line.trim()) return <br key={i} />
-            const html = line.replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
-            return <p key={i} style={{ margin: '2px 0' }} dangerouslySetInnerHTML={{ __html: html }} />
-          })}
+          {isAI ? (
+            <AnswerRenderer text={msg.text} />
+          ) : (
+            msg.text.split('\n').map((line, i) => {
+              if (!line.trim()) return <br key={i} />
+              return <p key={i} style={{ margin: '2px 0' }}>{line}</p>
+            })
+          )}
 
           {/* Real sources if available */}
           {isAI && msg.sources && msg.sources.length > 0 && (
-            <div style={{ marginTop: 12, paddingTop: 10, borderTop: '1px solid rgba(226,232,240,.8)', fontSize: 11.5 }}>
+            <div style={{ marginTop: 14, paddingTop: 12, borderTop: '1px solid rgba(226,232,240,.8)', fontSize: 11.5 }}>
               <span style={{ fontWeight: 700, color: '#64748b' }}>Curriculum Sources: </span>
               {msg.sources.map((s, idx) => (
-                <span key={idx} style={{ display: 'inline-block', margin: '2px 4px', padding: '2px 8px', borderRadius: 6, background: '#f1f5f9', color: '#475569', fontWeight: 500 }}>
+                <span key={idx} style={{ display: 'inline-block', margin: '2px 4px', padding: '3px 8px', borderRadius: 6, background: '#f1f5f9', color: '#475569', fontWeight: 500 }}>
                   📄 {s.source} (p. {s.page})
                 </span>
               ))}
@@ -90,15 +131,63 @@ function ChatBubble({ msg }: { msg: Msg }) {
 
 export default function ChatbotPage({ onNav }: { onNav: NavFn }) {
   const { user } = useAuth()
-  const [sessions, setSessions] = useState<ChatSession[]>([])
-  const [currentSessionId, setCurrentSessionId] = useState<string>('session-1')
-  const [msgs, setMsgs] = useState<Msg[]>([])
+  const storageKey = `edu_vision_chatbot_state_${user?.id || 'default'}`
+
+  const [sessions, setSessions] = useState<ChatSession[]>(() => {
+    try {
+      const saved = localStorage.getItem(storageKey)
+      if (saved) {
+        const parsed = JSON.parse(saved)
+        if (Array.isArray(parsed.sessions)) return parsed.sessions
+      }
+    } catch {}
+    return []
+  })
+
+  const [currentSessionId, setCurrentSessionId] = useState<string>(() => {
+    try {
+      const saved = localStorage.getItem(storageKey)
+      if (saved) {
+        const parsed = JSON.parse(saved)
+        if (parsed.currentSessionId) return parsed.currentSessionId
+      }
+    } catch {}
+    return `session-${Date.now()}`
+  })
+
+  const [msgs, setMsgs] = useState<Msg[]>(() => {
+    try {
+      const saved = localStorage.getItem(storageKey)
+      if (saved) {
+        const parsed = JSON.parse(saved)
+        if (Array.isArray(parsed.msgs) && parsed.msgs.length > 0) return parsed.msgs
+        if (Array.isArray(parsed.sessions) && parsed.currentSessionId) {
+          const found = parsed.sessions.find((s: ChatSession) => s.id === parsed.currentSessionId)
+          if (found && Array.isArray(found.msgs)) return found.msgs
+        }
+      }
+    } catch {}
+    return []
+  })
+
   const [input, setInput] = useState('')
   const [typing, setTyping] = useState(false)
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
 
   const bottomRef = useRef<HTMLDivElement>(null)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
+
+  // Persist sessions and messages on change
+  useEffect(() => {
+    try {
+      localStorage.setItem(
+        storageKey,
+        JSON.stringify({ sessions, currentSessionId, msgs }),
+      )
+    } catch (e) {
+      console.warn('ChatbotPage: Failed to write to localStorage', e)
+    }
+  }, [sessions, currentSessionId, msgs, storageKey])
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' })
@@ -135,6 +224,32 @@ export default function ChatbotPage({ onNav }: { onNav: NavFn }) {
     setCurrentSessionId(newId)
     setMsgs([])
     setErrorMsg(null)
+  }
+
+  const handleDeleteSession = (sessionId: string, e: React.MouseEvent) => {
+    e.stopPropagation()
+    const updated = sessions.filter(s => s.id !== sessionId)
+    setSessions(updated)
+    if (currentSessionId === sessionId) {
+      if (updated.length > 0) {
+        setCurrentSessionId(updated[0].id)
+        setMsgs(updated[0].msgs)
+      } else {
+        const newId = `session-${Date.now()}`
+        setCurrentSessionId(newId)
+        setMsgs([])
+      }
+    }
+  }
+
+  const handleClearAllSessions = () => {
+    setSessions([])
+    const newId = `session-${Date.now()}`
+    setCurrentSessionId(newId)
+    setMsgs([])
+    try {
+      localStorage.removeItem(storageKey)
+    } catch {}
   }
 
   const send = async (txt = input.trim()) => {
@@ -231,8 +346,18 @@ export default function ChatbotPage({ onNav }: { onNav: NavFn }) {
             </button>
           </div>
 
-          <div style={{ padding: '8px 14px 6px', fontSize: 11, fontWeight: 700, color: '#94a3b8', letterSpacing: '0.6px', textTransform: 'uppercase' }}>
-            Session History
+          <div style={{ padding: '8px 14px 6px', fontSize: 11, fontWeight: 700, color: '#94a3b8', letterSpacing: '0.6px', textTransform: 'uppercase', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <span>Session History</span>
+            {sessions.length > 0 && (
+              <button
+                type="button"
+                onClick={handleClearAllSessions}
+                title="Clear all chat sessions"
+                style={{ background: 'none', border: 'none', color: '#94a3b8', cursor: 'pointer', fontSize: 10, fontWeight: 600, padding: 0 }}
+              >
+                Clear
+              </button>
+            )}
           </div>
 
           <div style={{ flex: 1, overflowY: 'auto', padding: '0 10px' }}>
@@ -249,17 +374,32 @@ export default function ChatbotPage({ onNav }: { onNav: NavFn }) {
                     setMsgs(s.msgs)
                   }}
                   style={{
-                    padding: '10px 12px', borderRadius: 10, marginBottom: 4, cursor: 'pointer',
+                    padding: '9px 12px', borderRadius: 10, marginBottom: 4, cursor: 'pointer',
                     background: currentSessionId === s.id ? 'linear-gradient(135deg,rgba(6,182,212,.08),rgba(99,102,241,.08))' : 'transparent',
                     border: `1px solid ${currentSessionId === s.id ? 'rgba(99,102,241,.25)' : 'transparent'}`,
                     transition: 'all .15s',
                   }}
                 >
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <div style={{ fontSize: 12.5, fontWeight: 600, color: currentSessionId === s.id ? '#6366f1' : '#374151', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: 140 }}>
+                    <div style={{ fontSize: 12.5, fontWeight: 600, color: currentSessionId === s.id ? '#6366f1' : '#374151', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: 135 }}>
                       {s.title}
                     </div>
-                    <span style={{ fontSize: 10, color: '#94a3b8' }}>{s.time}</span>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                      <span style={{ fontSize: 10, color: '#94a3b8' }}>{s.time}</span>
+                      <button
+                        type="button"
+                        onClick={(e) => handleDeleteSession(s.id, e)}
+                        title="Delete session"
+                        style={{
+                          background: 'none', border: 'none', color: '#cbd5e1',
+                          cursor: 'pointer', padding: '0 2px', fontSize: 12, lineHeight: 1,
+                        }}
+                        onMouseEnter={(e) => e.currentTarget.style.color = '#ef4444'}
+                        onMouseLeave={(e) => e.currentTarget.style.color = '#cbd5e1'}
+                      >
+                        &times;
+                      </button>
+                    </div>
                   </div>
                 </div>
               ))
