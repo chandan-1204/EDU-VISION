@@ -15,7 +15,7 @@ from typing import Any, Dict, List, Optional
 from uuid import UUID
 
 from langchain_core.documents import Document
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, false, func, select, text
 from sqlalchemy.orm import Session
 
 from app.ai.vector_store.base import BaseVectorStore
@@ -158,7 +158,10 @@ class PGVectorStore(BaseVectorStore):
             session.close()
 
     def _apply_where_filters(self, stmt, where: Dict[str, Any]):
-        """Translate Chroma-style where dict to SQLAlchemy conditions."""
+        """Translate Chroma-style where dict to SQLAlchemy conditions.
+        SECURITY: Never silently drop an invalid UUID security filter; return
+        an unsatisfiable predicate (`false()`) instead so zero rows leak.
+        """
         for field, condition in where.items():
             if field == "document_id":
                 if isinstance(condition, dict) and "$in" in condition:
@@ -168,21 +171,31 @@ class PGVectorStore(BaseVectorStore):
                             target_uuids.append(UUID(str(val)))
                         except (ValueError, TypeError):
                             pass
+                    if not target_uuids:
+                        return stmt.where(false())
                     stmt = stmt.where(DocumentChunk.document_id.in_(target_uuids))
                 else:
                     try:
                         stmt = stmt.where(DocumentChunk.document_id == UUID(str(condition)))
                     except (ValueError, TypeError):
-                        pass
+                        return stmt.where(false())
             elif field == "college_id":
                 if isinstance(condition, dict) and "$in" in condition:
-                    target_uuids = [UUID(str(v)) for v in condition["$in"] if v]
+                    target_uuids = []
+                    for v in condition["$in"]:
+                        try:
+                            if v:
+                                target_uuids.append(UUID(str(v)))
+                        except (ValueError, TypeError):
+                            pass
+                    if not target_uuids:
+                        return stmt.where(false())
                     stmt = stmt.where(DocumentChunk.college_id.in_(target_uuids))
                 else:
                     try:
                         stmt = stmt.where(DocumentChunk.college_id == UUID(str(condition)))
                     except (ValueError, TypeError):
-                        pass
+                        return stmt.where(false())
         return stmt
 
     def delete_document(self, document_id: UUID | str) -> int:
@@ -221,7 +234,7 @@ class PGVectorStore(BaseVectorStore):
     def health_check(self) -> bool:
         session = self._get_session()
         try:
-            session.execute(select(1))
+            session.execute(select(func.count()).select_from(DocumentChunk))
             return True
         except Exception:
             return False
@@ -254,9 +267,12 @@ class PGVectorStore(BaseVectorStore):
                     except (ValueError, TypeError):
                         col_uuid = None
 
+                if doc_uuid is None:
+                    raise ValueError(f"Chunk '{chunk_id}' is missing a valid document_id.")
+
                 chunk_rec = DocumentChunk(
                     id=chunk_id,
-                    document_id=doc_uuid or uuid.uuid4(),
+                    document_id=doc_uuid,
                     college_id=col_uuid,
                     chunk_index=index,
                     content=content,

@@ -646,10 +646,12 @@ class TestDiagramRetrieval(unittest.TestCase):
         self.assertEqual(result, [])
 
     def test_image_url_format(self) -> None:
-        """G5. image_url has correct /uploads/ prefix."""
+        """G5. image_url uses authenticated/signed /api/v1/documents/content route (no /uploads/ exposure)."""
         doc_id = str(uuid.uuid4())
         url = self.retriever._build_image_url(f"diagrams/{doc_id}/p1_i0.png")
-        self.assertTrue(url.startswith("/uploads/"))
+        self.assertTrue(url.startswith("/api/v1/documents/content?"))
+        self.assertIn("sig=", url)
+        self.assertIn("expires=", url)
 
 
 # ===========================================================================

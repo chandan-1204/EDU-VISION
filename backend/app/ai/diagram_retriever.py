@@ -83,22 +83,14 @@ class DiagramRetriever:
             PermissionError: If document_id is provided but not accessible.
             ValueError: If document_id is provided but not found.
         """
-        close_db_after = False
         if db is None:
-            try:
-                from app.database.database import SessionLocal
-                db = SessionLocal()
-                close_db_after = True
-            except Exception as exc:
-                logger.debug("DiagramRetriever: Fallback SessionLocal unavailable: %s", exc)
-                db = None
-
-        if db is None:
-            # Without a DB session we cannot do any retrieval
+            # Never silently open a fallback database session when caller passes db=None
             logger.debug(
                 "DiagramRetriever: No database session provided, returning empty."
             )
             return []
+
+        close_db_after = False
 
         try:
             # Enforce maximum limit of 3 diagrams
@@ -250,10 +242,6 @@ class DiagramRetriever:
                     db,
                     user_id=user_id,
                 )
-                if not accessible_ids and user_id is None:
-                    # System fallback: when user_id is None, query all available document IDs in DB
-                    from app.database.models.document import Document
-                    accessible_ids = [str(d_id) for (d_id,) in db.query(Document.id).all()]
                 return accessible_ids
 
         # Case 3: Only document_id (no auth check — permissive)
@@ -393,9 +381,15 @@ class DiagramRetriever:
 
     def _build_image_url(self, image_path: str) -> str:
         """
-        Convert a relative image_path to a URL that the frontend can use.
-
-        The uploads directory is served as a static mount at /uploads/.
-        So diagrams/doc_id/p1_i0.png → /uploads/diagrams/doc_id/p1_i0.png
+        Convert a relative diagram image_path into a short-lived HMAC signed URL
+        served by GET /api/v1/documents/content (public /uploads mount removed).
         """
-        return f"/uploads/{image_path}"
+        clean_path = (image_path or "").lstrip("/\\ ").replace("\\", "/")
+        if not clean_path:
+            return ""
+        try:
+            from app.core.storage.local import LocalFileStorage
+            return LocalFileStorage().generate_signed_url(clean_path, expires_in_seconds=3600)
+        except Exception as exc:
+            logger.warning("Could not sign diagram image URL: %s", type(exc).__name__)
+            return ""

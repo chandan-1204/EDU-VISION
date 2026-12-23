@@ -13,6 +13,7 @@
  */
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react'
+import { useParams } from 'react-router-dom'
 import { AppShell } from '../components/AppShell'
 import { useAuth } from '../context/AuthContext'
 import {
@@ -87,6 +88,7 @@ const SCOPE_CONFIG: Record<
 
 export default function LibraryPage({ onNav }: LibraryPageProps) {
   const { user } = useAuth()
+  const { documentId: routeDocumentId } = useParams<{ documentId?: string }>()
 
   const [documents, setDocuments] = useState<DocumentItem[]>([])
   const [loading, setLoading] = useState(true)
@@ -164,8 +166,11 @@ export default function LibraryPage({ onNav }: LibraryPageProps) {
     return Array.from(set).sort()
   }, [documents])
 
-  // Client-side text & subject search
+  // Filter documents (honors deep-link /documents/:documentId when navigated directly)
   const filteredDocuments = useMemo(() => {
+    if (routeDocumentId) {
+      return documents.filter((doc) => doc.id === routeDocumentId)
+    }
     return documents.filter((doc) => {
       if (selectedSubject !== 'all' && doc.subject !== selectedSubject) {
         return false
@@ -180,7 +185,7 @@ export default function LibraryPage({ onNav }: LibraryPageProps) {
       }
       return true
     })
-  }, [documents, selectedSubject, searchQuery])
+  }, [documents, selectedSubject, searchQuery, routeDocumentId])
 
   // Handle Upload
   const handleUploadSubmit = async (e: React.FormEvent) => {

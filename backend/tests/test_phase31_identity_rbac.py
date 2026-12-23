@@ -215,28 +215,66 @@ class TestPhase31IdentityAndRBAC(unittest.TestCase):
     # =========================================================================
     def test_public_registration_cannot_set_teacher_or_admin_role(self) -> None:
         """
-        Public registration must strictly ignore any attempt to request or assign TEACHER or ADMIN role.
+        Public registration must strictly reject ADMIN and SUPER_ADMIN roles at both
+        schema validation and service layer (defense-in-depth).
         """
-        payload = RegisterRequest(
-            full_name="Attacker Trying To Be Admin",
-            email="attacker@sz.edu",
+        from pydantic import ValidationError
+
+        for forbidden_role in ("admin", "super_admin", UserRole.ADMIN, UserRole.SUPER_ADMIN):
+            with self.assertRaises(ValidationError):
+                RegisterRequest(
+                    full_name="Attacker Trying To Be Admin",
+                    email="attacker@sz.edu",
+                    password="Password123!",
+                    confirm_password="Password123!",
+                    college_id=self.college_sz_id,
+                    usn="1SZ23CI999",
+                    role=forbidden_role,
+                )
+
+        # Defense-in-depth: even if a constructed object bypasses schema validation,
+        # register_user() must still refuse ADMIN/SUPER_ADMIN with HTTP 403.
+        bypassed_payload = RegisterRequest.model_construct(
+            full_name="Attacker Bypassing Schema",
+            email="bypass@sz.edu",
             password="Password123!",
             confirm_password="Password123!",
             college_id=self.college_sz_id,
-            usn="1SZ23CI999",
+            usn="1SZ23CI998",
+            role=UserRole.ADMIN,
         )
+        with self.assertRaises(HTTPException) as ctx:
+            register_user(self.mock_db, bypassed_payload)
+        self.assertEqual(ctx.exception.status_code, 403)
 
+    def test_verify_otp_cannot_activate_invited_admin(self) -> None:
+        """
+        OTP verification alone must never activate an INVITED ADMIN or SUPER_ADMIN account.
+        """
+        admin_user = User(
+            id=uuid.uuid4(),
+            email="invited_admin@sz.edu",
+            full_name="Invited Admin",
+            role=UserRole.ADMIN,
+            status=AccountStatus.INVITED,
+            college_id=self.college_sz_id,
+            is_verified=False,
+        )
+        otp_record = EmailOTP(
+            id=uuid.uuid4(),
+            user_id=admin_user.id,
+            otp="112233",
+            is_used=False,
+            expires_at=self.now + timedelta(minutes=15),
+        )
         self.mock_db.execute.side_effect = [
-            MagicMock(scalar_one_or_none=MagicMock(return_value=None)),           # email check
-            MagicMock(scalar_one_or_none=MagicMock(return_value=self.college_sz)), # institution check
-            MagicMock(scalar_one_or_none=MagicMock(return_value=None)),           # usn check
-            MagicMock(scalars=MagicMock(return_value=MagicMock(all=MagicMock(return_value=[])))), # active OTPs
+            MagicMock(scalar_one_or_none=MagicMock(return_value=admin_user)),
+            MagicMock(scalars=MagicMock(return_value=MagicMock(first=MagicMock(return_value=otp_record)))),
         ]
-
-        user_resp = register_user(self.mock_db, payload)
-        self.assertEqual(user_resp.role, UserRole.STUDENT)
-        self.assertNotEqual(user_resp.role, UserRole.ADMIN)
-        self.assertNotEqual(user_resp.role, UserRole.TEACHER)
+        with self.assertRaises(HTTPException) as ctx:
+            verify_account_otp(self.mock_db, VerifyOTPRequest(email="invited_admin@sz.edu", otp="112233"))
+        self.assertEqual(ctx.exception.status_code, 403)
+        self.assertNotEqual(admin_user.status, AccountStatus.ACTIVE)
 
     # =========================================================================
     # Test 3: Public registration requires college_id and usn

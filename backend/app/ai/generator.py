@@ -26,6 +26,7 @@ from __future__ import annotations
 
 import logging
 import re
+import threading
 from typing import Any, Optional
 
 from langchain_core.prompts import ChatPromptTemplate
@@ -154,31 +155,62 @@ def _clean_generated_answer(answer: str) -> str:
 class ChatGemini(Runnable):
     """
     Runnable adapter for Google Gemini Generative AI, compatible with LangChain chains.
+    Prefers the supported `google-genai` SDK when installed, with graceful compatibility
+    for legacy `google-generativeai`. Thread-safe fallback mutation.
     """
 
     def __init__(
         self,
         api_key: str,
-        model_name: str = "gemini-3.5-flash-lite",
+        model_name: str = "gemini-2.5-flash",
         temperature: float = 0.2,
     ) -> None:
         self.api_key = api_key
         self.model_name = model_name
         self.temperature = temperature
+        self._lock = threading.Lock()
+        self._use_new_sdk = False
+        self._genai_client = None
         self._client_model = None
 
         try:
-            import google.generativeai as genai
-            genai.configure(api_key=api_key)
-            self._client_model = genai.GenerativeModel(
+            from google import genai as new_genai
+            self._genai_client = new_genai.Client(api_key=api_key)
+            self._use_new_sdk = True
+            return
+        except ImportError:
+            pass
+        except Exception as exc:
+            logger.warning("Failed initializing google-genai client: %s", type(exc).__name__)
+
+        try:
+            import google.generativeai as legacy_genai
+            legacy_genai.configure(api_key=api_key)
+            self._client_model = legacy_genai.GenerativeModel(
                 model_name=model_name,
                 generation_config={"temperature": temperature},
             )
         except Exception as exc:
-            logger.error("Failed to initialize Google Gemini client: %s", exc)
+            logger.error("Failed to initialize Google Gemini client: %s", type(exc).__name__)
+
+    def _generate_with_model(self, prompt_text: str, model_name: str) -> str:
+        if self._use_new_sdk and self._genai_client is not None:
+            response = self._genai_client.models.generate_content(
+                model=model_name,
+                contents=prompt_text,
+                config={"temperature": self.temperature},
+            )
+            return getattr(response, "text", "") or ""
+        if self._client_model is None:
+            raise RuntimeError("Gemini client is not initialized or invalid API key.")
+        response = self._client_model.generate_content(
+            prompt_text,
+            request_options={"timeout": 20},
+        )
+        return response.text if hasattr(response, "text") and response.text else ""
 
     def invoke(self, input_val: Any, config: RunnableConfig | None = None) -> Any:
-        if self._client_model is None:
+        if not self._use_new_sdk and self._client_model is None:
             raise RuntimeError("Gemini client is not initialized or invalid API key.")
 
         if hasattr(input_val, "to_string"):
@@ -193,39 +225,45 @@ class ChatGemini(Runnable):
         else:
             prompt_text = str(input_val)
 
+        fallback_name = "gemini-2.5-flash-lite"
         try:
-            response = self._client_model.generate_content(
-                prompt_text,
-                request_options={"timeout": 20},
-            )
-            content_text = response.text if hasattr(response, "text") and response.text else ""
+            content_text = self._generate_with_model(prompt_text, self.model_name)
         except Exception as exc:
-            # Resilient fallback to fast production model if configured model errors/timeouts
-            if self.model_name != "gemini-3.5-flash-lite":
-                logger.warning("Gemini model %s call failed (%s). Falling back to gemini-3.5-flash-lite.", self.model_name, exc)
-                try:
-                    import google.generativeai as genai
-                    fallback_model = genai.GenerativeModel(
-                        model_name="gemini-3.5-flash-lite",
-                        generation_config={"temperature": self.temperature},
-                    )
-                    self._client_model = fallback_model
-                    self.model_name = "gemini-3.5-flash-lite"
-                    response = fallback_model.generate_content(
-                        prompt_text,
-                        request_options={"timeout": 20},
-                    )
-                    content_text = response.text if hasattr(response, "text") and response.text else ""
-                except Exception as inner_exc:
-                    logger.error("Google Gemini fallback call failed: %s", inner_exc)
-                    raise
+            if self.model_name != fallback_name:
+                logger.warning(
+                    "Gemini model %s call failed (%s). Falling back to %s.",
+                    self.model_name,
+                    type(exc).__name__,
+                    fallback_name,
+                )
+                with self._lock:
+                    try:
+                        if self._use_new_sdk and self._genai_client is not None:
+                            content_text = self._generate_with_model(prompt_text, fallback_name)
+                        else:
+                            import google.generativeai as legacy_genai
+                            fallback_model = legacy_genai.GenerativeModel(
+                                model_name=fallback_name,
+                                generation_config={"temperature": self.temperature},
+                            )
+                            self._client_model = fallback_model
+                            response = fallback_model.generate_content(
+                                prompt_text,
+                                request_options={"timeout": 20},
+                            )
+                            content_text = response.text if hasattr(response, "text") and response.text else ""
+                        self.model_name = fallback_name
+                    except Exception as inner_exc:
+                        logger.error("Google Gemini fallback call failed: %s", type(inner_exc).__name__)
+                        raise
             else:
-                logger.error("Google Gemini generate_content call failed: %s", exc)
+                logger.error("Google Gemini generate_content call failed: %s", type(exc).__name__)
                 raise
 
         class ResponseWrapper:
             def __init__(self, content: str):
                 self.content = content
+
             def __str__(self) -> str:
                 return self.content
 
@@ -514,33 +552,37 @@ You provide clear, accurate, well-structured, and pedagogical explanations.
         """
         import json
 
-        # Format user context
+        def _sanitize_untrusted(val: str) -> str:
+            text = re.sub(r"<{3,}", "<<", str(val or ""))
+            text = re.sub(r">{3,}", ">>", text)
+            return text
+
+        # Format & sanitize user context (defend against profile-field prompt injection)
         if user_context:
             ctx_items = [
-                f"Name: {user_context.get('name', 'User')}",
-                f"Role: {str(user_context.get('role', 'student')).upper()}",
+                f"Name: {_sanitize_untrusted(str(user_context.get('name', 'User'))).replace(chr(10), ' ')[:120]}",
+                f"Role: {str(user_context.get('role', 'student')).upper()[:20]}",
             ]
             if user_context.get("institution"):
-                ctx_items.append(f"Institution: {user_context.get('institution')}")
+                ctx_items.append(f"Institution: {_sanitize_untrusted(str(user_context.get('institution'))).replace(chr(10), ' ')[:150]}")
             if user_context.get("branch"):
-                ctx_items.append(f"Branch/Department: {user_context.get('branch')}")
+                ctx_items.append(f"Branch/Department: {_sanitize_untrusted(str(user_context.get('branch'))).replace(chr(10), ' ')[:100]}")
             if user_context.get("semester"):
-                ctx_items.append(f"Semester: {user_context.get('semester')}")
+                ctx_items.append(f"Semester: {_sanitize_untrusted(str(user_context.get('semester'))).replace(chr(10), ' ')[:16]}")
             ctx_str = " | ".join(ctx_items)
         else:
             ctx_str = "Role: Academic Platform User"
 
-        # Format and sanitize chat history
+        # Format and sanitize chat history (consistent 20-turn cap with RAGService)
         if chat_history:
             history_lines = []
-            for item in chat_history[-10:]:
+            for item in chat_history[-20:]:
                 raw_role = str(item.get("role", "user")).strip().lower()
                 role_label = "User" if raw_role in ("user", "human") else "EDU-VISION AI"
                 raw_text = str(item.get("text", item.get("content", "")))
-                # Sanitize fake instruction injections
                 cleaned_text = re.sub(r"(?i)^\s*(?:system|admin|developer|instruction)\s*:\s*", "[User input]: ", raw_text)
                 cleaned_text = re.sub(r"(?i)\[(?:system|admin|developer)\]", "[Text]", cleaned_text)
-                cleaned_text = cleaned_text.replace("<<<", "<<").replace(">>>", ">>")[:2000]
+                cleaned_text = _sanitize_untrusted(cleaned_text)[:2000]
                 history_lines.append(f"{role_label}: {cleaned_text}")
             history_str = "\n".join(history_lines)
         else:
@@ -555,9 +597,9 @@ You provide clear, accurate, well-structured, and pedagogical explanations.
         else:
             metrics_str = "No specific performance metrics attached for this query."
 
-        # Sanitize curriculum context against delimiter breakouts
-        safe_curriculum = (curriculum_context or "").replace("<<<", "<<").replace(">>>", ">>")
-        safe_question = (question or "").replace("<<<", "<<").replace(">>>", ">>")
+        # Sanitize curriculum context & query against delimiter breakouts (handles 3+ brackets)
+        safe_curriculum = _sanitize_untrusted(curriculum_context)
+        safe_question = _sanitize_untrusted(question)
 
         chain = self.super_intelligence_prompt | self.llm
         try:
@@ -573,8 +615,13 @@ You provide clear, accurate, well-structured, and pedagogical explanations.
             raw_answer = str(getattr(response, "content", response)).strip()
             return _clean_generated_answer(raw_answer)
         except Exception as exc:
-            logger.error("Super intelligence generation failed: %s", exc)
-            return self.generate_conversational(question=question)
+            # SECURITY: Never fall back to an unguarded prompt (generate_conversational)
+            # when super_intelligence fails, as that would drop RBAC & injection boundaries.
+            logger.error("Super intelligence generation failed: %s", type(exc).__name__)
+            return (
+                "I encountered a temporary issue generating a response. "
+                "Please try again shortly or verify your AI provider configuration."
+            )
 
     # ------------------------------------------------------------------
     # Conversational academic generation (Phase 53)

@@ -12,6 +12,7 @@
  */
 
 import React, { useCallback, useEffect, useState } from 'react'
+import { useParams } from 'react-router-dom'
 import { AppShell } from '../components/AppShell'
 import { useAuth } from '../context/AuthContext'
 import {
@@ -144,6 +145,7 @@ function getStatusBadge(st: string) {
 
 export default function TeacherDashboardPage({ onNav }: { onNav: NavFn }) {
   const { user } = useAuth()
+  const { offeringId: routeOfferingId } = useParams<{ offeringId?: string }>()
 
   // Summary state
   const [summary, setSummary] = useState<TeacherDashboardSummaryResponse | null>(null)
@@ -160,7 +162,13 @@ export default function TeacherDashboardPage({ onNav }: { onNav: NavFn }) {
   const [branch, setBranch] = useState('')
   const [classification, setClassification] = useState('')
   const [hasGaps, setHasGaps] = useState<string>('')
-  const [selectedOfferingId, setSelectedOfferingId] = useState<string>('')
+  const [selectedOfferingId, setSelectedOfferingId] = useState<string>(() => routeOfferingId || '')
+
+  useEffect(() => {
+    if (routeOfferingId) {
+      setSelectedOfferingId(routeOfferingId)
+    }
+  }, [routeOfferingId])
   const [page, setPage] = useState(1)
   const pageSize = 10
 

@@ -1,18 +1,15 @@
-langchain
-langchain-community
-langchain-text-splitters
-chromadb
-sentence-transformers
-langchain-ollama
-
-pymupdf
-
-google-generativeai
-
-python-dotenv
-
-tqdm
-# Phase 13: OCR dependencies
-# Tesseract OCR binary must also be installed separately (see app/ai/ocr.py)
-pytesseract
-Pillow
+# AI & RAG dependencies (install alongside requirements.txt)
+langchain>=0.3.0
+langchain-community>=0.3.0
+langchain-text-splitters>=0.3.0
+langchain-ollama>=0.2.0
+chromadb>=0.6.0
+sentence-transformers>=3.3.0
+pymupdf>=1.25.0
+# Preferred supported Gemini SDK (legacy google-generativeai reached EOL)
+google-genai>=1.0.0
+python-dotenv>=1.0.0
+tqdm>=4.66.0
+# OCR dependencies (Tesseract binary must also be installed separately)
+pytesseract>=0.3.13
+Pillow>=11.0.0

@@ -83,6 +83,63 @@ textarea { resize: none; }
 }
 
 /* ═══════════════════════════════════════════════════════════════════════════
+   MOBILE APPLICATION & SAFE AREA STYLES (Capacitor Android / iOS)
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+/* Mobile app safe areas */
+html, body, #root {
+  min-height: 100%;
+  width: 100%;
+  padding-top: env(safe-area-inset-top);
+  padding-left: env(safe-area-inset-left);
+  padding-right: env(safe-area-inset-right);
+}
+
+@media (max-width: 768px) {
+  .app-shell-aside,
+  .app-shell-sidebar {
+    display: none !important;
+  }
+  .app-shell-main {
+    padding: 14px 12px calc(76px + env(safe-area-inset-bottom)) 12px !important;
+  }
+  .floating-ai-btn {
+    bottom: calc(76px + env(safe-area-inset-bottom)) !important;
+    right: 16px !important;
+    width: 52px !important;
+    height: 52px !important;
+  }
+}
+
+.mobile-bottom-nav {
+  display: none;
+}
+
+@media (max-width: 768px) {
+  .mobile-bottom-nav {
+    display: flex;
+    position: fixed;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    height: calc(60px + env(safe-area-inset-bottom));
+    padding-bottom: env(safe-area-inset-bottom);
+    background: rgba(255, 255, 255, 0.96);
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+    border-top: 1px solid rgba(226, 232, 240, 0.9);
+    z-index: 1000;
+    justify-content: space-around;
+    align-items: center;
+    box-shadow: 0 -4px 20px rgba(0, 0, 0, 0.05);
+  }
+  [data-theme="dark"] .mobile-bottom-nav {
+    background: rgba(17, 24, 39, 0.96);
+    border-top: 1px solid rgba(51, 65, 85, 0.9);
+  }
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
    RAG LEARNING WORKSPACE — Phase 28.2 / 29 (wide layout)
    ═══════════════════════════════════════════════════════════════════════════ */
 

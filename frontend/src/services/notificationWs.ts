@@ -1,18 +1,16 @@
 /**
  * frontend/src/services/notificationWs.ts
  * ---------------------------------------
- * Phase 47 — Real-Time Notification WebSocket Client.
+ * Phase 47 (Hardened) — Real-Time Notification WebSocket Client.
  *
- * Features:
- *   - Authenticated WebSocket connection using JWT
- *   - Automatic exponential-backoff reconnection
- *   - Clean disconnection on user logout
- *   - Subscriptions for real-time notification events and unread counts
- *   - Automatic missed-notification synchronization callback on reconnection
- *   - Polling fallback compatibility
+ * Security upgrades:
+ *   - Derives ws:/wss: URL strictly from getApiBaseUrl() (supports mobile/custom hosts)
+ *   - Obtains a short-lived, single-use opaque ticket via POST /notifications/ws-ticket
+ *     so long-lived JWTs are NEVER placed in WebSocket URL query strings
+ *   - Caps reconnection retries to avoid endless hammering when offline or logged out
  */
 
-import { NotificationItem } from './api'
+import { getApiBaseUrl, getWsTicket, type NotificationItem } from './api'
 
 export type NotificationWsEvent =
   | { type: 'INITIAL_SYNC'; unread_count: number; user_id: string; college_id?: string | null; connected_at: string }
@@ -23,57 +21,77 @@ export type NotificationWsEvent =
 type Listener = (event: NotificationWsEvent) => void
 type ReconnectListener = () => void
 
+const MAX_RETRIES = 10
+
+export function buildNotificationWsUrl(apiBaseUrl: string, ticket: string): string {
+  const cleaned = apiBaseUrl.trim().replace(/\/$/, '')
+  let wsBase: string
+  try {
+    const parsed = new URL(cleaned)
+    const wsProtocol = parsed.protocol === 'https:' ? 'wss:' : 'ws:'
+    const apiPath = parsed.pathname.replace(/\/$/, '')
+    wsBase = `${wsProtocol}//${parsed.host}${apiPath}`
+  } catch {
+    const isHttps = typeof window !== 'undefined' && window.location.protocol === 'https:'
+    const host = typeof window !== 'undefined' ? window.location.host : 'localhost:8000'
+    wsBase = `${isHttps ? 'wss:' : 'ws:'}//${host}/api/v1`
+  }
+  return `${wsBase}/notifications/ws?ticket=${encodeURIComponent(ticket)}`
+}
+
 class NotificationWsService {
   private ws: WebSocket | null = null
   private listeners: Set<Listener> = new Set()
   private reconnectListeners: Set<ReconnectListener> = new Set()
-  private reconnectTimer: any = null
-  private pingTimer: any = null
+  private reconnectTimer: ReturnType<typeof setTimeout> | null = null
+  private pingTimer: ReturnType<typeof setInterval> | null = null
   private retryCount: number = 0
   private intentionalClose: boolean = false
+  private connecting: boolean = false
   private wasConnected: boolean = false
 
   /**
-   * Connect to the authenticated notification WebSocket endpoint.
+   * Connect to the authenticated notification WebSocket endpoint using a single-use ticket.
    */
   public connect(tokenOverride?: string): void {
-    const token = tokenOverride || (typeof window !== 'undefined' ? sessionStorage.getItem('edu_vision_token') : null)
+    const token =
+      tokenOverride ||
+      (typeof window !== 'undefined' ? sessionStorage.getItem('edu_vision_token') : null)
     if (!token) {
       return
     }
 
-    // Do not re-open if already connected or connecting
-    if (this.ws && (this.ws.readyState === WebSocket.OPEN || this.ws.readyState === WebSocket.CONNECTING)) {
+    if (
+      this.connecting ||
+      (this.ws && (this.ws.readyState === WebSocket.OPEN || this.ws.readyState === WebSocket.CONNECTING))
+    ) {
       return
     }
 
     this.intentionalClose = false
+    this.connecting = true
     this.clearTimers()
 
-    try {
-      const isHttps = typeof window !== 'undefined' && window.location.protocol === 'https:'
-      const wsProtocol = isHttps ? 'wss:' : 'ws:'
+    void this.openWithTicket()
+  }
 
-      // Determine backend host
-      let wsHost = 'localhost:8000'
-      if (typeof window !== 'undefined') {
-        const hostname = window.location.hostname
-        if (hostname === 'localhost' || hostname === '127.0.0.1') {
-          wsHost = `${hostname}:8000`
-        } else {
-          wsHost = window.location.host
-        }
+  private async openWithTicket(): Promise<void> {
+    try {
+      const { ticket } = await getWsTicket()
+      if (this.intentionalClose || !ticket) {
+        this.connecting = false
+        return
       }
 
-      const wsUrl = `${wsProtocol}//${wsHost}/api/v1/notifications/ws?token=${encodeURIComponent(token)}`
-      this.ws = new WebSocket(wsUrl)
+      const wsUrl = buildNotificationWsUrl(getApiBaseUrl(), ticket)
+      const ws = new WebSocket(wsUrl)
+      this.ws = ws
 
-      this.ws.onopen = () => {
+      ws.onopen = () => {
+        this.connecting = false
         this.retryCount = 0
-        // Start ping heartbeat every 25 seconds
         this.startHeartbeat()
 
-        // If previously connected and reconnected, notify reconnect listeners to sync missed notifications
         if (this.wasConnected) {
           this.reconnectListeners.forEach(cb => {
             try { cb() } catch {}
@@ -82,45 +100,50 @@ class NotificationWsService {
         this.wasConnected = true
       }
 
-      this.ws.onmessage = (event: MessageEvent) => {
+      ws.onmessage = (event: MessageEvent) => {
         try {
           const data: NotificationWsEvent = JSON.parse(event.data)
           this.listeners.forEach(listener => {
             try { listener(data) } catch {}
           })
         } catch {
-          // Non-JSON or raw text ignored
+          // Ignore malformed/non-JSON frames
         }
       }
 
-      this.ws.onerror = () => {
+      ws.onerror = () => {
         // Handled in onclose
       }
 
-      this.ws.onclose = (event: CloseEvent) => {
+      ws.onclose = (event: CloseEvent) => {
+        this.connecting = false
         this.clearHeartbeat()
         this.ws = null
 
-        // If closed intentionally (logout) or policy violation (token invalid/expired 1008), do not reconnect
-        if (this.intentionalClose || event.code === 1008) {
+        // Policy violation / invalid ticket / deactivated user or intentional close: stop retrying
+        if (this.intentionalClose || event.code === 1008 || event.code === 4401 || event.code === 4403) {
           return
         }
 
-        // Controlled exponential backoff reconnection (1s -> 2s -> 4s -> max 16s)
         this.scheduleReconnect()
       }
-    } catch {
+    } catch (err) {
+      this.connecting = false
+      if (err instanceof Error && (err.message === '__401__' || err.message === '__403__')) {
+        return
+      }
       this.scheduleReconnect()
     }
   }
 
   /**
-   * Schedule automatic reconnection with exponential backoff.
+   * Schedule automatic reconnection with bounded exponential backoff.
    */
   private scheduleReconnect(): void {
     if (this.intentionalClose || this.reconnectTimer) return
+    if (this.retryCount >= MAX_RETRIES) return
 
-    const delay = Math.min(16000, 1000 * Math.pow(1.6, this.retryCount))
+    const delay = Math.min(30000, 1000 * Math.pow(1.6, this.retryCount))
     this.retryCount++
 
     this.reconnectTimer = setTimeout(() => {
@@ -134,6 +157,7 @@ class NotificationWsService {
    */
   public disconnect(): void {
     this.intentionalClose = true
+    this.connecting = false
     this.clearTimers()
     this.clearHeartbeat()
     if (this.ws) {
@@ -146,10 +170,6 @@ class NotificationWsService {
     this.retryCount = 0
   }
 
-  /**
-   * Subscribe to real-time notification events.
-   * Returns an unsubscribe cleanup function.
-   */
   public subscribe(listener: Listener): () => void {
     this.listeners.add(listener)
     return () => {
@@ -157,9 +177,6 @@ class NotificationWsService {
     }
   }
 
-  /**
-   * Subscribe to reconnection events (to trigger missed-notification synchronization).
-   */
   public onReconnect(callback: ReconnectListener): () => void {
     this.reconnectListeners.add(callback)
     return () => {
@@ -167,9 +184,6 @@ class NotificationWsService {
     }
   }
 
-  /**
-   * Send heartbeat ping to keep connection alive.
-   */
   private startHeartbeat(): void {
     this.clearHeartbeat()
     this.pingTimer = setInterval(() => {
@@ -195,9 +209,6 @@ class NotificationWsService {
     }
   }
 
-  /**
-   * Check if WebSocket is currently open.
-   */
   public isConnected(): boolean {
     return !!this.ws && this.ws.readyState === WebSocket.OPEN
   }

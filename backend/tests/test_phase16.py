@@ -151,12 +151,14 @@ class TestPhase16ImageURLAccessibility(unittest.TestCase):
     """4. Image URLs start with /uploads/ or /api/ and don't leak OS paths."""
 
     def test_diagram_image_url_format(self) -> None:
-        """4a. Image URL starts with safe web route and contains no filesystem paths."""
+        """4a. Image URL starts with signed web route and contains no filesystem paths."""
         from app.ai.diagram_retriever import DiagramRetriever
         retriever = DiagramRetriever.__new__(DiagramRetriever)
         url = retriever._build_image_url("diagrams/doc123/page5_img0.png")
 
-        self.assertTrue(url.startswith("/uploads/"))
+        self.assertTrue(url.startswith("/api/v1/documents/content?"))
+        self.assertIn("sig=", url)
+        self.assertIn("expires=", url)
         self.assertNotIn(":\\", url)
         self.assertNotIn("/home/", url)
         self.assertNotIn("C:", url)

@@ -19,10 +19,12 @@ export default function ProfilePage({ onNav }: { onNav: NavFn }) {
   const [activities, setActivities] = useState<StudentActivityItem[]>([])
   const [loading, setLoading] = useState(true)
 
+  const isStudent = user?.role === 'student'
+
   // Edit modal state
   const [isEditOpen, setIsEditOpen] = useState(false)
   const [editName, setEditName] = useState(user?.full_name || '')
-  const [editPhone, setEditPhone] = useState('')
+  const [editPhone, setEditPhone] = useState(user?.phone_number || '')
   const [editSemester, setEditSemester] = useState<number>(user?.semester || 4)
   const [editSection, setEditSection] = useState(user?.section || 'A')
   const [saving, setSaving] = useState(false)
@@ -31,12 +33,19 @@ export default function ProfilePage({ onNav }: { onNav: NavFn }) {
 
   useEffect(() => {
     if (user?.full_name) setEditName(user.full_name)
+    setEditPhone(user?.phone_number || '')
     if (user?.semester) setEditSemester(user.semester)
     if (user?.section) setEditSection(user.section)
   }, [user])
 
   useEffect(() => {
     let active = true
+    if (!isStudent) {
+      setProfile(null)
+      setActivities([])
+      setLoading(false)
+      return () => { active = false }
+    }
     setLoading(true)
 
     Promise.allSettled([
@@ -56,9 +65,10 @@ export default function ProfilePage({ onNav }: { onNav: NavFn }) {
     return () => {
       active = false
     }
-  }, [])
+  }, [isStudent])
 
-  // Save profile edits
+  // Save profile edits (students may update personal contact fields only;
+  // registrar-controlled branch/semester/section are immutable server-side)
   const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!editName.trim() || editName.trim().length < 2) {
@@ -70,12 +80,14 @@ export default function ProfilePage({ onNav }: { onNav: NavFn }) {
     setErrorMessage(null)
 
     try {
-      await updateMyProfile({
+      const payload: {
+        full_name: string
+        phone_number: string | null
+      } = {
         full_name: editName.trim(),
         phone_number: editPhone.trim() || null,
-        semester: editSemester,
-        section: editSection.trim() || null,
-      })
+      }
+      await updateMyProfile(payload)
 
       await refreshUser()
       setSaveSuccess(true)
@@ -106,11 +118,29 @@ export default function ProfilePage({ onNav }: { onNav: NavFn }) {
   }
 
   const roleLabel = (user?.role || 'student').toUpperCase()
-  const hasEvaluations = (profile?.total_evaluations ?? 0) > 0
-  const skills = profile?.topic_breakdown ?? []
+  const pageTitle =
+    user?.role === 'teacher'
+      ? 'Faculty Profile'
+      : user?.role === 'admin' || user?.role === 'super_admin'
+      ? 'Administrator Profile'
+      : 'Student Profile & Academic Progress'
+  const totalAttempts = profile?.total_attempts ?? profile?.total_evaluations ?? 0
+  const hasEvaluations = totalAttempts > 0
+  const overallScore = profile?.overall_performance_score ?? profile?.overall_score ?? null
+  const skills: Array<{ topic: string; average_score: number; proficiency_level: string }> =
+    profile?.topic_performance && profile.topic_performance.length > 0
+      ? profile.topic_performance.map(t => ({
+          topic: t.topic,
+          average_score: t.average_score ?? 0,
+          proficiency_level:
+            t.strength_indicator
+              ? t.strength_indicator.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase())
+              : ((t.average_score ?? 0) >= 75 ? 'Strong' : (t.average_score ?? 0) >= 50 ? 'Developing' : 'Needs Focus'),
+        }))
+      : (profile?.topic_breakdown ?? [])
 
   return (
-    <AppShell active="profile" onNav={onNav} title="Student Profile & Academic Progress">
+    <AppShell active="profile" onNav={onNav} title={pageTitle}>
       <div style={{ maxWidth: 1160, margin: '0 auto', display: 'flex', flexDirection: 'column', gap: 24 }}>
 
         {/* ═══════════════════════════════════════════════════════════════════ */}
@@ -177,7 +207,7 @@ export default function ProfilePage({ onNav }: { onNav: NavFn }) {
               </div>
 
               <div style={{ marginTop: 6, fontSize: 12.5, color: 'var(--text-secondary, #64748b)' }}>
-                <span>🏫 {user?.college_name || 'Sampoorna Institute of Technology and Research'} ({user?.college_code || 'SZ'})</span>
+                <span>🏫 {user?.college_name || 'Affiliated Institution'}{user?.college_code ? ` (${user.college_code})` : ''}</span>
                 <span style={{ marginLeft: 12 }}>✉️ {user?.email}</span>
               </div>
             </div>
@@ -288,10 +318,10 @@ export default function ProfilePage({ onNav }: { onNav: NavFn }) {
                 </span>
               </div>
               <div style={{ fontSize: 26, fontWeight: 800, color: hasEvaluations ? '#2563eb' : 'var(--text-primary, #0f172a)' }}>
-                {profile?.overall_score != null ? `${profile.overall_score.toFixed(1)}%` : 'Not available'}
+                {overallScore != null ? `${overallScore.toFixed(1)}%` : 'Not available'}
               </div>
               <div style={{ fontSize: 12, color: 'var(--text-secondary, #64748b)', marginTop: 6 }}>
-                {hasEvaluations ? `${profile?.total_evaluations} evaluated practice test(s) completed.` : 'Take a mock exam to compute your diagnostic score.'}
+                {hasEvaluations ? `${totalAttempts} evaluated practice test(s) completed.` : 'Take a mock exam to compute your diagnostic score.'}
               </div>
             </div>
 
@@ -427,7 +457,7 @@ export default function ProfilePage({ onNav }: { onNav: NavFn }) {
                   <div style={{ fontSize: 24 }}>⚡</div>
                   <div>
                     <div style={{ fontSize: 13, fontWeight: 700, color: '#047857' }}>Active Assessor</div>
-                    <div style={{ fontSize: 11, color: '#64748b' }}>{profile?.total_evaluations} test(s) completed</div>
+                    <div style={{ fontSize: 11, color: '#64748b' }}>{totalAttempts} test(s) completed</div>
                   </div>
                 </div>
 
@@ -570,12 +600,12 @@ export default function ProfilePage({ onNav }: { onNav: NavFn }) {
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
                   <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-secondary, #64748b)' }}>Career Readiness Index</span>
                   <span style={{ fontSize: 13, fontWeight: 800, color: hasEvaluations ? '#2563eb' : '#64748b' }}>
-                    {hasEvaluations ? `${profile?.overall_score?.toFixed(0) || 72}%` : 'Not computed'}
+                    {hasEvaluations && overallScore != null ? `${overallScore.toFixed(0)}%` : 'Not computed'}
                   </span>
                 </div>
                 <div style={{ width: '100%', height: 8, borderRadius: 6, background: '#e2e8f0', overflow: 'hidden' }}>
                   <div style={{
-                    width: hasEvaluations ? `${profile?.overall_score || 72}%` : '0%',
+                    width: hasEvaluations && overallScore != null ? `${overallScore}%` : '0%',
                     height: '100%', borderRadius: 6,
                     background: 'linear-gradient(90deg, #06b6d4, #6366f1)',
                   }} />
@@ -715,48 +745,46 @@ export default function ProfilePage({ onNav }: { onNav: NavFn }) {
                     />
                   </div>
 
-                  {/* Semester & Section */}
-                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-                    <div>
-                      <label style={{ display: 'block', fontSize: 12.5, fontWeight: 600, color: 'var(--text-primary, #374151)', marginBottom: 5 }}>
-                        Current Semester
-                      </label>
-                      <select
-                        value={editSemester}
-                        onChange={e => setEditSemester(Number(e.target.value))}
-                        style={{
-                          width: '100%', padding: '10px 12px', borderRadius: 10,
-                          border: '1.5px solid var(--border-color, #cbd5e1)',
-                          background: 'var(--bg-card, #ffffff)', color: 'var(--text-primary, #0f172a)',
-                          fontSize: 14, outline: 'none', fontFamily: 'Inter,sans-serif',
-                        }}
-                      >
-                        {[1, 2, 3, 4, 5, 6, 7, 8].map(s => (
-                          <option key={s} value={s}>{s}th Semester</option>
-                        ))}
-                      </select>
-                    </div>
+                  {/* Semester & Section (Read-Only — Managed by Institutional Registrar) */}
+                  {isStudent && (
+                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+                      <div>
+                        <label style={{ display: 'block', fontSize: 12.5, fontWeight: 600, color: 'var(--text-primary, #374151)', marginBottom: 5 }}>
+                          Current Semester
+                        </label>
+                        <input
+                          type="text"
+                          value={editSemester ? `${editSemester}th Semester` : 'Not assigned'}
+                          readOnly
+                          disabled
+                          style={{
+                            width: '100%', padding: '10px 12px', borderRadius: 10,
+                            border: '1.5px solid var(--border-color, #e2e8f0)',
+                            background: 'var(--bg-card-alt, #f1f5f9)', color: '#64748b',
+                            fontSize: 14, fontFamily: 'Inter,sans-serif',
+                          }}
+                        />
+                      </div>
 
-                    <div>
-                      <label style={{ display: 'block', fontSize: 12.5, fontWeight: 600, color: 'var(--text-primary, #374151)', marginBottom: 5 }}>
-                        Section
-                      </label>
-                      <select
-                        value={editSection}
-                        onChange={e => setEditSection(e.target.value)}
-                        style={{
-                          width: '100%', padding: '10px 12px', borderRadius: 10,
-                          border: '1.5px solid var(--border-color, #cbd5e1)',
-                          background: 'var(--bg-card, #ffffff)', color: 'var(--text-primary, #0f172a)',
-                          fontSize: 14, outline: 'none', fontFamily: 'Inter,sans-serif',
-                        }}
-                      >
-                        {['A', 'B', 'C', 'D', 'E'].map(sec => (
-                          <option key={sec} value={sec}>Section {sec}</option>
-                        ))}
-                      </select>
+                      <div>
+                        <label style={{ display: 'block', fontSize: 12.5, fontWeight: 600, color: 'var(--text-primary, #374151)', marginBottom: 5 }}>
+                          Section
+                        </label>
+                        <input
+                          type="text"
+                          value={editSection ? `Section ${editSection}` : 'Not assigned'}
+                          readOnly
+                          disabled
+                          style={{
+                            width: '100%', padding: '10px 12px', borderRadius: 10,
+                            border: '1.5px solid var(--border-color, #e2e8f0)',
+                            background: 'var(--bg-card-alt, #f1f5f9)', color: '#64748b',
+                            fontSize: 14, fontFamily: 'Inter,sans-serif',
+                          }}
+                        />
+                      </div>
                     </div>
-                  </div>
+                  )}
 
                   {/* Immutable Institutional Metadata */}
                   <div style={{
@@ -769,7 +797,7 @@ export default function ProfilePage({ onNav }: { onNav: NavFn }) {
                     <div style={{ fontSize: 12.5, color: '#475569', display: 'flex', flexDirection: 'column', gap: 2 }}>
                       <span><strong>Email:</strong> {user?.email}</span>
                       <span><strong>USN:</strong> {user?.usn || 'Not assigned'}</span>
-                      <span><strong>Institution:</strong> {user?.college_name || 'Sampoorna Institute of Technology and Research'} ({user?.college_code || 'SZ'})</span>
+                      <span><strong>Institution:</strong> {user?.college_name || 'Affiliated Institution'}{user?.college_code ? ` (${user.college_code})` : ''}</span>
                     </div>
                   </div>
                 </div>

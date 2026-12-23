@@ -20,6 +20,7 @@ from .academic_assignment import (
 )
 from .external_identity import ExternalIdentity
 from .document_chunk import DocumentChunk
+from .password_reset_token import PasswordResetToken
 
 __all__ = [
     "User",
@@ -43,4 +44,5 @@ __all__ = [
     "TeacherAssignment",
     "ExternalIdentity",
     "DocumentChunk",
-]
+    "PasswordResetToken",
+]

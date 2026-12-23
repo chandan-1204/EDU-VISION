@@ -11,6 +11,7 @@
 
 import { useEffect } from 'react'
 import { AuthProvider } from './context/AuthContext'
+import { ErrorBoundary } from './components/ErrorBoundary'
 import AppRouterRoot from './router'
 import { getSettings, applyGlobalPreferences } from './services/settingsStore'
 
@@ -21,8 +22,10 @@ export default function App() {
   }, [])
 
   return (
-    <AuthProvider>
-      <AppRouterRoot />
-    </AuthProvider>
+    <ErrorBoundary>
+      <AuthProvider>
+        <AppRouterRoot />
+      </AuthProvider>
+    </ErrorBoundary>
   )
 }

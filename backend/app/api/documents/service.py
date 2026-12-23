@@ -14,6 +14,7 @@ from fastapi import HTTPException, status
 from sqlalchemy.orm import Session
 
 from app.ai.vector_store import VectorStore
+from app.core.config import settings
 from app.core.roles import AccessScope, UserRole
 from app.database.models.document import Document
 from app.database.models.user import User
@@ -210,16 +211,37 @@ class DocumentService:
                 detail="You are not authorized to update this resource.",
             )
 
-        # Validate access scope if supplied
+        # Validate access scope & visibility if supplied
         scope_val = payload.access_scope
         if scope_val is not None:
             valid_scopes = {s.value for s in AccessScope}
             if scope_val.lower() not in valid_scopes:
                 raise HTTPException(
                     status_code=status.HTTP_400_BAD_REQUEST,
-                    detail=f"Invalid access_scope '{scope_val}'. Valid: {list(valid_scopes)}",
+                    detail=f"Invalid access_scope '{scope_val}'. Valid: {sorted(valid_scopes)}",
                 )
             scope_val = scope_val.lower()
+            # Students cannot publish resources beyond PRIVATE scope
+            if current_user.role == UserRole.STUDENT and scope_val != AccessScope.PRIVATE.value:
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail="Students may only set their documents to private scope.",
+                )
+
+        vis_val = payload.visibility
+        if vis_val is not None:
+            valid_vis = {"private", "shared", "public"}
+            if vis_val.lower() not in valid_vis:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail=f"Invalid visibility '{vis_val}'. Valid: {sorted(valid_vis)}",
+                )
+            vis_val = vis_val.lower()
+            if current_user.role == UserRole.STUDENT and vis_val != "private":
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail="Students may only set document visibility to private.",
+                )
 
         return update_document_metadata(
             db,
@@ -231,7 +253,7 @@ class DocumentService:
             module=payload.module,
             academic_year=payload.academic_year,
             access_scope=scope_val,
-            visibility=payload.visibility,
+            visibility=vis_val,
         )
 
     # -----------------------------------------------------------------
@@ -304,14 +326,16 @@ class DocumentService:
             except OSError:
                 pass
 
-        # Legacy diagram directory cleanup
-        diagram_dir = Path("uploads/diagrams") / str(document.id)
-        if diagram_dir.exists() and diagram_dir.is_dir():
-            import shutil
-            try:
+        # Legacy diagram directory cleanup (rooted at settings.UPLOAD_DIR)
+        upload_root = Path(settings.UPLOAD_DIR).resolve()
+        diagram_dir = (upload_root / "diagrams" / str(document.id)).resolve()
+        try:
+            diagram_dir.relative_to(upload_root)
+            if diagram_dir.exists() and diagram_dir.is_dir():
+                import shutil
                 shutil.rmtree(diagram_dir)
-            except OSError:
-                pass
+        except (ValueError, OSError):
+            pass
 
         # 3. Delete PostgreSQL document record
         delete_document(

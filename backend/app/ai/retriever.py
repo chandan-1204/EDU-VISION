@@ -143,11 +143,14 @@ class Retriever:
             metadatas,
             distances,
         ):
+            # Clamp similarity score cleanly for both cosine distance [0,2] and L2 distance
+            dist_val = float(distance) if distance is not None else 1.0
+            similarity = max(0.0, min(1.0, 1.0 - (dist_val / 2.0) if dist_val > 1.0 else 1.0 - dist_val))
             retrieved.append(
                 {
                     "content": document,
                     "metadata": metadata,
-                    "score": round(1 - distance, 4),
+                    "score": round(similarity, 4),
                 }
             )
 

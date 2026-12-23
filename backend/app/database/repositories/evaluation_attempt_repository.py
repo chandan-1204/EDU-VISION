@@ -59,7 +59,7 @@ def record_attempt(
         college_id=college_id,
         question=question[:2000] if question else "",  # guard overflow
         maximum_marks=maximum_marks,
-        estimated_marks=min(estimated_marks, maximum_marks),
+        estimated_marks=max(0, min(estimated_marks, maximum_marks)),
         score_percentage=min(100.0, max(0.0, score_percentage)),
         subject=subject,
         module=module,

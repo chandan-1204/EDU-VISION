@@ -6,6 +6,7 @@ import { LanguageSelector } from '../components/LanguageSelector'
 import { useAuth } from '../context/AuthContext'
 import { getRoleHome, sanitizeReturnTo } from '../router/navigation'
 import { ROUTES } from '../router/routes'
+import { getApiBaseUrl, setCustomApiUrl } from '../services/api'
 
 type NavFn = (p: string) => void
 
@@ -34,7 +35,13 @@ export default function LoginPage({ onNav }: { onNav?: NavFn }) {
   const [ssoLoading, setSsoLoading] = useState(false)
   const [error,     setError]     = useState<string | null>(null)
 
-  const BASE_URL = (import.meta as any).env?.VITE_API_URL ?? 'http://localhost:8000/api/v1'
+  // Server URL configuration for mobile / emulator
+  const [showServerModal, setShowServerModal] = useState(false)
+  const [serverUrlInput, setServerUrlInput] = useState(() => getApiBaseUrl())
+  const [pingStatus, setPingStatus] = useState<'idle' | 'testing' | 'success' | 'error'>('idle')
+  const [pingMsg, setPingMsg] = useState<string | null>(null)
+
+  const BASE_URL = getApiBaseUrl()
 
   const eyeOff = <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>
   const eyeOn  = <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
@@ -97,7 +104,10 @@ export default function LoginPage({ onNav }: { onNav?: NavFn }) {
         setError(null)
         try {
           const callbackUrl = `${window.location.origin}/login`
-          const res = await fetch(`${BASE_URL}/auth/sso/oidc/callback`, {
+          const storedProvider = sessionStorage.getItem('edu_vision_sso_provider') || 'oidc'
+          sessionStorage.removeItem('edu_vision_sso_provider')
+          const safeProvider = /^[a-z0-9_-]+$/i.test(storedProvider) ? storedProvider.toLowerCase() : 'oidc'
+          const res = await fetch(`${BASE_URL}/auth/sso/${safeProvider}/callback`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ code, state, redirect_uri: callbackUrl }),
@@ -138,9 +148,37 @@ export default function LoginPage({ onNav }: { onNav?: NavFn }) {
       navigate(destination, { replace: true })
       if (onNav) onNav(destination)
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Login failed. Please try again.')
+      const msg = err instanceof Error ? err.message : 'Login failed. Please try again.'
+      if (msg.toLowerCase().includes('failed to fetch') || msg.toLowerCase().includes('networkerror')) {
+        setError('Failed to reach backend server. Tap "⚙️ Server Settings" below to connect to your PC.')
+      } else {
+        setError(msg)
+      }
     } finally {
       setLoading(false)
+    }
+  }
+
+  const handleTestConnection = async (target = serverUrlInput) => {
+    setPingStatus('testing')
+    setPingMsg('Connecting to server...')
+    try {
+      const cleaned = target.trim().replace(/\/$/, '')
+      const testUrl = cleaned.endsWith('/api/v1') ? `${cleaned}/auth/me` : `${cleaned}/api/v1/auth/me`
+      const controller = new AbortController()
+      const timeoutId = setTimeout(() => controller.abort(), 4000)
+      const res = await fetch(testUrl, { method: 'GET', signal: controller.signal })
+      clearTimeout(timeoutId)
+      if (res.status === 401 || res.status === 403 || res.ok) {
+        setPingStatus('success')
+        setPingMsg('✅ Connected successfully! Server is online and reachable.')
+      } else {
+        setPingStatus('success')
+        setPingMsg(`✅ Connected! (Status: ${res.status})`)
+      }
+    } catch {
+      setPingStatus('error')
+      setPingMsg('❌ Connection failed. Check Wi-Fi or USB reverse.')
     }
   }
 
@@ -159,6 +197,7 @@ export default function LoginPage({ onNav }: { onNav?: NavFn }) {
       }
       const data = await res.json()
       if (data?.authorization_url) {
+        sessionStorage.setItem('edu_vision_sso_provider', provider)
         window.location.href = data.authorization_url
       } else {
         throw new Error('Unable to construct SSO authorization link.')
@@ -255,7 +294,13 @@ export default function LoginPage({ onNav }: { onNav?: NavFn }) {
               </div>
               <span style={{ fontSize: 13, color: '#374151', fontWeight: 500 }}>{t('auth:rememberMe', 'Remember Me')}</span>
             </label>
-            <a href="#" style={{ fontSize: 13, fontWeight: 600, textDecoration: 'none', background: 'linear-gradient(135deg,#06b6d4,#6366f1)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent', backgroundClip: 'text' }}>{t('auth:forgotPassword', 'Forgot Password?')}</a>
+            <a
+              href={ROUTES.FORGOT_PASSWORD}
+              onClick={e => { e.preventDefault(); handleNav(ROUTES.FORGOT_PASSWORD) }}
+              style={{ fontSize: 13, fontWeight: 600, textDecoration: 'none', background: 'linear-gradient(135deg,#06b6d4,#6366f1)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent', backgroundClip: 'text' }}
+            >
+              {t('auth:forgotPassword', 'Forgot Password?')}
+            </a>
           </div>
 
           <GradBtn onClick={handleLogin} style={{ opacity: loading || ssoLoading ? 0.75 : 1, cursor: loading || ssoLoading ? 'not-allowed' : 'pointer' }}>
@@ -337,6 +382,38 @@ export default function LoginPage({ onNav }: { onNav?: NavFn }) {
             {t('auth:noAccount', "Don't have an account? ")}
             <a href="#" onClick={e => { e.preventDefault(); handleNav(ROUTES.REGISTER) }} style={{ fontWeight: 700, textDecoration: 'none', background: 'linear-gradient(135deg,#06b6d4,#6366f1)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent', backgroundClip: 'text' }}>{t('auth:signUp', 'Sign up')}</a>
           </p>
+
+          {/* Server Connection Settings Button (Especially helpful for Mobile Apps) */}
+          <div style={{ marginTop: 24, textAlign: 'center' }}>
+            <button
+              type="button"
+              onClick={() => {
+                setServerUrlInput(getApiBaseUrl())
+                setPingStatus('idle')
+                setPingMsg(null)
+                setShowServerModal(true)
+              }}
+              style={{
+                background: 'none',
+                border: 'none',
+                color: '#94a3b8',
+                fontSize: 11.5,
+                fontWeight: 600,
+                cursor: 'pointer',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 5,
+                padding: '4px 8px',
+                borderRadius: 6,
+                transition: 'all .15s',
+              }}
+              onMouseEnter={e => { e.currentTarget.style.color = '#6366f1' }}
+              onMouseLeave={e => { e.currentTarget.style.color = '#94a3b8' }}
+            >
+              <span>⚙️ Server:</span>
+              <span style={{ textDecoration: 'underline' }}>{getApiBaseUrl().replace('/api/v1', '')}</span>
+            </button>
+          </div>
         </div>
       </div>
 
@@ -362,6 +439,148 @@ export default function LoginPage({ onNav }: { onNav?: NavFn }) {
           ))}
         </div>
       </DarkPanel>
+
+      {/* ── Server Connection Modal ── */}
+      {showServerModal && (
+        <div
+          style={{
+            position: 'fixed', inset: 0,
+            background: 'rgba(15,23,42,0.7)',
+            backdropFilter: 'blur(8px)',
+            zIndex: 9999,
+            display: 'flex', alignItems: 'center', justifyContent: 'center',
+            padding: 20,
+          }}
+          onClick={() => setShowServerModal(false)}
+        >
+          <div
+            style={{
+              background: '#fff',
+              borderRadius: 20,
+              maxWidth: 440,
+              width: '100%',
+              padding: '24px 26px',
+              boxShadow: '0 25px 50px rgba(0,0,0,0.25)',
+              border: '1px solid #e2e8f0',
+            }}
+            onClick={e => e.stopPropagation()}
+          >
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
+              <div style={{ fontSize: 16, fontWeight: 800, color: '#0f172a' }}>⚙️ Mobile & Server Settings</div>
+              <button
+                type="button"
+                onClick={() => setShowServerModal(false)}
+                style={{ background: 'none', border: 'none', fontSize: 20, cursor: 'pointer', color: '#94a3b8' }}
+              >
+                &times;
+              </button>
+            </div>
+
+            <p style={{ fontSize: 12.5, color: '#64748b', lineHeight: 1.5, marginBottom: 14 }}>
+              If you are testing from a physical mobile phone, select your computer's Wi-Fi IP or use USB Reverse Proxy.
+            </p>
+
+            <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#334155', marginBottom: 6 }}>
+              Backend API URL:
+            </label>
+            <input
+              type="text"
+              value={serverUrlInput}
+              onChange={e => setServerUrlInput(e.target.value)}
+              placeholder="https://api.yourdomain.edu/api/v1"
+              style={{
+                width: '100%', boxSizing: 'border-box', padding: '10px 12px',
+                borderRadius: 10, border: '1.5px solid #cbd5e1', fontSize: 13,
+                fontFamily: 'monospace', outline: 'none', marginBottom: 12,
+              }}
+            />
+
+            <div style={{ fontSize: 11.5, fontWeight: 700, color: '#64748b', marginBottom: 6 }}>Quick Presets:</div>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 16 }}>
+              <button
+                type="button"
+                onClick={() => {
+                  const url = 'http://localhost:8000/api/v1'
+                  setServerUrlInput(url)
+                  handleTestConnection(url)
+                }}
+                style={{ padding: '6px 10px', borderRadius: 8, border: '1px solid #e2e8f0', background: '#f8fafc', fontSize: 11.5, fontWeight: 600, cursor: 'pointer' }}
+              >
+                🔌 Local / USB Reverse (localhost)
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const url = 'http://10.0.2.2:8000/api/v1'
+                  setServerUrlInput(url)
+                  handleTestConnection(url)
+                }}
+                style={{ padding: '6px 10px', borderRadius: 8, border: '1px solid #e2e8f0', background: '#f8fafc', fontSize: 11.5, fontWeight: 600, cursor: 'pointer' }}
+              >
+                💻 Android Emulator
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setServerUrlInput('')
+                  setPingStatus('idle')
+                  setPingMsg('Cleared custom URL. Save to restore default.')
+                }}
+                style={{ padding: '6px 10px', borderRadius: 8, border: '1px solid #e2e8f0', background: '#f8fafc', fontSize: 11.5, fontWeight: 600, cursor: 'pointer' }}
+              >
+                ↺ Reset Default
+              </button>
+            </div>
+
+            {pingMsg && (
+              <div
+                style={{
+                  padding: '8px 12px', borderRadius: 8, marginBottom: 14, fontSize: 12, fontWeight: 600,
+                  background: pingStatus === 'success' ? '#ecfdf5' : pingStatus === 'testing' ? '#eff6ff' : '#fef2f2',
+                  color: pingStatus === 'success' ? '#047857' : pingStatus === 'testing' ? '#2563eb' : '#b91c1c',
+                  border: `1px solid ${pingStatus === 'success' ? '#a7f3d0' : pingStatus === 'testing' ? '#bfdbfe' : '#fecaca'}`,
+                }}
+              >
+                {pingMsg}
+              </div>
+            )}
+
+            <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
+              <button
+                type="button"
+                onClick={() => handleTestConnection()}
+                disabled={pingStatus === 'testing'}
+                style={{
+                  padding: '8px 14px', borderRadius: 10, border: '1px solid #cbd5e1',
+                  background: '#fff', color: '#334155', fontSize: 12.5, fontWeight: 700, cursor: 'pointer',
+                }}
+              >
+                {pingStatus === 'testing' ? 'Testing...' : 'Test Connection'}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const ok = setCustomApiUrl(serverUrlInput)
+                  if (!ok) {
+                    setPingStatus('error')
+                    setPingMsg('Invalid server URL. Use HTTPS in production (or HTTP only for localhost).')
+                    return
+                  }
+                  setShowServerModal(false)
+                  window.location.reload()
+                }}
+                style={{
+                  padding: '8px 16px', borderRadius: 10, border: 'none',
+                  background: 'linear-gradient(135deg,#06b6d4,#6366f1)', color: '#fff',
+                  fontSize: 12.5, fontWeight: 700, cursor: 'pointer',
+                }}
+              >
+                Save & Apply
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   )
 }

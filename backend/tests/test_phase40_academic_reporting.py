@@ -250,6 +250,40 @@ class TestPhase40AcademicReporting(unittest.TestCase):
 
         self.mock_db.get.side_effect = _db_get
 
+        # Phase 50: Scope teacher_a to Institution A assigned students only
+        self._assign_rep_patcher = patch(
+            "app.api.teacher.report_service.get_teacher_assigned_student_ids",
+            side_effect=lambda db, user: (
+                {self.student_a1.id, self.student_a2.id}
+                if user.id == self.teacher_a.id
+                else set()
+            ),
+        )
+        self._assign_svc_patcher = patch(
+            "app.api.teacher.service.get_teacher_assigned_student_ids",
+            side_effect=lambda db, user: (
+                {self.student_a1.id, self.student_a2.id}
+                if user.id == self.teacher_a.id
+                else set()
+            ),
+        )
+        self._assign_int_patcher = patch(
+            "app.api.teacher.intervention_service.get_teacher_assigned_student_ids",
+            side_effect=lambda db, user: (
+                {self.student_a1.id, self.student_a2.id}
+                if user.id == self.teacher_a.id
+                else set()
+            ),
+        )
+        self._assign_rep_patcher.start()
+        self._assign_svc_patcher.start()
+        self._assign_int_patcher.start()
+
+    def tearDown(self):
+        self._assign_rep_patcher.stop()
+        self._assign_svc_patcher.stop()
+        self._assign_int_patcher.stop()
+
     def _setup_dependencies(self, current_user: User | None):
         def _get_db():
             yield self.mock_db

@@ -341,11 +341,11 @@ def generate_student_alerts(db: Session, student_user: User) -> None:
         )
         return
 
-    # 2. Performance Decline Check
+    # 2. Performance Decline Check (score_percentage may be 0.0; never fall back to missing .percentage)
     scores = [
-        float(a.score_percentage or a.percentage or 0.0)
+        float(a.score_percentage)
         for a in attempts
-        if (a.score_percentage is not None or a.percentage is not None)
+        if getattr(a, "score_percentage", None) is not None
     ]
     if len(scores) >= 3:
         baseline = sum(scores[:-2]) / len(scores[:-2])
@@ -362,11 +362,11 @@ def generate_student_alerts(db: Session, student_user: User) -> None:
                 related_student_id=student_user.id,
             )
 
-    # 3. Learning Gaps Check
+    # 3. Learning Gaps Check (fixed: pass User object and read .gaps)
     try:
         from app.api.students.gap_service import detect_learning_gaps
-        gaps_resp = detect_learning_gaps(db, student_user.id)
-        for gap in gaps_resp.detected_gaps:
+        gaps_resp = detect_learning_gaps(db, student_user)
+        for gap in (gaps_resp.gaps or []):
             sev_val = str(gap.severity.value if hasattr(gap.severity, "value") else gap.severity).upper()
             if sev_val in ("CRITICAL", "HIGH"):
                 topic_str = gap.topic or "Key Subject Topic"
@@ -380,13 +380,17 @@ def generate_student_alerts(db: Session, student_user: User) -> None:
                     severity=NotificationSeverity.HIGH.value,
                     related_student_id=student_user.id,
                 )
-    except Exception:
-        pass
+    except Exception as exc:
+        logger.warning(
+            "Student learning-gap alert generation failed for user_id=%s: %s",
+            student_user.id,
+            type(exc).__name__,
+        )
 
-    # 4. Personalized Recommendations Check
+    # 4. Personalized Recommendations Check (fixed: pass User object)
     try:
         from app.api.students.recommendation_service import generate_recommendations
-        recs_resp = generate_recommendations(db, student_user.id)
+        recs_resp = generate_recommendations(db, student_user)
         if recs_resp.recommendations:
             rec = recs_resp.recommendations[0]
             create_notification_if_unique(
@@ -399,8 +403,12 @@ def generate_student_alerts(db: Session, student_user: User) -> None:
                 severity=NotificationSeverity.LOW.value,
                 related_student_id=student_user.id,
             )
-    except Exception:
-        pass
+    except Exception as exc:
+        logger.warning(
+            "Student recommendation alert generation failed for user_id=%s: %s",
+            student_user.id,
+            type(exc).__name__,
+        )
 
     # 5. Completed Intervention Outcomes Check
     interventions_stmt = (
@@ -427,40 +435,45 @@ def generate_student_alerts(db: Session, student_user: User) -> None:
 
 def generate_teacher_alerts(db: Session, teacher_user: User) -> None:
     """
-    Generate meaningful, supportive academic alerts for a teacher:
-    - Students requiring academic attention (declining trajectory / high-severity gaps)
-    - High-performing students eligible for academic enrichment
-    - Active interventions requiring outcome follow-up
+    Generate supportive academic alerts strictly scoped to students actively
+    enrolled in this teacher's assigned class offerings (Phase 50).
     """
     if not teacher_user.college_id:
         return
 
-    # Find students in teacher's institution
+    from app.api.academic.assignment_service import get_teacher_assigned_student_ids
+    assigned_student_ids = get_teacher_assigned_student_ids(db, teacher_user)
+    if not assigned_student_ids:
+        return
+
     students_stmt = (
         select(User)
         .where(
             User.college_id == teacher_user.college_id,
             User.role == UserRole.STUDENT,
             User.is_active == True,  # noqa: E712
+            User.id.in_(assigned_student_ids),
         )
-        .limit(20)
+        .order_by(User.created_at.desc())
+        .limit(50)
     )
     students = list(db.execute(students_stmt).scalars().all())
 
     for student in students:
-        # Check attempts for declining trend
         att_stmt = (
             select(EvaluationAttempt)
-            .where(
-                EvaluationAttempt.student_id == student.id,
-            )
+            .where(EvaluationAttempt.student_id == student.id)
             .order_by(EvaluationAttempt.submitted_at.desc())
             .limit(4)
         )
         recent_atts = list(db.execute(att_stmt).scalars().all())
         if len(recent_atts) >= 3:
-            scores = [float(a.score_percentage or a.percentage or 0.0) for a in recent_atts]
-            if scores[0] < scores[-1] - 12.0:
+            scores = [
+                float(a.score_percentage)
+                for a in recent_atts
+                if getattr(a, "score_percentage", None) is not None
+            ]
+            if len(scores) >= 3 and scores[0] < scores[-1] - 12.0:
                 create_notification_if_unique(
                     db=db,
                     user_id=teacher_user.id,
@@ -471,7 +484,7 @@ def generate_teacher_alerts(db: Session, teacher_user: User) -> None:
                     severity=NotificationSeverity.HIGH.value,
                     related_student_id=student.id,
                 )
-            elif sum(scores) / len(scores) >= 88.0:
+            elif len(scores) >= 3 and (sum(scores) / len(scores)) >= 88.0:
                 create_notification_if_unique(
                     db=db,
                     user_id=teacher_user.id,
@@ -483,14 +496,15 @@ def generate_teacher_alerts(db: Session, teacher_user: User) -> None:
                     related_student_id=student.id,
                 )
 
-    # Check active faculty interventions needing follow-up
+    # Check active faculty interventions strictly for assigned students
     inv_stmt = (
         select(FacultyIntervention)
         .where(
             FacultyIntervention.college_id == teacher_user.college_id,
+            FacultyIntervention.student_id.in_(assigned_student_ids),
             FacultyIntervention.status.in_(["RECOMMENDED", "ACKNOWLEDGED", "IN_PROGRESS"]),
         )
-        .limit(10)
+        .limit(20)
     )
     active_invs = list(db.execute(inv_stmt).scalars().all())
     for inv in active_invs:
@@ -517,15 +531,17 @@ def generate_admin_alerts(db: Session, admin_user: User) -> None:
     if admin_user.role == UserRole.SUPER_ADMIN and not target_college_id:
         return
 
-    # Pending accounts
+    # Pending accounts (exclude suspended/deactivated)
     pending_count = (
         db.execute(
             select(func.count(User.id)).where(
                 User.college_id == target_college_id,
-                or_(
-                    User.status.in_([AccountStatus.PENDING, AccountStatus.INVITED]),
-                    User.is_verified == False,  # noqa: E712
-                ),
+                User.is_active == True,  # noqa: E712
+                User.status.in_([
+                    AccountStatus.PENDING.value,
+                    AccountStatus.INVITED.value,
+                    AccountStatus.OTP_VERIFIED.value,
+                ]),
             )
         ).scalar()
         or 0
@@ -574,6 +590,9 @@ def sync_alerts_for_user(db: Session, current_user: User) -> None:
             generate_teacher_alerts(db, current_user)
         elif current_user.role in (UserRole.ADMIN, UserRole.SUPER_ADMIN):
             generate_admin_alerts(db, current_user)
-    except Exception:
-        # Resilient to any transient failure during alert generation
-        pass
+    except Exception as exc:
+        logger.warning(
+            "Alert synchronization failed for user_id=%s: %s",
+            getattr(current_user, "id", None),
+            type(exc).__name__,
+        )

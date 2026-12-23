@@ -325,8 +325,8 @@ def build_performance_profile(
     # Improvement trend
     trend, trend_explanation = _compute_trend(pct_history)
 
-    # Topic breakdown
-    topic_metrics = _aggregate_topic_metrics(attempts)
+    # Topic breakdown (must receive chronological attempts so per-topic trends match time order!)
+    topic_metrics = _aggregate_topic_metrics(chron_attempts)
 
     strong_areas = [
         m.topic for m in topic_metrics if m.strength_indicator == "strong"

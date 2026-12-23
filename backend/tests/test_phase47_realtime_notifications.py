@@ -43,6 +43,7 @@ from app.api.notifications.service import (
 )
 from app.api.notifications.ws_manager import (
     NotificationConnectionManager,
+    create_ws_ticket,
     notification_ws_manager,
 )
 from app.core.config import settings
@@ -87,12 +88,15 @@ class TestPhase47RealTimeNotifications(unittest.TestCase):
         self.mock_user_2.is_active = True
         self.mock_user_2.status = AccountStatus.ACTIVE
 
+    def _issue_ticket(self, user_id: uuid.UUID) -> str:
+        return create_ws_ticket(user_id)
+
     # -------------------------------------------------------------------------
-    # 1. Authenticated WebSocket Connection
+    # 1. Authenticated WebSocket Connection (Single-Use Ticket & First-Frame Auth)
     # -------------------------------------------------------------------------
     def test_authenticated_websocket_connection_success(self) -> None:
-        """1. Valid JWT establishes WebSocket connection and receives INITIAL_SYNC."""
-        token = _create_test_token(self.mock_user_1.email)
+        """1. Valid single-use ticket establishes WebSocket connection and receives INITIAL_SYNC."""
+        ticket = self._issue_ticket(self.mock_user_1.id)
 
         mock_db = MagicMock()
         mock_db.__enter__.return_value = mock_db
@@ -101,30 +105,57 @@ class TestPhase47RealTimeNotifications(unittest.TestCase):
         with patch("app.api.notifications.router.SessionLocal", return_value=mock_db), \
              patch("app.api.notifications.router.get_unread_notification_count", return_value=3):
 
-            with self.client.websocket_connect(f"/api/v1/notifications/ws?token={token}") as ws:
+            with self.client.websocket_connect(f"/api/v1/notifications/ws?ticket={ticket}") as ws:
                 data = ws.receive_json()
                 self.assertEqual(data.get("type"), "INITIAL_SYNC")
                 self.assertEqual(data.get("user_id"), str(self.user_id_1))
                 self.assertEqual(data.get("unread_count"), 3)
 
+    def test_first_frame_jwt_auth_and_query_token_rejected(self) -> None:
+        """1b. Legacy ?token= query param is rejected by default; first-frame auth succeeds."""
+        token = _create_test_token(str(self.mock_user_1.id))
+        with self.assertRaises(WebSocketDisconnect) as cm:
+            with self.client.websocket_connect(f"/api/v1/notifications/ws?token={token}"):
+                pass
+        self.assertEqual(cm.exception.code, 1008)
+
+        mock_db = MagicMock()
+        mock_db.__enter__.return_value = mock_db
+        mock_db.execute.return_value.scalars.return_value.first.return_value = self.mock_user_1
+
+        with patch("app.api.notifications.router.SessionLocal", return_value=mock_db), \
+             patch("app.api.notifications.router.get_unread_notification_count", return_value=2):
+            with self.client.websocket_connect("/api/v1/notifications/ws") as ws:
+                ws.send_json({"type": "auth", "token": token})
+                data = ws.receive_json()
+                self.assertEqual(data.get("type"), "INITIAL_SYNC")
+                self.assertEqual(data.get("unread_count"), 2)
+
     # -------------------------------------------------------------------------
     # 2. Unauthenticated Connection Rejected
     # -------------------------------------------------------------------------
     def test_unauthenticated_connection_rejected(self) -> None:
-        """2. Connection attempt without token query param is closed with code 1008."""
+        """2. Connection attempt without valid ticket or auth frame is closed with code 1008."""
         with self.assertRaises(WebSocketDisconnect) as cm:
-            with self.client.websocket_connect("/api/v1/notifications/ws"):
-                pass
+            with self.client.websocket_connect("/api/v1/notifications/ws") as ws:
+                ws.send_json({"type": "ping"})
+                ws.receive_json()
         self.assertEqual(cm.exception.code, 1008)
 
     # -------------------------------------------------------------------------
-    # 3. Invalid JWT Rejected
+    # 3. Invalid Ticket / Forged JWT Rejected
     # -------------------------------------------------------------------------
     def test_invalid_jwt_rejected(self) -> None:
-        """3. Malformed or forged JWT is rejected with code 1008."""
+        """3. Malformed/forged JWT or invalid ticket is rejected with code 1008."""
         with self.assertRaises(WebSocketDisconnect) as cm:
-            with self.client.websocket_connect("/api/v1/notifications/ws?token=invalid.token.here"):
+            with self.client.websocket_connect("/api/v1/notifications/ws?ticket=bogus-ticket"):
                 pass
+        self.assertEqual(cm.exception.code, 1008)
+
+        with self.assertRaises(WebSocketDisconnect) as cm:
+            with self.client.websocket_connect("/api/v1/notifications/ws") as ws:
+                ws.send_json({"type": "auth", "token": "invalid.token.here"})
+                ws.receive_json()
         self.assertEqual(cm.exception.code, 1008)
 
     # -------------------------------------------------------------------------
@@ -134,31 +165,38 @@ class TestPhase47RealTimeNotifications(unittest.TestCase):
         """4. Expired JWT is safely rejected with code 1008 without leaking tokens."""
         expired_token = _create_test_token(self.mock_user_1.email, expires_delta=timedelta(minutes=-10))
         with self.assertRaises(WebSocketDisconnect) as cm:
-            with self.client.websocket_connect(f"/api/v1/notifications/ws?token={expired_token}"):
-                pass
+            with self.client.websocket_connect("/api/v1/notifications/ws") as ws:
+                ws.send_json({"type": "auth", "token": expired_token})
+                ws.receive_json()
         self.assertEqual(cm.exception.code, 1008)
 
     # -------------------------------------------------------------------------
-    # 5. Inactive / Suspended User Rejected
+    # 5. Inactive / Suspended / Pending User Rejected
     # -------------------------------------------------------------------------
     def test_inactive_user_rejected(self) -> None:
-        """5. Inactive or suspended user is rejected with code 1008."""
-        suspended_user = MagicMock(spec=User)
-        suspended_user.id = uuid.uuid4()
-        suspended_user.email = "suspended@college.edu"
-        suspended_user.is_active = False
-        suspended_user.status = AccountStatus.SUSPENDED
+        """5. Inactive, suspended, pending, or invited user is rejected with code 1008."""
+        for bad_status, active_flag in (
+            (AccountStatus.SUSPENDED, False),
+            (AccountStatus.PENDING, True),
+            (AccountStatus.INVITED, True),
+            (AccountStatus.DEACTIVATED, False),
+        ):
+            bad_user = MagicMock(spec=User)
+            bad_user.id = uuid.uuid4()
+            bad_user.email = f"{bad_status.value}@college.edu"
+            bad_user.is_active = active_flag
+            bad_user.status = bad_status
 
-        token = _create_test_token(suspended_user.email)
-        mock_db = MagicMock()
-        mock_db.__enter__.return_value = mock_db
-        mock_db.execute.return_value.scalars.return_value.first.return_value = suspended_user
+            ticket = self._issue_ticket(bad_user.id)
+            mock_db = MagicMock()
+            mock_db.__enter__.return_value = mock_db
+            mock_db.execute.return_value.scalars.return_value.first.return_value = bad_user
 
-        with patch("app.api.notifications.router.SessionLocal", return_value=mock_db):
-            with self.assertRaises(WebSocketDisconnect) as cm:
-                with self.client.websocket_connect(f"/api/v1/notifications/ws?token={token}"):
-                    pass
-            self.assertEqual(cm.exception.code, 1008)
+            with patch("app.api.notifications.router.SessionLocal", return_value=mock_db):
+                with self.assertRaises(WebSocketDisconnect) as cm:
+                    with self.client.websocket_connect(f"/api/v1/notifications/ws?ticket={ticket}"):
+                        pass
+                self.assertEqual(cm.exception.code, 1008)
 
     # -------------------------------------------------------------------------
     # 6. Strict User Isolation
@@ -254,7 +292,7 @@ class TestPhase47RealTimeNotifications(unittest.TestCase):
     # -------------------------------------------------------------------------
     def test_missed_notification_synchronization_on_reconnect(self) -> None:
         """10. On reconnection, INITIAL_SYNC provides accurate unread count from PostgreSQL."""
-        token = _create_test_token(self.mock_user_1.email)
+        ticket = self._issue_ticket(self.mock_user_1.id)
 
         mock_db = MagicMock()
         mock_db.__enter__.return_value = mock_db
@@ -264,7 +302,7 @@ class TestPhase47RealTimeNotifications(unittest.TestCase):
         with patch("app.api.notifications.router.SessionLocal", return_value=mock_db), \
              patch("app.api.notifications.router.get_unread_notification_count", return_value=5):
 
-            with self.client.websocket_connect(f"/api/v1/notifications/ws?token={token}") as ws:
+            with self.client.websocket_connect(f"/api/v1/notifications/ws?ticket={ticket}") as ws:
                 initial_data = ws.receive_json()
                 self.assertEqual(initial_data["type"], "INITIAL_SYNC")
                 self.assertEqual(initial_data["unread_count"], 5)
@@ -328,7 +366,7 @@ class TestPhase47RealTimeNotifications(unittest.TestCase):
     # -------------------------------------------------------------------------
     def test_heartbeat_ping_pong(self) -> None:
         """13. Sending ping receives pong response to maintain connection liveness."""
-        token = _create_test_token(self.mock_user_1.email)
+        ticket = self._issue_ticket(self.mock_user_1.id)
 
         mock_db = MagicMock()
         mock_db.__enter__.return_value = mock_db
@@ -337,7 +375,7 @@ class TestPhase47RealTimeNotifications(unittest.TestCase):
         with patch("app.api.notifications.router.SessionLocal", return_value=mock_db), \
              patch("app.api.notifications.router.get_unread_notification_count", return_value=0):
 
-            with self.client.websocket_connect(f"/api/v1/notifications/ws?token={token}") as ws:
+            with self.client.websocket_connect(f"/api/v1/notifications/ws?ticket={ticket}") as ws:
                 ws.receive_json()  # Consume INITIAL_SYNC
 
                 # Send ping

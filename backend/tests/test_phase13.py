@@ -708,12 +708,17 @@ class TestChromaDBWithOCR(unittest.TestCase):
 
     def _make_store(self):
         from app.ai.vector_store import VectorStore
-        store = VectorStore.__new__(VectorStore)
-        store.client = self.chroma_client
-        store.collection = self.chroma_client.get_or_create_collection(
+        from app.ai.vector_store.chroma_store import ChromaVectorStore
+        chroma_store = ChromaVectorStore.__new__(ChromaVectorStore)
+        chroma_store.persist_directory = None
+        chroma_store.collection_name = self.collection_name
+        chroma_store.client = self.chroma_client
+        chroma_store.collection = self.chroma_client.get_or_create_collection(
             name=self.collection_name,
-            metadata={"description": "ocr test"},
+            metadata={"description": "ocr test", "hnsw:space": "cosine"},
         )
+        store = VectorStore.__new__(VectorStore)
+        store._store = chroma_store
         return store
 
     def test_ocr_chunks_can_be_stored_in_chromadb(self) -> None:

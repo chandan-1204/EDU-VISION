@@ -45,6 +45,24 @@ DEFAULT_APPROVED_DOMAINS: Dict[str, str] = {
 }
 
 
+def _get_approved_domains() -> Dict[str, str]:
+    """Load approved SSO domain->institution_code mappings from settings with defaults."""
+    domains = dict(DEFAULT_APPROVED_DOMAINS)
+    raw = (settings.SSO_APPROVED_DOMAINS or "").strip()
+    if raw:
+        parsed: Dict[str, str] = {}
+        for pair in raw.split(","):
+            if ":" in pair:
+                d, code = pair.split(":", 1)
+                d = d.strip().lower()
+                code = code.strip().upper()
+                if d and code:
+                    parsed[d] = code
+        if parsed:
+            domains = parsed
+    return domains
+
+
 def find_external_identity(
     db: Session,
     issuer: str,
@@ -71,7 +89,7 @@ def resolve_institution_for_email(
         return None
 
     domain = email.split("@")[-1].lower().strip()
-    inst_code = DEFAULT_APPROVED_DOMAINS.get(domain)
+    inst_code = _get_approved_domains().get(domain)
     if not inst_code:
         return None
 

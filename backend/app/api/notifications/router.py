@@ -1,14 +1,19 @@
 """
 app/api/notifications/router.py
 --------------------------------
-Phase 42 — Notifications & Academic Alerts Router.
+Phase 42 & 47 — Notifications & Academic Alerts Router.
 
-Endpoints for user-scoped notification retrieval, unread count polling,
-and read status state transitions.
+Hardened WebSocket authentication:
+  - Preferred: short-lived single-use opaque ticket via POST /notifications/ws-ticket
+    then WS /notifications/ws?ticket=<ticket>
+  - Supported: first-frame JSON auth {"type": "auth", "token": "<jwt>"} (no JWT in URL)
+  - Strictly enforces AccountStatus.ACTIVE (rejects pending/invited/deactivated/suspended)
+  - Legacy ?token=<jwt> disabled unless ALLOW_WS_QUERY_TOKEN=true
 """
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import uuid
@@ -27,7 +32,12 @@ from app.api.notifications.service import (
     mark_all_notifications_as_read,
     mark_notification_as_read,
 )
-from app.api.notifications.ws_manager import notification_ws_manager
+from app.api.notifications.ws_manager import (
+    WS_TICKET_TTL_SECONDS,
+    consume_ws_ticket,
+    create_ws_ticket,
+    notification_ws_manager,
+)
 from app.core.config import settings
 from app.core.roles import AccountStatus
 from app.database.database import SessionLocal, get_db
@@ -61,10 +71,6 @@ def list_notifications(
     current_user: User = Depends(get_current_active_user),
     db: Session = Depends(get_db),
 ) -> List[NotificationItem]:
-    """
-    Retrieve academic alerts and notifications for the current authenticated user.
-    Strictly user-scoped and institution-isolated.
-    """
     return get_user_notifications(
         db=db,
         current_user=current_user,
@@ -85,11 +91,23 @@ def get_unread_count(
     current_user: User = Depends(get_current_active_user),
     db: Session = Depends(get_db),
 ) -> UnreadCountResponse:
-    """
-    Return count of unread notifications for the current authenticated user.
-    """
     count = get_unread_notification_count(db=db, current_user=current_user)
     return UnreadCountResponse(unread_count=count)
+
+
+@router.post(
+    "/ws-ticket",
+    summary="Issue short-lived single-use WebSocket authentication ticket",
+)
+def issue_ws_ticket(
+    current_user: User = Depends(get_current_active_user),
+) -> dict[str, str | int]:
+    """
+    Issue a 30-second single-use opaque ticket so clients never need to place
+    a long-lived JWT in WebSocket URL query parameters.
+    """
+    ticket = create_ws_ticket(current_user.id)
+    return {"ticket": ticket, "expires_in": WS_TICKET_TTL_SECONDS}
 
 
 @router.patch(
@@ -102,10 +120,6 @@ def mark_as_read(
     current_user: User = Depends(get_current_active_user),
     db: Session = Depends(get_db),
 ) -> NotificationItem:
-    """
-    Mark a specific notification as read.
-    Enforces user ownership: cross-user modification is rejected (403/404).
-    """
     return mark_notification_as_read(
         db=db,
         current_user=current_user,
@@ -122,9 +136,6 @@ def mark_all_read(
     current_user: User = Depends(get_current_active_user),
     db: Session = Depends(get_db),
 ) -> MarkAllReadResponse:
-    """
-    Mark all unread notifications for the authenticated user as read.
-    """
     count = mark_all_notifications_as_read(
         db=db,
         current_user=current_user,
@@ -135,86 +146,128 @@ def mark_all_read(
     )
 
 
-# ---------------------------------------------------------------------------
-# Phase 47: Authenticated Real-Time WebSocket Endpoint
-# ---------------------------------------------------------------------------
-
-@router.websocket("/ws")
-async def notifications_websocket(
-    websocket: WebSocket,
-    token: Optional[str] = Query(None),
-) -> None:
-    """
-    Real-time notification WebSocket endpoint for authenticated users.
-
-    Phase 47:
-      - Authenticates via JWT query parameter: `?token=<jwt>`
-      - Strictly enforces user and institution boundary isolation
-      - Dispatches unread counts and new notifications in real-time
-      - Heartbeat / ping-pong handling
-      - Safe disconnect and resource cleanup
-    """
-    if not token:
-        await websocket.close(
-            code=status.WS_1008_POLICY_VIOLATION,
-            reason="Missing authentication token",
-        )
-        return
-
+def _decode_ws_jwt_subject(raw_token: str) -> tuple[Optional[str], Optional[str]]:
+    """Decode JWT token and return (sub, error_reason)."""
     try:
         payload = jwt.decode(
-            token,
+            raw_token,
             settings.SECRET_KEY,
             algorithms=[settings.ALGORITHM],
         )
-        sub: Optional[str] = payload.get("sub")
+        tok_type = payload.get("typ")
+        if tok_type is not None and tok_type != "access":
+            return None, "Invalid token type"
+        sub = payload.get("sub")
         if not sub:
-            await websocket.close(
-                code=status.WS_1008_POLICY_VIOLATION,
-                reason="Invalid token payload",
-            )
-            return
+            return None, "Invalid token payload"
+        return str(sub), None
     except ExpiredSignatureError:
-        await websocket.close(
-            code=status.WS_1008_POLICY_VIOLATION,
-            reason="Token expired",
-        )
-        return
+        return None, "Token expired"
     except JWTError:
-        await websocket.close(
-            code=status.WS_1008_POLICY_VIOLATION,
-            reason="Invalid authentication token",
-        )
-        return
+        return None, "Invalid authentication token"
 
-    # User lookup & authorization with short-lived session
+
+def _load_active_ws_user(sub: str) -> tuple[Optional[uuid.UUID], Optional[str], int]:
+    """Resolve active user strictly enforcing AccountStatus.ACTIVE."""
     with SessionLocal() as db:
         user = None
-        # Standard access tokens store user UUID string in 'sub'
         try:
             user_uuid = uuid.UUID(sub)
             user = db.execute(select(User).where(User.id == user_uuid)).scalars().first()
         except (ValueError, AttributeError):
-            pass
+            user = None
 
-        # Fallback for tokens storing email in 'sub'
         if not user:
-            user = db.execute(select(User).where(User.email == sub)).scalars().first()
+            return None, None, 0
 
-        if not user or not user.is_active or user.status == AccountStatus.SUSPENDED:
-            await websocket.close(
-                code=status.WS_1008_POLICY_VIOLATION,
-                reason="User unauthorized or inactive",
-            )
-            return
-        user_id = user.id
+        user_status = user.status.value if hasattr(user.status, "value") else str(user.status)
+        if not user.is_active or user_status != AccountStatus.ACTIVE.value:
+            return None, None, 0
+
         college_id = str(user.college_id) if user.college_id else None
         unread_count = get_unread_notification_count(db=db, current_user=user)
+        return user.id, college_id, unread_count
 
-    # Register WebSocket with connection manager
-    await notification_ws_manager.connect(websocket, user_id)
 
-    # Dispatch initial sync event
+@router.websocket("/ws")
+async def notifications_websocket(
+    websocket: WebSocket,
+    ticket: Optional[str] = Query(None),
+    token: Optional[str] = Query(None),
+) -> None:
+    """
+    Real-time notification WebSocket endpoint.
+    Preferred authentication: `?ticket=<single-use-opaque-ticket>` from POST /notifications/ws-ticket.
+    Alternative authentication: connect without query token, send `{"type":"auth","token":"<jwt>"}` as first frame.
+    """
+    sub: Optional[str] = None
+    accepted_early = False
+
+    if ticket:
+        sub = consume_ws_ticket(ticket)
+        if not sub:
+            await websocket.close(
+                code=status.WS_1008_POLICY_VIOLATION,
+                reason="Invalid or expired WebSocket ticket",
+            )
+            return
+    elif token and settings.ALLOW_WS_QUERY_TOKEN and not settings.is_production:
+        sub, err = _decode_ws_jwt_subject(token)
+        if err or not sub:
+            await websocket.close(
+                code=status.WS_1008_POLICY_VIOLATION,
+                reason=err or "Invalid authentication token",
+            )
+            return
+    elif token:
+        await websocket.close(
+            code=status.WS_1008_POLICY_VIOLATION,
+            reason="Query-string JWT authentication is disabled; use /notifications/ws-ticket",
+        )
+        return
+    else:
+        # Support secure first-frame authentication (never logs token in URLs)
+        await websocket.accept()
+        accepted_early = True
+        try:
+            raw_auth = await asyncio.wait_for(websocket.receive_text(), timeout=5.0)
+            auth_msg = json.loads(raw_auth)
+            if not isinstance(auth_msg, dict) or auth_msg.get("type") != "auth" or not auth_msg.get("token"):
+                await websocket.close(
+                    code=status.WS_1008_POLICY_VIOLATION,
+                    reason="Missing authentication credentials",
+                )
+                return
+            sub, err = _decode_ws_jwt_subject(str(auth_msg["token"]))
+            if err or not sub:
+                await websocket.close(
+                    code=status.WS_1008_POLICY_VIOLATION,
+                    reason=err or "Invalid authentication token",
+                )
+                return
+        except (asyncio.TimeoutError, json.JSONDecodeError, WebSocketDisconnect, Exception):
+            await websocket.close(
+                code=status.WS_1008_POLICY_VIOLATION,
+                reason="Authentication timeout or invalid frame",
+            )
+            return
+
+    user_id, college_id, unread_count = _load_active_ws_user(sub)
+    if user_id is None:
+        await websocket.close(
+            code=status.WS_1008_POLICY_VIOLATION,
+            reason="User unauthorized or inactive",
+        )
+        return
+
+    if accepted_early:
+        lock = notification_ws_manager._get_lock()
+        async with lock:
+            notification_ws_manager._connections.setdefault(user_id, set()).add(websocket)
+        notification_ws_manager.set_loop(asyncio.get_running_loop())
+    else:
+        await notification_ws_manager.connect(websocket, user_id)
+
     try:
         await websocket.send_json({
             "type": "INITIAL_SYNC",
@@ -227,13 +280,12 @@ async def notifications_websocket(
         await notification_ws_manager.disconnect(websocket, user_id)
         return
 
-    # Message & keep-alive loop
     try:
         while True:
             data = await websocket.receive_text()
             try:
                 msg = json.loads(data)
-                msg_type = msg.get("type", "").lower()
+                msg_type = str(msg.get("type", "")).lower()
                 if msg_type == "ping":
                     await websocket.send_json({
                         "type": "pong",
@@ -249,7 +301,7 @@ async def notifications_websocket(
                         ).scalar() or 0
                     await websocket.send_json({
                         "type": "UNREAD_COUNT_SYNC",
-                        "unread_count": count,
+                        "unread_count": int(count),
                     })
             except json.JSONDecodeError:
                 if data.strip().lower() == "ping":
@@ -257,6 +309,5 @@ async def notifications_websocket(
     except WebSocketDisconnect:
         await notification_ws_manager.disconnect(websocket, user_id)
     except Exception as exc:
-        logger.debug("WebSocket error for user %s: %s", user_id, exc)
+        logger.debug("WebSocket error for user %s: %s", user_id, type(exc).__name__)
         await notification_ws_manager.disconnect(websocket, user_id)
-

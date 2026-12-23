@@ -15,20 +15,29 @@ from app.api.auth.service import (
     resend_account_otp,
     verify_account_otp,
 )
+from app.api.auth.password_reset_service import (
+    consume_token_and_set_password,
+    request_password_reset,
+)
 from app.core.rate_limit import (
     auth_rate_limiter,
     otp_rate_limiter,
+    password_reset_rate_limiter,
     register_rate_limiter,
     resend_otp_rate_limiter,
 )
+from app.core.roles import UserRole
 from app.core.security import hash_password, verify_password
 from app.database.database import get_db
 from app.database.models.user import User
 from app.database.schemas.auth import (
+    ForgotPasswordRequest,
     LoginRequest,
+    MessageResponse,
     OTPResponse,
     RegisterRequest,
     ResendOTPRequest,
+    ResetPasswordRequest,
     TokenResponse,
     VerifyOTPRequest,
 )
@@ -210,8 +219,12 @@ def update_current_profile(
     if payload.phone_number is not None:
         current_user.phone_number = payload.phone_number.strip() or None
 
-    # If student, update student_profile attributes if supplied
-    if current_user.student_profile is not None:
+    # Curricular access-control fields (branch, semester, section) determine document
+    # permissions and can only be modified by administrators/super-admins — not students.
+    if current_user.student_profile is not None and current_user.role in (
+        UserRole.ADMIN,
+        UserRole.SUPER_ADMIN,
+    ):
         sp = current_user.student_profile
         if payload.semester is not None:
             sp.semester = payload.semester
@@ -219,6 +232,15 @@ def update_current_profile(
             sp.section = payload.section.strip().upper() or None
         if payload.branch is not None:
             sp.branch = payload.branch.strip() or None
+    elif current_user.student_profile is not None and (
+        payload.semester is not None
+        or payload.section is not None
+        or payload.branch is not None
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Academic placement fields (branch, semester, section) are managed by your institution administrator.",
+        )
 
     db.add(current_user)
     db.commit()
@@ -253,9 +275,118 @@ def change_account_password(
 
 
 # ---------------------------------------------------------------------
+# Forgot / Reset / Onboarding Set-Password Flows
+# ---------------------------------------------------------------------
+
+
+@router.post(
+    "/forgot-password",
+    response_model=MessageResponse,
+    summary="Request password reset link",
+    dependencies=[Depends(password_reset_rate_limiter)],
+)
+def forgot_password(
+    payload: ForgotPasswordRequest,
+    db: Session = Depends(get_db),
+):
+    """
+    Send a single-use expiring password reset link if an eligible account exists.
+    Always returns the same generic response to prevent account enumeration.
+    """
+    request_password_reset(db, payload.email)
+    return MessageResponse(
+        message="If an account exists for this email, a password reset link has been sent."
+    )
+
+
+@router.post(
+    "/reset-password",
+    response_model=MessageResponse,
+    summary="Reset password or complete provisioned account onboarding",
+    dependencies=[Depends(password_reset_rate_limiter)],
+)
+def reset_password(
+    payload: ResetPasswordRequest,
+    db: Session = Depends(get_db),
+):
+    """
+    Validate and consume a single-use reset/onboarding token and set a new password.
+    """
+    consume_token_and_set_password(
+        db=db,
+        raw_token=payload.token,
+        new_password=payload.password,
+    )
+    return MessageResponse(message="Password has been set successfully. You may now sign in.")
+
+
+@router.post(
+    "/request-deactivation",
+    response_model=MessageResponse,
+    summary="Submit an account deactivation request to institution administrators",
+)
+def request_account_deactivation(
+    current_user: User = Depends(get_current_active_user),
+    db: Session = Depends(get_db),
+):
+    """
+    Create a real persistent notification for the user's institution administrator(s)
+    (or super admins if unaffiliated) requesting review for account deactivation.
+    """
+    from sqlalchemy import select
+    from app.api.notifications.service import create_notification_if_unique
+    from app.database.schemas.notification import NotificationSeverity, NotificationType
+
+    if current_user.college_id is not None:
+        admins = list(
+            db.execute(
+                select(User).where(
+                    User.college_id == current_user.college_id,
+                    User.role == UserRole.ADMIN,
+                    User.is_active == True,  # noqa: E712
+                )
+            ).scalars().all()
+        )
+    else:
+        admins = list(
+            db.execute(
+                select(User).where(
+                    User.role == UserRole.SUPER_ADMIN,
+                    User.is_active == True,  # noqa: E712
+                )
+            ).scalars().all()
+        )
+
+    for admin in admins:
+        create_notification_if_unique(
+            db=db,
+            user_id=admin.id,
+            college_id=current_user.college_id,
+            notification_type=NotificationType.ACADEMIC_REMINDER.value,
+            title=f"Account deactivation request: {current_user.full_name}",
+            message=(
+                f"User {current_user.full_name} ({current_user.email}) has requested "
+                f"review for account deactivation."
+            ),
+            severity=NotificationSeverity.MEDIUM.value,
+            related_student_id=current_user.id if current_user.role == UserRole.STUDENT else None,
+        )
+
+    if not admins:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="No active institution administrator was found to receive your request.",
+        )
+
+    return MessageResponse(
+        message="Deactivation request recorded and sent to your institution administrator."
+    )
+
+
+# ---------------------------------------------------------------------
 # Phase 51: Enterprise SSO Sub-Router (/auth/sso/...)
 # ---------------------------------------------------------------------
 from app.api.auth.sso.router import router as sso_router  # noqa: E402
 
 router.include_router(sso_router)
-
+

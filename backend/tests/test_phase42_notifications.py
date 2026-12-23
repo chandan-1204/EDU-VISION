@@ -394,7 +394,11 @@ class TestPhase42Notifications(unittest.TestCase):
 
         self.mock_db.execute.side_effect = _mock_exec
 
-        generate_teacher_alerts(self.mock_db, self.teacher_a)
+        with patch(
+            "app.api.academic.assignment_service.get_teacher_assigned_student_ids",
+            return_value={self.student_a1.id},
+        ):
+            generate_teacher_alerts(self.mock_db, self.teacher_a)
 
         for n in created_notifs:
             self.assertEqual(n.user_id, self.teacher_a.id)
@@ -593,7 +597,7 @@ class TestPhase42Notifications(unittest.TestCase):
         mock_gap.explanation = "Sub-problem decomposition needs practice."
 
         mock_gaps_resp = MagicMock()
-        mock_gaps_resp.detected_gaps = [mock_gap]
+        mock_gaps_resp.gaps = [mock_gap]
 
         with patch("app.api.students.gap_service.detect_learning_gaps", return_value=mock_gaps_resp):
             generate_student_alerts(self.mock_db, self.student_a1)
@@ -684,7 +688,11 @@ class TestPhase42Notifications(unittest.TestCase):
 
         self.mock_db.execute.side_effect = _mock_exec
 
-        generate_teacher_alerts(self.mock_db, self.teacher_a)
+        with patch(
+            "app.api.academic.assignment_service.get_teacher_assigned_student_ids",
+            return_value={self.student_a1.id},
+        ):
+            generate_teacher_alerts(self.mock_db, self.teacher_a)
 
         inv_notifs = [n for n in created if n.notification_type == NotificationType.INTERVENTION.value]
         self.assertTrue(len(inv_notifs) >= 1)

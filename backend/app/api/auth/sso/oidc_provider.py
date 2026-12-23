@@ -86,8 +86,11 @@ class OIDCIdentityProvider(IdentityProvider):
 
         discovery_url = f"{self.issuer_url}/.well-known/openid-configuration"
         try:
-            client = self._get_client()
-            resp = client.get(discovery_url)
+            if self._http_client is not None:
+                resp = self._http_client.get(discovery_url)
+            else:
+                with httpx.Client(timeout=10.0) as client:
+                    resp = client.get(discovery_url)
             if resp.status_code == 200:
                 doc = resp.json()
                 self._authorization_endpoint = self._authorization_endpoint or doc.get("authorization_endpoint")
@@ -164,12 +167,19 @@ class OIDCIdentityProvider(IdentityProvider):
             data["code_verifier"] = code_verifier
 
         try:
-            client = self._get_client()
-            resp = client.post(
-                self.token_endpoint,
-                data=data,
-                headers={"Accept": "application/json"},
-            )
+            if self._http_client is not None:
+                resp = self._http_client.post(
+                    self.token_endpoint,
+                    data=data,
+                    headers={"Accept": "application/json"},
+                )
+            else:
+                with httpx.Client(timeout=10.0) as client:
+                    resp = client.post(
+                        self.token_endpoint,
+                        data=data,
+                        headers={"Accept": "application/json"},
+                    )
         except Exception as exc:
             logger.error("Token exchange network error for provider %s: %s", self.provider_id, exc)
             raise HTTPException(
@@ -205,8 +215,11 @@ class OIDCIdentityProvider(IdentityProvider):
             return self._jwks_cache
 
         try:
-            client = self._get_client()
-            resp = client.get(self.jwks_uri)
+            if self._http_client is not None:
+                resp = self._http_client.get(self.jwks_uri)
+            else:
+                with httpx.Client(timeout=10.0) as client:
+                    resp = client.get(self.jwks_uri)
             if resp.status_code == 200:
                 self._jwks_cache = resp.json()
                 self._jwks_cache_time = now
@@ -259,15 +272,26 @@ class OIDCIdentityProvider(IdentityProvider):
             # Fall back to first matching key if single key or algorithm match
             key_to_use = keys_list[0]
 
-        # 3. Cryptographic decode and verification
-        # If symmetric secret was passed for testing or provider uses HS256:
-        verification_key = key_to_use if key_to_use else self.client_secret
+        # Strict cryptographic decode and verification — NEVER trust header 'alg'
+        # or fall back to client_secret for asymmetric OIDC ID tokens.
+        allowed_algs = ["RS256"]
+        if alg not in allowed_algs:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Unsupported ID token signing algorithm.",
+            )
+
+        if key_to_use is None:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Unable to verify ID token signature: no matching JWKS key found.",
+            )
 
         try:
             claims = jwt.decode(
                 id_token,
-                verification_key,
-                algorithms=[alg] if alg else ["RS256", "HS256"],
+                key_to_use,
+                algorithms=allowed_algs,
                 audience=self.client_id,
                 issuer=self.issuer_url,
                 options={

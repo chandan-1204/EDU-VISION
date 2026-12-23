@@ -296,15 +296,16 @@ export default function ChatbotPage({ onNav }: { onNav: NavFn }) {
       if (err?.message === '__401__' || err?.message === '__403__') {
         fallbackText = 'Your session has expired. Please re-login to access the AI Academic Companion.'
       }
-      setMsgs(prev => [
-        ...prev,
-        {
-          id: Date.now() + 1,
-          role: 'ai',
-          text: fallbackText,
-          time: aiTime,
-        },
-      ])
+      const errAiMsg: Msg = {
+        id: Date.now() + 1,
+        role: 'ai',
+        text: fallbackText,
+        time: aiTime,
+      }
+      setMsgs(prev => [...prev, errAiMsg])
+      setSessions(prev =>
+        prev.map(s => s.id === currentSessionId ? { ...s, msgs: [...updatedMsgs, errAiMsg] } : s)
+      )
     } finally {
       setTyping(false)
     }

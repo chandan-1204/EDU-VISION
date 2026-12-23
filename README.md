@@ -28,13 +28,14 @@ EDU-VISION is a full-stack academic intelligence platform that transforms raw st
 
 | Layer | Technology |
 |-------|-----------|
-| Frontend | React 18, TypeScript, Vite |
-| Backend | Python 3.13, FastAPI, SQLAlchemy 2.x, Pydantic v2 |
-| Database | PostgreSQL (Relational Source of Truth) |
-| Caching & Pub/Sub | Redis (Distributed Rate Limiting & Real-Time Events) |
-| Vector Store | ChromaDB |
-| Authentication | JWT (HS256), OTP verification, WebSocket Token Auth |
-| AI/ML | LLM integration, text embedding, OCR |
+| Frontend | React 19, TypeScript 5.7, Vite 8, React Router 7, Tailwind CSS 4, Capacitor Android |
+| Backend | Python 3.13, FastAPI, SQLAlchemy 2.x, Pydantic v2, Alembic |
+| Database | PostgreSQL / Neon PostgreSQL (pgvector) |
+| Caching & Pub/Sub | Redis (Distributed Rate Limiting & WebSocket Pub/Sub) |
+| Vector Store | ChromaDB (dev/default) & pgvector (PostgreSQL production option) |
+| Authentication | JWT (HS256 with `jti`/`typ`/`iss`), HMAC-hashed OTP, Enterprise OIDC SSO, Single-Use WS Tickets |
+| AI/ML | Google Gemini (`google-genai`), Ollama fallback, Sentence Transformers, OCR |
+| i18n | English (`en`) and Kannada (`kn`) via `i18next` / `react-i18next` |
 
 ## Architecture
 
@@ -80,12 +81,21 @@ python -m venv .venv
 source .venv/bin/activate  # Linux/Mac
 # .venv\Scripts\activate   # Windows
 
-# Install dependencies
+# Install runtime dependencies (UTF-8 encoded)
 pip install -r requirements.txt
 
-# Configure environment
-cp ../.env.example .env
-# Edit .env with your database credentials and secret key
+# Optional: install dev/test tooling (pytest, ruff, mypy)
+pip install -r requirements-dev.txt
+
+# Optional: install AI/LLM extras (google-genai, sentence-transformers, etc.)
+pip install -r requirements-ai.txt
+
+# Configure environment (copy backend/.env.example — never commit .env!)
+cp .env.example .env
+# Edit .env with your own database URL, generated SECRET_KEY, SMTP, and API keys
+
+# Optional development seeding (opt-in ONLY; never runs in staging/production)
+# Set ENVIRONMENT=development, AUTO_SEED=true, SEED_ADMIN_PASSWORD, SEED_SUPER_ADMIN_PASSWORD
 
 # Run database migrations
 python -m alembic upgrade head
@@ -106,7 +116,7 @@ npm install
 npm run dev
 ```
 
-The frontend development server runs at `http://localhost:5173` by default.
+The frontend development server runs at `http://localhost:8443` by default (using `package-lock.json` as the authoritative lockfile for CI/production builds).
 
 ## Environment Configuration
 
@@ -154,22 +164,19 @@ python -m alembic heads
 
 ## Security Considerations
 
-- **Never commit** `.env` files to version control
+- **Never commit** `.env` files to version control.
+- **Credential Rotation Notice**: Previous repository history contained exposed database and SMTP credentials in `backend/.env.example`. Although current templates use placeholders only, rotate those credentials externally and follow the history-cleanup procedure in `docs/EDU_VISION_FINAL_ENGINEERING_REPORT.md` before any public deployment.
 - **Generate strong** `SECRET_KEY` for production: `python -c "import secrets; print(secrets.token_hex(32))"`
-- **Restrict CORS** origins in production (no wildcard with credentials)
-- **Rate limiting** is enabled by default on authentication and heavy endpoints
-- **Security headers** are applied to all responses
-- **Error masking** prevents internal details from leaking in 500 responses
-- **Health probes** at `GET /health` (liveness) and `GET /ready` (readiness)
+- **Public registration** strictly permits `student` and `teacher` roles; both require OTP verification and administrator approval. `admin`/`super_admin` accounts must be provisioned by administrators.
+- **Account onboarding & password reset** use single-use HMAC-hashed expiring tokens (`/auth/forgot-password`, `/auth/reset-password`).
+- **Uploaded files** are never served from an unauthenticated `/uploads` static mount; downloads go through authenticated ACL checks or verified short-lived HMAC signed URLs (`/api/v1/documents/content`).
+- **WebSocket notifications** use single-use opaque tickets (`POST /api/v1/notifications/ws-ticket`) or first-frame auth — never long-lived JWTs in URL query strings by default.
+- **Restrict CORS** origins in production (no wildcard with credentials; `ALLOW_LAN_CORS_DEV=false`).
+- **Security headers** (`CSP`, `Permissions-Policy`, `X-Content-Type-Options`, `X-Frame-Options`, `HSTS` in prod) are applied to all responses.
+- **Health probes** at `GET /health` (liveness) and `GET /ready` (readiness).
 
-See [`docs/LIMITATIONS.md`](docs/LIMITATIONS.md) for known limitations.
+See [`docs/LIMITATIONS.md`](docs/LIMITATIONS.md) for known limitations and [`docs/EDU_VISION_FINAL_ENGINEERING_REPORT.md`](docs/EDU_VISION_FINAL_ENGINEERING_REPORT.md) for the complete audit and remediation report.
 
 ## Project Status
 
-✅ **Phase 48 Complete** — Advanced Analytics & Intervention Evidence.
-
-All major pipeline stages implemented, hardened, and verified:
-- Authentication → RBAC → Documents → RAG → Student Intelligence → Teacher Intelligence → Admin → Analytics → Security
-- **Phase 46**: Redis-backed distributed sliding-window rate limiting with TTL and automatic fallback.
-- **Phase 47**: Authenticated real-time WebSocket notifications with PostgreSQL as persistent source of truth.
-- **Phase 48**: Deterministic analytics data quality tiers, longitudinal progression trends, evidence-aware interventions, and non-causal safeguards.
+Hardened through **Phase 54** (Full-Stack Engineering Audit & Security Remediation). CI workflow configured at `.github/workflows/ci.yml`.

@@ -17,8 +17,10 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import BinaryIO, Iterator, Optional
+from urllib.parse import quote
 
 from app.core.config import settings
+from app.core.security import derive_signing_key
 from app.core.storage.base import FileStorage, StorageObjectMetadata
 from app.core.storage.keys import is_safe_storage_key
 
@@ -147,7 +149,7 @@ class LocalFileStorage(FileStorage):
 
     def delete_prefix(self, prefix: str) -> int:
         clean_prefix = prefix.lstrip("/\\ ").strip()
-        if not clean_prefix:
+        if not clean_prefix or not is_safe_storage_key(clean_prefix.rstrip("/")):
             return 0
 
         target_dir = (self.root_path / clean_prefix).resolve()
@@ -199,13 +201,32 @@ class LocalFileStorage(FileStorage):
         expires_in_seconds: int = 3600,
     ) -> str:
         """
-        Generate short-lived HMAC signed URL for local development/test serving.
+        Generate short-lived HMAC signed URL backed by GET /api/v1/documents/content.
+        Uses a domain-separated key derived from SECRET_KEY (not raw JWT secret).
         """
         clean_key = key.lstrip("/\\ ").strip()
-        expires_at = int(time.time()) + expires_in_seconds
+        if not is_safe_storage_key(clean_key):
+            raise ValueError(f"Insecure or invalid storage key: '{key}'")
+        expires_at = int(time.time()) + max(1, int(expires_in_seconds))
+        signing_key = derive_signing_key(settings.SECRET_KEY, "signed-url")
         payload = f"{clean_key}:{expires_at}".encode("utf-8")
-        sig = hmac.new(settings.SECRET_KEY.encode("utf-8"), payload, hashlib.sha256).hexdigest()
-        return f"{settings.API_V1_PREFIX}/documents/content?key={clean_key}&expires={expires_at}&sig={sig}"
+        sig = hmac.new(signing_key, payload, hashlib.sha256).hexdigest()
+        return (
+            f"{settings.API_V1_PREFIX}/documents/content"
+            f"?key={quote(clean_key, safe='/')}&expires={expires_at}&sig={sig}"
+        )
+
+    @staticmethod
+    def verify_signed_url(key: str, expires: int, sig: str) -> bool:
+        """Constant-time verification of a local signed URL signature and expiration."""
+        if not key or not sig or not is_safe_storage_key(key):
+            return False
+        if int(time.time()) > int(expires):
+            return False
+        signing_key = derive_signing_key(settings.SECRET_KEY, "signed-url")
+        payload = f"{key}:{int(expires)}".encode("utf-8")
+        expected = hmac.new(signing_key, payload, hashlib.sha256).hexdigest()
+        return hmac.compare_digest(expected, sig.strip())
 
     def copy(self, source_key: str, destination_key: str) -> StorageObjectMetadata:
         src = self._resolve_safe_path(source_key)

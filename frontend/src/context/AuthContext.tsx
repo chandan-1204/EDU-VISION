@@ -26,6 +26,7 @@ import {
   useState,
 } from 'react'
 import { notificationWs } from '../services/notificationWs'
+import { getApiBaseUrl } from '../services/api'
 
 // ---------------------------------------------------------------------------
 // Types
@@ -38,6 +39,7 @@ export interface UserProfile {
   role: 'student' | 'teacher' | 'admin' | 'super_admin'
   is_active: boolean
   is_verified: boolean
+  phone_number?: string | null
   college_id?: string | null
   college_code?: string | null
   college_name?: string | null
@@ -91,8 +93,6 @@ export function AuthProvider({
   const [user, setUser] = useState<UserProfile | null>(null)
   const [loading, setLoading] = useState<boolean>(!!sessionStorage.getItem(TOKEN_KEY))
 
-  const BASE_URL = (import.meta as any).env?.VITE_API_URL ?? 'http://localhost:8000/api/v1'
-
   // ── Logout ────────────────────────────────────────────────────────────────
   const logout = useCallback(() => {
     notificationWs.disconnect()
@@ -108,7 +108,8 @@ export function AuthProvider({
   const fetchMe = useCallback(
     async (jwt: string): Promise<UserProfile | null> => {
       try {
-        const res = await fetch(`${BASE_URL}/auth/me`, {
+        const baseUrl = getApiBaseUrl()
+        const res = await fetch(`${baseUrl}/auth/me`, {
           headers: { Authorization: `Bearer ${jwt}` },
         })
         if (res.status === 401 || res.status === 403) {
@@ -128,10 +129,10 @@ export function AuthProvider({
         setLoading(false)
       }
     },
-    [BASE_URL, logout],
+    [logout],
   )
 
-  // ── Restore session on mount ──────────────────────────────────────────────
+  // ── Restore session on mount & handle global 401 expiration events ────────
   useEffect(() => {
     if (token) {
       fetchMe(token)
@@ -140,10 +141,17 @@ export function AuthProvider({
     }
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
+  useEffect(() => {
+    const handleUnauthorized = () => logout()
+    window.addEventListener('edu-vision:unauthorized', handleUnauthorized)
+    return () => window.removeEventListener('edu-vision:unauthorized', handleUnauthorized)
+  }, [logout])
+
   // ── Login ─────────────────────────────────────────────────────────────────
   const login = useCallback(
     async (email: string, password: string): Promise<UserProfile | null> => {
-      const res = await fetch(`${BASE_URL}/auth/login`, {
+      const baseUrl = getApiBaseUrl()
+      const res = await fetch(`${baseUrl}/auth/login`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email, password }),
@@ -175,7 +183,7 @@ export function AuthProvider({
       // Fetch profile immediately so user is available before navigation
       return await fetchMe(jwt)
     },
-    [BASE_URL, fetchMe],
+    [fetchMe],
   )
 
   // ── Login with Token (SSO / OAuth Callback) ───────────────────────────────

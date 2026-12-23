@@ -308,34 +308,44 @@ class TestMultiCollegeInstitutionIsolation(unittest.TestCase):
     # =========================================================================
     # Requirement 5: Teacher SZ can access Student SZ-A in same college
     # =========================================================================
+    @patch("app.api.student.router.get_teacher_assigned_student_ids")
     @patch("app.api.student.router.list_students_by_college")
     @patch("app.api.student.router.get_student_by_user_id")
     def test_5_teacher_access_student_in_same_college(
-        self, mock_get_student: MagicMock, mock_list_students: MagicMock
+        self,
+        mock_get_student: MagicMock,
+        mock_list_students: MagicMock,
+        mock_assigned_ids: MagicMock,
     ) -> None:
         """
-        Teacher SZ can access Student SZ-A from College SZ and list students in College SZ.
+        Teacher SZ can access assigned Student SZ-A from College SZ and list assigned students.
         """
         app.dependency_overrides[get_current_active_user] = lambda: self.teacher_sz
         app.dependency_overrides[require_teacher] = lambda: self.teacher_sz
         app.dependency_overrides[get_db] = lambda: self.mock_db
 
+        mock_assigned_ids.return_value = {self.student_sz_a_id, self.student_sz_b_id}
         mock_get_student.return_value = self.student_sz_a
-        mock_list_students.return_value = [self.student_sz_a, self.student_sz_b]
+        self.mock_db.execute.return_value.scalars.return_value.all.return_value = [
+            self.student_sz_a,
+            self.student_sz_b,
+        ]
 
-        # 1. Access Student SZ-A
+        # 1. Access assigned Student SZ-A
         resp = self.client.get(f"/api/v1/students/{self.student_sz_a_id}")
         self.assertEqual(resp.status_code, 200)
         data = resp.json()
         self.assertEqual(data["usn"], "12SZ23CI002")
         self.assertEqual(data["college_code"], "SZ")
 
-        # 2. List College SZ students
+        # 2. List assigned College SZ students (SQL filters by college_id AND assigned IDs)
         resp_list = self.client.get("/api/v1/students")
         self.assertEqual(resp_list.status_code, 200)
         students = resp_list.json()
         self.assertEqual(len(students), 2)
-        mock_list_students.assert_called_once_with(self.mock_db, self.college_sz_id)
+        sql_text = str(self.mock_db.execute.call_args[0][0]).lower()
+        self.assertIn("college_id", sql_text)
+        self.assertIn("users.id in", sql_text)
 
     # =========================================================================
     # Requirement 6: Teacher SZ cannot access Student XX-C from College XX

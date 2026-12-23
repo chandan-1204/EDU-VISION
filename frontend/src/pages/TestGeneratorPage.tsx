@@ -300,7 +300,7 @@ export default function TestGeneratorPage({ onNav }: { onNav: NavFn }) {
               {role === 'teacher'
                 ? `Author VTU Scheme-compliant question papers with Bloom's Taxonomy (L1–L4) and Course Outcome mapping for ${user?.branch || 'Computer Science'}.`
                 : role === 'admin' || role === 'super_admin'
-                ? `Standardize institutional question papers across departments and validate Outcome-Based Education (OBE) rubrics for ${user?.college_name || 'Sampoorna Institute (SZ)'}.`
+                ? `Standardize institutional question papers across departments and validate Outcome-Based Education (OBE) rubrics for ${user?.college_name || 'your institution'}.`
                 : `Generate personalized practice questions from your semester subjects (${user?.branch || 'CSE'} - Semester ${user?.semester || 4}).`}
             </div>
           </div>
@@ -363,7 +363,7 @@ export default function TestGeneratorPage({ onNav }: { onNav: NavFn }) {
             </div>
 
             {/* Question Count */}
-            <div style={{ marginBottom: 20 }}>
+            <div style={{ marginBottom: 16 }}>
               <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: '#475569', marginBottom: 6 }}>Total Questions</label>
               <div style={{ display: 'flex', gap: 8 }}>
                 {[3, 5, 10].map(cnt => (
@@ -384,6 +384,60 @@ export default function TestGeneratorPage({ onNav }: { onNav: NavFn }) {
                 ))}
               </div>
             </div>
+
+            {/* Exam Timer Configuration (Student Practice & CIE) */}
+            {role === 'student' && (
+              <div style={{ marginBottom: 20 }}>
+                <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 12, fontWeight: 600, color: '#475569', marginBottom: 6 }}>
+                  <span>⏱️ Exam Timer</span>
+                  <span style={{ color: timerDurationMin > 0 ? '#4f46e5' : '#64748b', fontWeight: 700, fontSize: 11.5 }}>
+                    {timerDurationMin > 0 ? `${timerDurationMin} Minutes` : 'Untimed Practice'}
+                  </span>
+                </label>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 6 }}>
+                  {[15, 30, 45, 60].map(mins => (
+                    <button
+                      key={mins}
+                      type="button"
+                      onClick={() => {
+                        setTimerDurationMin(mins)
+                        if (!submitted && generatedQuestions.length === 0) {
+                          setTimeRemaining(mins * 60)
+                        }
+                      }}
+                      style={{
+                        padding: '7px 4px', borderRadius: 8,
+                        border: timerDurationMin === mins ? '2px solid #6366f1' : '1px solid #e2e8f0',
+                        background: timerDurationMin === mins ? '#eff6ff' : '#f8fafc',
+                        color: timerDurationMin === mins ? '#1d4ed8' : '#475569',
+                        fontWeight: 700, fontSize: 11.5, cursor: 'pointer', textAlign: 'center',
+                      }}
+                    >
+                      {mins}m
+                    </button>
+                  ))}
+                </div>
+                <div style={{ marginTop: 6, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setTimerDurationMin(0)
+                      setTimeRemaining(0)
+                    }}
+                    style={{
+                      background: 'none', border: 'none', padding: 0,
+                      color: timerDurationMin === 0 ? '#6366f1' : '#94a3b8',
+                      fontSize: 11, fontWeight: 600, cursor: 'pointer', textDecoration: timerDurationMin === 0 ? 'underline' : 'none',
+                    }}
+                  >
+                    {timerDurationMin === 0 ? '✓ Untimed mode active' : 'Switch to untimed mode'}
+                  </button>
+                  {timerDurationMin > 0 && (
+                    <span style={{ fontSize: 10.5, color: '#94a3b8' }}>Auto-submits at 00:00</span>
+                  )}
+                </div>
+              </div>
+            )}
 
             <button
               onClick={handleGenerate}
@@ -466,6 +520,159 @@ export default function TestGeneratorPage({ onNav }: { onNav: NavFn }) {
                   </div>
                 </div>
 
+                {/* ── Student Live Exam Timer Header Bar ── */}
+                {role === 'student' && timerDurationMin > 0 && !submitted && (
+                  <div
+                    style={{
+                      marginBottom: 20,
+                      padding: '16px 20px',
+                      borderRadius: 16,
+                      background: timeRemaining <= 300
+                        ? 'linear-gradient(135deg, rgba(254,242,242,0.96), rgba(254,226,226,0.92))'
+                        : timerPaused
+                        ? 'linear-gradient(135deg, rgba(254,249,195,0.95), rgba(254,243,199,0.9))'
+                        : 'linear-gradient(135deg, #0f172a 0%, #1e1b4b 60%, #0c4a6e 100%)',
+                      border: timeRemaining <= 300
+                        ? '1.5px solid #f87171'
+                        : timerPaused
+                        ? '1.5px solid #facc15'
+                        : '1px solid rgba(255,255,255,0.12)',
+                      color: timeRemaining <= 300 ? '#991b1b' : timerPaused ? '#854d0e' : '#ffffff',
+                      boxShadow: timeRemaining <= 300
+                        ? '0 6px 20px rgba(239,68,68,0.15)'
+                        : '0 8px 24px rgba(15,23,42,0.18)',
+                      transition: 'all 0.3s ease',
+                    }}
+                  >
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12 }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
+                        <div
+                          style={{
+                            width: 44,
+                            height: 44,
+                            borderRadius: 12,
+                            background: timeRemaining <= 300
+                              ? 'rgba(239,68,68,0.15)'
+                              : timerPaused
+                              ? 'rgba(234,179,8,0.2)'
+                              : 'rgba(255,255,255,0.12)',
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            fontSize: 22,
+                          }}
+                        >
+                          {timeRemaining <= 300 ? '🔥' : timerPaused ? '⏸️' : '⏱️'}
+                        </div>
+                        <div>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                            <span
+                              style={{
+                                fontSize: 24,
+                                fontWeight: 900,
+                                fontFamily: 'JetBrains Mono, Menlo, monospace',
+                                letterSpacing: '0.5px',
+                                color: timeRemaining <= 300
+                                  ? '#dc2626'
+                                  : timerPaused
+                                  ? '#b45309'
+                                  : '#38bdf8',
+                              }}
+                            >
+                              {formatTime(timeRemaining)}
+                            </span>
+                            <span
+                              style={{
+                                padding: '2px 8px',
+                                borderRadius: 6,
+                                fontSize: 11,
+                                fontWeight: 700,
+                                background: timeRemaining <= 300
+                                  ? '#fee2e2'
+                                  : timerPaused
+                                  ? '#fef3c7'
+                                  : 'rgba(56,189,248,0.15)',
+                                color: timeRemaining <= 300
+                                  ? '#b91c1c'
+                                  : timerPaused
+                                  ? '#92400e'
+                                  : '#7dd3fc',
+                              }}
+                            >
+                              {timeRemaining <= 300
+                                ? '⚠️ Final 5 Minutes!'
+                                : timerPaused
+                                ? 'Exam Paused'
+                                : 'Timer Running'}
+                            </span>
+                          </div>
+                          <div
+                            style={{
+                              fontSize: 11.5,
+                              color: timeRemaining <= 300
+                                ? '#b91c1c'
+                                : timerPaused
+                                ? '#a16207'
+                                : 'rgba(226,232,240,0.7)',
+                              marginTop: 2,
+                            }}
+                          >
+                            Total Duration: {timerDurationMin} Minutes &bull; Auto-submits on 00:00
+                          </div>
+                        </div>
+                      </div>
+
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                        <div
+                          style={{
+                            padding: '6px 12px',
+                            borderRadius: 8,
+                            background: timeRemaining <= 300 || timerPaused ? 'rgba(0,0,0,0.06)' : 'rgba(255,255,255,0.1)',
+                            fontSize: 12,
+                            fontWeight: 600,
+                          }}
+                        >
+                          Progress: <span style={{ fontWeight: 800 }}>{generatedQuestions.filter(q => !!studentAnswers[q.id]?.trim()).length}</span> of {generatedQuestions.length} answered
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setTimerPaused(p => !p)}
+                          style={{
+                            padding: '6px 12px',
+                            borderRadius: 8,
+                            border: '1px solid',
+                            borderColor: timeRemaining <= 300 ? '#fca5a5' : timerPaused ? '#fde047' : 'rgba(255,255,255,0.25)',
+                            background: timeRemaining <= 300 ? '#fff' : timerPaused ? '#fff' : 'rgba(255,255,255,0.15)',
+                            color: timeRemaining <= 300 ? '#dc2626' : timerPaused ? '#854d0e' : '#fff',
+                            fontSize: 12,
+                            fontWeight: 700,
+                            cursor: 'pointer',
+                          }}
+                        >
+                          {timerPaused ? '▶️ Resume' : '⏸️ Pause'}
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* Progress Bar */}
+                    <div style={{ marginTop: 12, width: '100%', height: 6, borderRadius: 9999, background: timeRemaining <= 300 ? 'rgba(239,68,68,0.2)' : 'rgba(255,255,255,0.15)', overflow: 'hidden' }}>
+                      <div
+                        style={{
+                          height: '100%',
+                          width: `${(timerDurationMin * 60) > 0 ? Math.max(0, Math.min(100, (timeRemaining / (timerDurationMin * 60)) * 100)) : 100}%`,
+                          background: timeRemaining <= 300
+                            ? '#ef4444'
+                            : timeRemaining <= 600
+                            ? '#f59e0b'
+                            : 'linear-gradient(90deg, #06b6d4, #22c55e)',
+                          borderRadius: 9999,
+                          transition: 'width 1s linear, background 0.3s ease',
+                        }}
+                      />
+                    </div>
+                  </div>
+                )}
+
                 {/* Questions List */}
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
                   {generatedQuestions.map((q, idx) => (
@@ -525,7 +732,7 @@ export default function TestGeneratorPage({ onNav }: { onNav: NavFn }) {
                   <div style={{ marginTop: 20, textAlign: 'right' }}>
                     <button
                       type="button"
-                      onClick={handleSubmitTest}
+                      onClick={() => handleSubmitTest(false)}
                       style={{
                         padding: '10px 24px', borderRadius: 10, border: 'none',
                         background: 'linear-gradient(135deg,#06b6d4,#6366f1)', color: '#fff',
@@ -539,12 +746,28 @@ export default function TestGeneratorPage({ onNav }: { onNav: NavFn }) {
                 )}
 
                 {submitted && (
-                  <div style={{ marginTop: 20, padding: '16px 20px', borderRadius: 14, background: '#ecfdf5', border: '1px solid #a7f3d0', color: '#065f46' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12 }}>
+                  <div
+                    style={{
+                      marginTop: 20,
+                      padding: '18px 22px',
+                      borderRadius: 16,
+                      background: autoSubmitted
+                        ? 'linear-gradient(135deg, #fff7ed 0%, #ffedd5 100%)'
+                        : '#ecfdf5',
+                      border: autoSubmitted ? '1.5px solid #fed7aa' : '1px solid #a7f3d0',
+                      color: autoSubmitted ? '#9a3412' : '#065f46',
+                      boxShadow: '0 4px 16px rgba(0,0,0,0.04)',
+                    }}
+                  >
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 14 }}>
                       <div>
-                        <div style={{ fontSize: 14, fontWeight: 700 }}>🎉 Assessment Submitted & Saved!</div>
-                        <div style={{ fontSize: 12.5, color: '#047857', marginTop: 4 }}>
-                          Your answers have been securely recorded. View your detailed AI Evaluation Scorecard below.
+                        <div style={{ fontSize: 15, fontWeight: 800, display: 'flex', alignItems: 'center', gap: 8 }}>
+                          {autoSubmitted ? '⏱️ Time Expired — Assessment Auto-Submitted!' : '🎉 Assessment Submitted Successfully!'}
+                        </div>
+                        <div style={{ fontSize: 13, color: autoSubmitted ? '#c2410c' : '#047857', marginTop: 4 }}>
+                          {autoSubmitted
+                            ? `The timer reached 00:00. All answered responses (${generatedQuestions.filter(q => !!studentAnswers[q.id]?.trim()).length} of ${generatedQuestions.length}) were frozen and sent for AI evaluation.`
+                            : `Completed in ${Math.floor(timeSpentSec / 60)}m ${timeSpentSec % 60}s (out of ${timerDurationMin}m). Responses sent for AI scoring.`}
                         </div>
                       </div>
                       <div style={{ display: 'flex', gap: 10 }}>
@@ -564,11 +787,14 @@ export default function TestGeneratorPage({ onNav }: { onNav: NavFn }) {
                           type="button"
                           onClick={handleResetTest}
                           style={{
-                            padding: '9px 16px', borderRadius: 10, border: '1px solid #a7f3d0',
-                            background: '#fff', color: '#065f46', fontSize: 13, fontWeight: 600, cursor: 'pointer',
+                            padding: '9px 16px', borderRadius: 10,
+                            border: `1px solid ${autoSubmitted ? '#fed7aa' : '#a7f3d0'}`,
+                            background: '#fff',
+                            color: autoSubmitted ? '#9a3412' : '#065f46',
+                            fontSize: 13, fontWeight: 600, cursor: 'pointer',
                           }}
                         >
-                          New Test
+                          Take Another Test
                         </button>
                       </div>
                     </div>

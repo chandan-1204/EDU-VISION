@@ -436,12 +436,17 @@ class TestVectorStore(unittest.TestCase):
 
     def _make_store(self):
         from app.ai.vector_store import VectorStore
-        store = VectorStore.__new__(VectorStore)
-        store.client = self.chroma_client
-        store.collection = self.chroma_client.get_or_create_collection(
+        from app.ai.vector_store.chroma_store import ChromaVectorStore
+        chroma_store = ChromaVectorStore.__new__(ChromaVectorStore)
+        chroma_store.persist_directory = None
+        chroma_store.collection_name = self.collection_name
+        chroma_store.client = self.chroma_client
+        chroma_store.collection = self.chroma_client.get_or_create_collection(
             name=self.collection_name,
-            metadata={"description": "test"},
+            metadata={"description": "test", "hnsw:space": "cosine"},
         )
+        store = VectorStore.__new__(VectorStore)
+        store._store = chroma_store
         return store
 
     def _make_chunks(self, doc_id, n=3):

@@ -15,7 +15,7 @@
  * - 100% backward compatibility for all pages and components
  */
 
-import { useEffect, useMemo } from 'react'
+import { Suspense, lazy, useEffect, useMemo } from 'react'
 import {
   BrowserRouter,
   Routes,
@@ -32,6 +32,7 @@ import {
   updateDocumentTitle,
 } from './navigation'
 import {
+  AuthLoading,
   ProtectedRoute,
   StudentRoute,
   TeacherRoute,
@@ -39,25 +40,26 @@ import {
   PublicOnlyRoute,
 } from './guards'
 
-// Pages
-import LandingPage from '../pages/LandingPage'
-import LoginPage from '../pages/LoginPage'
-import RegisterPage from '../pages/RegisterPage'
-import StudentDashboardPage from '../pages/StudentDashboardPage'
-import TeacherDashboardPage from '../pages/TeacherDashboardPage'
-import AdminDashboardPage from '../pages/AdminDashboardPage'
-import PerformancePage from '../pages/PerformancePage'
-import LibraryPage from '../pages/LibraryPage'
-import TestGeneratorPage from '../pages/TestGeneratorPage'
-import TestResultsPage from '../pages/TestResultsPage'
-import ChatbotPage from '../pages/ChatbotPage'
-import RAGPage from '../pages/RAGPage'
-import CareerPage from '../pages/CareerPage'
-import NotificationCenterPage from '../pages/NotificationCenterPage'
-import ProfilePage from '../pages/ProfilePage'
-import SettingsPage from '../pages/SettingsPage'
-import NotFoundPage from '../pages/NotFoundPage'
-import UnauthorizedPage from '../pages/UnauthorizedPage'
+// Route-level code splitting for fast initial load
+const LandingPage = lazy(() => import('../pages/LandingPage'))
+const LoginPage = lazy(() => import('../pages/LoginPage'))
+const RegisterPage = lazy(() => import('../pages/RegisterPage'))
+const ResetPasswordPage = lazy(() => import('../pages/ResetPasswordPage'))
+const StudentDashboardPage = lazy(() => import('../pages/StudentDashboardPage'))
+const TeacherDashboardPage = lazy(() => import('../pages/TeacherDashboardPage'))
+const AdminDashboardPage = lazy(() => import('../pages/AdminDashboardPage'))
+const PerformancePage = lazy(() => import('../pages/PerformancePage'))
+const LibraryPage = lazy(() => import('../pages/LibraryPage'))
+const TestGeneratorPage = lazy(() => import('../pages/TestGeneratorPage'))
+const TestResultsPage = lazy(() => import('../pages/TestResultsPage'))
+const ChatbotPage = lazy(() => import('../pages/ChatbotPage'))
+const RAGPage = lazy(() => import('../pages/RAGPage'))
+const CareerPage = lazy(() => import('../pages/CareerPage'))
+const NotificationCenterPage = lazy(() => import('../pages/NotificationCenterPage'))
+const ProfilePage = lazy(() => import('../pages/ProfilePage'))
+const SettingsPage = lazy(() => import('../pages/SettingsPage'))
+const NotFoundPage = lazy(() => import('../pages/NotFoundPage'))
+const UnauthorizedPage = lazy(() => import('../pages/UnauthorizedPage'))
 
 // ─── Legacy Redirect Adapters ────────────────────────────────────────────────
 
@@ -131,7 +133,8 @@ function RouteManager() {
   }, [navigate, user?.role])
 
   return (
-    <Routes>
+    <Suspense fallback={<AuthLoading />}>
+      <Routes>
       {/* ── Public Routes ── */}
       <Route path={ROUTES.HOME} element={<LandingPage onNav={onNav} />} />
       <Route
@@ -158,6 +161,8 @@ function RouteManager() {
           </PublicOnlyRoute>
         }
       />
+      <Route path={ROUTES.FORGOT_PASSWORD} element={<ResetPasswordPage />} />
+      <Route path={ROUTES.RESET_PASSWORD} element={<ResetPasswordPage />} />
       <Route path={ROUTES.SSO_CALLBACK} element={<LoginPage onNav={onNav} />} />
       <Route path={ROUTES.UNAUTHORIZED} element={<UnauthorizedPage />} />
       <Route path={ROUTES.NOT_FOUND} element={<NotFoundPage />} />
@@ -476,6 +481,7 @@ function RouteManager() {
       {/* ── 404 Catch-All ── */}
       <Route path="*" element={<NotFoundPage />} />
     </Routes>
+    </Suspense>
   )
 }
 

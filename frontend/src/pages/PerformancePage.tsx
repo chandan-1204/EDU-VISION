@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react'
+import { useParams } from 'react-router-dom'
 import { AppShell } from '../components/AppShell'
 import { useAuth } from '../context/AuthContext'
 import {
@@ -6,10 +7,16 @@ import {
   getLearnerProfile,
   getLearningGaps,
   getPersonalizedRecommendations,
+  getTeacherStudentDetail,
+  getTeacherDashboardSummary,
+  getAdminAcademicOverview,
   type StudentPerformanceProfile,
   type LearnerProfile,
   type StudentLearningGapsResponse,
   type StudentRecommendationsResponse,
+  type TeacherStudentDetailResponse,
+  type TeacherDashboardSummaryResponse,
+  type AdminAcademicOverview,
 } from '../services/api'
 import { loadEvaluations } from '../services/evalStore'
 
@@ -17,15 +24,22 @@ type NavFn = (p: string) => void
 
 export default function PerformancePage({ onNav }: { onNav: NavFn }) {
   const { user } = useAuth()
+  const { studentId } = useParams<{ studentId?: string }>()
   const role = user?.role || 'student'
 
   const [studentProfile, setStudentProfile] = useState<StudentPerformanceProfile | null>(null)
   const [learnerProfile, setLearnerProfile] = useState<LearnerProfile | null>(null)
   const [learningGaps, setLearningGaps] = useState<StudentLearningGapsResponse | null>(null)
   const [recommendations, setRecommendations] = useState<StudentRecommendationsResponse | null>(null)
+  const [teacherStudentDetail, setTeacherStudentDetail] = useState<TeacherStudentDetailResponse | null>(null)
+  const [teacherSummary, setTeacherSummary] = useState<TeacherDashboardSummaryResponse | null>(null)
+  const [adminOverview, setAdminOverview] = useState<AdminAcademicOverview | null>(null)
+  const [detailError, setDetailError] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
 
   useEffect(() => {
+    let active = true
+    setDetailError(null)
     if (role === 'student') {
       setLoading(true)
       Promise.allSettled([
@@ -35,14 +49,40 @@ export default function PerformancePage({ onNav }: { onNav: NavFn }) {
         getPersonalizedRecommendations(),
       ])
         .then(([perfRes, lrnRes, gapRes, recRes]) => {
+          if (!active) return
           if (perfRes.status === 'fulfilled') setStudentProfile(perfRes.value)
           if (lrnRes.status === 'fulfilled') setLearnerProfile(lrnRes.value)
           if (gapRes.status === 'fulfilled') setLearningGaps(gapRes.value)
           if (recRes.status === 'fulfilled') setRecommendations(recRes.value)
         })
-        .finally(() => setLoading(false))
+        .finally(() => { if (active) setLoading(false) })
+    } else if (studentId) {
+      setLoading(true)
+      getTeacherStudentDetail(studentId)
+        .then(detail => { if (active) setTeacherStudentDetail(detail) })
+        .catch(err => {
+          if (!active) return
+          setTeacherStudentDetail(null)
+          setDetailError(err instanceof Error && err.message === '__403__'
+            ? 'You are not authorized to view this student report.'
+            : 'Unable to load the requested student report.')
+        })
+        .finally(() => { if (active) setLoading(false) })
+    } else if (role === 'teacher') {
+      setLoading(true)
+      getTeacherDashboardSummary()
+        .then(sum => { if (active) setTeacherSummary(sum) })
+        .catch(() => { if (active) setTeacherSummary(null) })
+        .finally(() => { if (active) setLoading(false) })
+    } else {
+      setLoading(true)
+      getAdminAcademicOverview()
+        .then(ov => { if (active) setAdminOverview(ov) })
+        .catch(() => { if (active) setAdminOverview(null) })
+        .finally(() => { if (active) setLoading(false) })
     }
-  }, [role])
+    return () => { active = false }
+  }, [role, studentId])
 
   // Check if evaluation data exists on server or in active local store
   const localEvals = loadEvaluations()
@@ -86,15 +126,15 @@ export default function PerformancePage({ onNav }: { onNav: NavFn }) {
                   {user?.full_name || 'Enrolled Student'}
                 </h2>
                 <div style={{ display: 'flex', gap: 16, marginTop: 8, fontSize: 13, color: '#94a3b8' }}>
-                  <span>USN: <strong style={{ color: '#f1f5f9' }}>{user?.usn || '1SZ23CS001'}</strong></span>
+                  <span>USN: <strong style={{ color: '#f1f5f9' }}>{user?.usn || 'Not assigned'}</strong></span>
                   <span>Branch: <strong style={{ color: '#f1f5f9' }}>{user?.branch || 'Computer Science & Engineering'}</strong></span>
-                  <span>Semester: <strong style={{ color: '#f1f5f9' }}>{user?.semester || 4} ({user?.section || 'A'})</strong></span>
+                  <span>Semester: <strong style={{ color: '#f1f5f9' }}>{user?.semester || '—'}{user?.section ? ` (${user.section})` : ''}</strong></span>
                 </div>
               </div>
               <div style={{ textAlign: 'right' }}>
                 <div style={{ fontSize: 11, color: '#94a3b8', textTransform: 'uppercase', fontWeight: 600 }}>Affiliated Institution</div>
-                <div style={{ fontSize: 14, fontWeight: 700, color: '#38bdf8', marginTop: 2 }}>{user?.college_name || 'Sampoorna Institute of Technology and Research'}</div>
-                <div style={{ fontSize: 11, color: '#64748b', marginTop: 2 }}>College Code: {user?.college_code || 'SZ'} &bull; VTU Scheme 2022</div>
+                <div style={{ fontSize: 14, fontWeight: 700, color: '#38bdf8', marginTop: 2 }}>{user?.college_name || 'Affiliated Institution'}</div>
+                <div style={{ fontSize: 11, color: '#64748b', marginTop: 2 }}>{user?.college_code ? `College Code: ${user.college_code} • ` : ''}VTU Scheme 2022</div>
               </div>
             </div>
 
@@ -137,7 +177,7 @@ export default function PerformancePage({ onNav }: { onNav: NavFn }) {
                       {learnerProfile?.display_label || (attemptsCount > 0 ? 'Diagnostic In Progress' : 'Initial Phase')}
                     </div>
                     <div style={{ fontSize: 11.5, color: '#64748b', marginTop: 6 }}>
-                      Confidence: <strong>{learnerProfile?.confidence || 'HIGH'}</strong> &bull; VTU Audit
+                      Confidence: <strong>{learnerProfile?.confidence || 'Insufficient Data'}</strong>
                     </div>
                   </div>
 
@@ -147,7 +187,7 @@ export default function PerformancePage({ onNav }: { onNav: NavFn }) {
                       VTU 2022 Scheme
                     </div>
                     <div style={{ fontSize: 11.5, color: '#64748b', marginTop: 6 }}>
-                      Marking alignment: <strong>95% Verified</strong>
+                      Evaluated attempts: <strong>{attemptsCount}</strong>
                     </div>
                   </div>
                 </div>
@@ -451,14 +491,75 @@ export default function PerformancePage({ onNav }: { onNav: NavFn }) {
         )}
 
         {/* ═══════════════════════════════════════════════════════════════════ */}
-        {/* 2. TEACHER VIEW: Department Academic & Student Performance Overview */}
+        {/* 2. DEEP-LINKED STUDENT REPORT VIEW (TEACHER / ADMIN)                */}
         {/* ═══════════════════════════════════════════════════════════════════ */}
-        {role === 'teacher' && (
+        {role !== 'student' && studentId && (
+          <div style={{ background: '#fff', borderRadius: 20, border: '1px solid #e2e8f0', padding: '26px', boxShadow: '0 4px 16px rgba(0,0,0,.04)' }}>
+            {loading ? (
+              <div style={{ textAlign: 'center', padding: '40px 20px', color: '#64748b' }}>Loading authorized student report...</div>
+            ) : detailError ? (
+              <div role="alert" style={{ padding: '20px', borderRadius: 12, background: '#fef2f2', border: '1px solid #fecaca', color: '#b91c1c' }}>
+                {detailError}
+              </div>
+            ) : teacherStudentDetail ? (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+                <div>
+                  <h2 style={{ margin: 0, fontSize: 22, fontWeight: 800, color: '#0f172a' }}>
+                    {teacherStudentDetail.academic_profile.full_name}
+                  </h2>
+                  <div style={{ fontSize: 13, color: '#64748b', marginTop: 4 }}>
+                    USN: <strong>{teacherStudentDetail.academic_profile.usn}</strong> &bull; {teacherStudentDetail.academic_profile.branch || 'General'} &bull; Sem {teacherStudentDetail.academic_profile.semester ?? '—'}
+                  </div>
+                </div>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 14 }}>
+                  <div style={{ padding: 16, borderRadius: 14, background: '#f8fafc', border: '1px solid #e2e8f0' }}>
+                    <div style={{ fontSize: 11, fontWeight: 700, color: '#64748b', textTransform: 'uppercase' }}>Overall Score</div>
+                    <div style={{ fontSize: 26, fontWeight: 800, color: '#2563eb' }}>
+                      {teacherStudentDetail.performance_profile.overall_performance_score != null
+                        ? `${teacherStudentDetail.performance_profile.overall_performance_score.toFixed(1)}%`
+                        : '—'}
+                    </div>
+                  </div>
+                  <div style={{ padding: 16, borderRadius: 14, background: '#f8fafc', border: '1px solid #e2e8f0' }}>
+                    <div style={{ fontSize: 11, fontWeight: 700, color: '#64748b', textTransform: 'uppercase' }}>Classification</div>
+                    <div style={{ fontSize: 18, fontWeight: 800, color: '#7c3aed', marginTop: 4 }}>
+                      {teacherStudentDetail.learner_profile.display_label}
+                    </div>
+                  </div>
+                  <div style={{ padding: 16, borderRadius: 14, background: '#f8fafc', border: '1px solid #e2e8f0' }}>
+                    <div style={{ fontSize: 11, fontWeight: 700, color: '#64748b', textTransform: 'uppercase' }}>Active Learning Gaps</div>
+                    <div style={{ fontSize: 26, fontWeight: 800, color: '#d97706' }}>
+                      {teacherStudentDetail.learning_gaps.total_gaps}
+                    </div>
+                  </div>
+                  <div style={{ padding: 16, borderRadius: 14, background: '#f8fafc', border: '1px solid #e2e8f0' }}>
+                    <div style={{ fontSize: 11, fontWeight: 700, color: '#64748b', textTransform: 'uppercase' }}>Evaluations</div>
+                    <div style={{ fontSize: 26, fontWeight: 800, color: '#0f172a' }}>
+                      {teacherStudentDetail.performance_profile.total_attempts}
+                    </div>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => onNav(role === 'teacher' ? 'teacher-dashboard' : 'admin-dashboard')}
+                  style={{ alignSelf: 'flex-start', padding: '9px 16px', borderRadius: 10, border: '1px solid #cbd5e1', background: '#fff', fontSize: 13, fontWeight: 600, cursor: 'pointer' }}
+                >
+                  ← Back to Dashboard
+                </button>
+              </div>
+            ) : null}
+          </div>
+        )}
+
+        {/* ═══════════════════════════════════════════════════════════════════ */}
+        {/* 3. TEACHER VIEW: Live Summary from Assigned Cohort                  */}
+        {/* ═══════════════════════════════════════════════════════════════════ */}
+        {role === 'teacher' && !studentId && (
           <div>
             <div style={{
-              background: 'linear-gradient(135deg,#065f46 0%,#0f172a 100%)',
+              background: 'linear-gradient(135deg,#064e3b 0%,#065f46 50%,#0f172a 100%)',
               borderRadius: 20, padding: '24px 28px', color: '#fff', marginBottom: 22,
-              display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+              display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 14,
               boxShadow: '0 8px 30px rgba(6,95,70,.25)',
             }}>
               <div>
@@ -466,93 +567,52 @@ export default function PerformancePage({ onNav }: { onNav: NavFn }) {
                   Faculty Academic Intelligence Dashboard
                 </div>
                 <h2 style={{ fontSize: 24, fontWeight: 800, margin: 0 }}>
-                  Professor {user?.full_name} &bull; Academic Performance
+                  {user?.full_name || 'Faculty'} &bull; Academic Performance
                 </h2>
                 <div style={{ fontSize: 13, color: '#a7f3d0', marginTop: 6 }}>
-                  Department: <strong>{user?.branch || 'Computer Science & Engineering'}</strong> &bull; Institution: {user?.college_name || 'Sampoorna Institute of Technology and Research'}
+                  Department: <strong>{user?.branch || 'General'}</strong> &bull; Institution: {user?.college_name || 'Affiliated Institution'}
                 </div>
               </div>
               <button
-                onClick={() => onNav('testgen')}
+                onClick={() => onNav('teacher-dashboard')}
                 style={{
                   padding: '10px 18px', borderRadius: 10, border: 'none',
                   background: '#ffffff', color: '#065f46', fontSize: 13, fontWeight: 700, cursor: 'pointer',
                 }}
               >
-                Author CIE Paper &rarr;
+                Open Full Faculty Console &rarr;
               </button>
             </div>
 
-            {/* Department Metric Cards */}
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 16, marginBottom: 22 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 16, marginBottom: 22 }}>
               {[
-                { label: 'Enrolled Department Students', val: '2', sub: 'Verified in CSE', icon: '👥', color: '#2563eb' },
-                { label: 'CIE Average Performance', val: '81.4%', sub: '+3.2% vs last sem', icon: '📈', color: '#16a34a' },
-                { label: 'At-Risk / Learning Gaps', val: '0', sub: 'All students on track', icon: '🎯', color: '#059669' },
-                { label: 'Curriculum Scheme Coverage', val: '92%', sub: 'VTU 2022 Scheme', icon: '📚', color: '#7c3aed' },
+                { label: 'Assigned Students', val: teacherSummary ? String(teacherSummary.total_students) : '—', sub: 'Within authorized offerings', icon: '👥', color: '#2563eb' },
+                { label: 'Sufficient Data', val: teacherSummary ? String(teacherSummary.students_with_sufficient_data) : '—', sub: '3+ evaluated attempts', icon: '📈', color: '#16a34a' },
+                { label: 'Active Learning Gaps', val: teacherSummary ? String(teacherSummary.learning_gaps_distribution.total_active_gaps) : '—', sub: 'Live diagnostic count', icon: '🎯', color: '#d97706' },
+                { label: 'Needing Attention', val: teacherSummary ? String(teacherSummary.students_needing_attention.length) : '—', sub: 'Flagged for follow-up', icon: '📚', color: '#dc2626' },
               ].map((c, i) => (
                 <div key={i} style={{ background: '#fff', borderRadius: 16, padding: '20px', border: '1px solid #e2e8f0', boxShadow: '0 4px 14px rgba(0,0,0,.03)' }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
                     <span style={{ fontSize: 11, fontWeight: 700, color: '#64748b', textTransform: 'uppercase' }}>{c.label}</span>
                     <span style={{ fontSize: 18 }}>{c.icon}</span>
                   </div>
-                  <div style={{ fontSize: 28, fontWeight: 800, color: c.color }}>{c.val}</div>
+                  <div style={{ fontSize: 28, fontWeight: 800, color: c.color }}>{loading ? '…' : c.val}</div>
                   <div style={{ fontSize: 12, color: '#94a3b8', marginTop: 4 }}>{c.sub}</div>
                 </div>
               ))}
-            </div>
-
-            {/* Faculty Subject Breakdown Table */}
-            <div style={{ background: '#fff', borderRadius: 18, border: '1px solid #e2e8f0', padding: '22px 24px', boxShadow: '0 4px 16px rgba(0,0,0,.03)' }}>
-              <h3 style={{ fontSize: 16, fontWeight: 700, color: '#0f172a', marginBottom: 14 }}>Department Subject Performance Breakdown</h3>
-              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
-                <thead>
-                  <tr style={{ borderBottom: '1.5px solid #e2e8f0', textAlign: 'left', color: '#64748b' }}>
-                    <th style={{ padding: '10px 12px' }}>Course Code & Title</th>
-                    <th style={{ padding: '10px 12px' }}>Class Average</th>
-                    <th style={{ padding: '10px 12px' }}>Pass Rate</th>
-                    <th style={{ padding: '10px 12px' }}>Proficiency Tier</th>
-                    <th style={{ padding: '10px 12px' }}>Action</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {[
-                    { code: '21CS42', title: 'Design & Analysis of Algorithms', avg: '84.2%', pass: '96%', tier: 'Advanced', color: '#16a34a' },
-                    { code: '21CS43', title: 'Operating Systems', avg: '78.5%', pass: '91%', tier: 'Proficient', color: '#2563eb' },
-                    { code: '21CS44', title: 'Database Management Systems', avg: '82.0%', pass: '94%', tier: 'Advanced', color: '#16a34a' },
-                    { code: '21CS45', title: 'Computer Networks', avg: '73.8%', pass: '88%', tier: 'Developing', color: '#f59e0b' },
-                  ].map((row, idx) => (
-                    <tr key={idx} style={{ borderBottom: '1px solid #f1f5f9' }}>
-                      <td style={{ padding: '12px', fontWeight: 600, color: '#1e293b' }}>
-                        <span style={{ color: '#6366f1', marginRight: 8 }}>{row.code}</span> {row.title}
-                      </td>
-                      <td style={{ padding: '12px', fontWeight: 700, color: '#0f172a' }}>{row.avg}</td>
-                      <td style={{ padding: '12px', color: '#16a34a', fontWeight: 600 }}>{row.pass}</td>
-                      <td style={{ padding: '12px' }}>
-                        <span style={{ padding: '3px 10px', borderRadius: 999, background: `${row.color}15`, color: row.color, fontWeight: 700, fontSize: 11 }}>
-                          {row.tier}
-                        </span>
-                      </td>
-                      <td style={{ padding: '12px' }}>
-                        <button onClick={() => onNav('testgen')} style={{ padding: '4px 10px', borderRadius: 6, border: '1px solid #e2e8f0', background: '#f8fafc', fontSize: 11.5, fontWeight: 600, color: '#475569', cursor: 'pointer' }}>Generate CIE</button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
             </div>
           </div>
         )}
 
         {/* ═══════════════════════════════════════════════════════════════════ */}
-        {/* 3. ADMIN / SUPER ADMIN VIEW: Institutional Academic Performance    */}
+        {/* 4. ADMIN / SUPER ADMIN VIEW: Live Institution Academic Overview     */}
         {/* ═══════════════════════════════════════════════════════════════════ */}
-        {(role === 'admin' || role === 'super_admin') && (
+        {(role === 'admin' || role === 'super_admin') && !studentId && (
           <div>
             <div style={{
               background: 'linear-gradient(135deg,#1e1b4b 0%,#0f172a 100%)',
               borderRadius: 20, padding: '24px 28px', color: '#fff', marginBottom: 22,
-              display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+              display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 14,
               boxShadow: '0 8px 30px rgba(30,27,75,.35)',
             }}>
               <div>
@@ -560,10 +620,10 @@ export default function PerformancePage({ onNav }: { onNav: NavFn }) {
                   {role === 'super_admin' ? 'Global Institutional Governance' : 'College Administration Portal'}
                 </div>
                 <h2 style={{ fontSize: 24, fontWeight: 800, margin: 0 }}>
-                  Institutional Academic Performance & Quality Benchmarking
+                  Institutional Academic Performance &amp; Overview
                 </h2>
                 <div style={{ fontSize: 13, color: '#94a3b8', marginTop: 6 }}>
-                  Institution: <strong style={{ color: '#fff' }}>{user?.college_name || 'Sampoorna Institute of Technology and Research (SZ)'}</strong> &bull; Accreditation Track: NBA / NAAC Tier-1
+                  Institution: <strong style={{ color: '#fff' }}>{user?.college_name || 'Affiliated Institution'}{user?.college_code ? ` (${user.college_code})` : ''}</strong>
                 </div>
               </div>
               <button
@@ -577,58 +637,22 @@ export default function PerformancePage({ onNav }: { onNav: NavFn }) {
               </button>
             </div>
 
-            {/* Institution KPIs */}
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 16, marginBottom: 22 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 16, marginBottom: 22 }}>
               {[
-                { label: 'Overall Institution CGPA', val: '8.24', sub: 'Across 4 Engineering Cohorts', icon: '🏛️', color: '#2563eb' },
-                { label: 'NBA Criterion 3 Compliance', val: '91.2%', sub: 'Course Outcomes Attainment', icon: '✅', color: '#16a34a' },
-                { label: 'Enrolled Academic Profiles', val: '2 Students', sub: '1 Faculty, 1 Institution Admin', icon: '📊', color: '#7c3aed' },
-                { label: 'Intervention Effectiveness', val: '+0.42', sub: 'Observed SGPA recovery', icon: '📈', color: '#059669' },
+                { label: 'Total Students', val: adminOverview ? String(adminOverview.total_students) : '—', sub: 'Registered in scope', icon: '🏛️', color: '#2563eb' },
+                { label: 'Active Accounts', val: adminOverview ? String(adminOverview.total_active_users) : '—', sub: 'Verified & active', icon: '✅', color: '#16a34a' },
+                { label: 'Total Faculty', val: adminOverview ? String(adminOverview.total_teachers) : '—', sub: 'Registered faculty', icon: '📊', color: '#7c3aed' },
+                { label: 'Pending Verification', val: adminOverview ? String(adminOverview.pending_verification_accounts) : '—', sub: 'Awaiting review', icon: '⏳', color: '#d97706' },
               ].map((kpi, idx) => (
                 <div key={idx} style={{ background: '#fff', borderRadius: 16, padding: '20px', border: '1px solid #e2e8f0', boxShadow: '0 4px 14px rgba(0,0,0,.03)' }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
                     <span style={{ fontSize: 11, fontWeight: 700, color: '#64748b', textTransform: 'uppercase' }}>{kpi.label}</span>
                     <span style={{ fontSize: 18 }}>{kpi.icon}</span>
                   </div>
-                  <div style={{ fontSize: 26, fontWeight: 800, color: kpi.color }}>{kpi.val}</div>
+                  <div style={{ fontSize: 26, fontWeight: 800, color: kpi.color }}>{loading ? '…' : kpi.val}</div>
                   <div style={{ fontSize: 12, color: '#94a3b8', marginTop: 4 }}>{kpi.sub}</div>
                 </div>
               ))}
-            </div>
-
-            {/* Department Comparison Table */}
-            <div style={{ background: '#fff', borderRadius: 18, border: '1px solid #e2e8f0', padding: '22px 24px', boxShadow: '0 4px 16px rgba(0,0,0,.03)' }}>
-              <h3 style={{ fontSize: 16, fontWeight: 700, color: '#0f172a', marginBottom: 14 }}>Department Academic Attainment & Benchmark Comparison</h3>
-              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
-                <thead>
-                  <tr style={{ borderBottom: '1.5px solid #e2e8f0', textAlign: 'left', color: '#64748b' }}>
-                    <th style={{ padding: '10px 12px' }}>Academic Department</th>
-                    <th style={{ padding: '10px 12px' }}>Enrolled Strength</th>
-                    <th style={{ padding: '10px 12px' }}>Average SGPA</th>
-                    <th style={{ padding: '10px 12px' }}>Pass Percentage</th>
-                    <th style={{ padding: '10px 12px' }}>Curriculum Audit Status</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {[
-                    { dept: 'Computer Science & Engineering (SZ-CSE)', count: '2 Students', sgpa: '8.4', pass: '95%', status: 'Compliant & Verified', statusColor: '#16a34a' },
-                    { dept: 'Information Science & Engineering (SZ-ISE)', count: 'Emerging', sgpa: '8.1', pass: '92%', status: 'In Governance Setup', statusColor: '#2563eb' },
-                    { dept: 'Electronics & Communication (SZ-ECE)', count: 'Emerging', sgpa: '7.9', pass: '89%', status: 'In Governance Setup', statusColor: '#6366f1' },
-                  ].map((d, i) => (
-                    <tr key={i} style={{ borderBottom: '1px solid #f1f5f9' }}>
-                      <td style={{ padding: '12px', fontWeight: 600, color: '#1e293b' }}>{d.dept}</td>
-                      <td style={{ padding: '12px', color: '#64748b' }}>{d.count}</td>
-                      <td style={{ padding: '12px', fontWeight: 700, color: '#0f172a' }}>{d.sgpa}</td>
-                      <td style={{ padding: '12px', fontWeight: 600, color: '#16a34a' }}>{d.pass}</td>
-                      <td style={{ padding: '12px' }}>
-                        <span style={{ padding: '3px 10px', borderRadius: 999, background: `${d.statusColor}15`, color: d.statusColor, fontWeight: 700, fontSize: 11.5 }}>
-                          {d.status}
-                        </span>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
             </div>
           </div>
         )}

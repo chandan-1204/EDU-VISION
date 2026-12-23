@@ -73,8 +73,6 @@ class TestProfileAndSettings(unittest.TestCase):
         payload = {
             "full_name": "Chandan Gowda",
             "phone_number": "+91 9999999999",
-            "semester": 5,
-            "section": "B",
         }
         res = self.client.patch("/api/v1/auth/me", json=payload)
         self.assertEqual(res.status_code, 200)
@@ -82,9 +80,19 @@ class TestProfileAndSettings(unittest.TestCase):
         self.assertEqual(data["full_name"], "Chandan Gowda")
         self.assertEqual(data["phone_number"], "+91 9999999999")
         self.assertEqual(self.mock_user.full_name, "Chandan Gowda")
-        self.assertEqual(self.mock_sp.semester, 5)
-        self.assertEqual(self.mock_sp.section, "B")
+        self.assertEqual(self.mock_user.phone_number, "+91 9999999999")
         self.assertTrue(self.mock_db.commit.called)
+
+    def test_student_cannot_self_modify_academic_cohort(self):
+        payload = {
+            "full_name": "Chandan Gowda",
+            "semester": 5,
+            "section": "B",
+        }
+        res = self.client.patch("/api/v1/auth/me", json=payload)
+        self.assertEqual(res.status_code, 403)
+        self.assertEqual(self.mock_sp.semester, 4)
+        self.assertEqual(self.mock_sp.section, "A")
 
     def test_change_password_invalid_current_fails(self):
         payload = {

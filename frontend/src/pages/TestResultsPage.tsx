@@ -35,8 +35,7 @@ import { appendEvaluation, loadEvaluationsForApi } from '../services/evalStore'
 type NavFn = (p: string) => void
 
 // ---------------------------------------------------------------------------
-// Demo exam questions used when TestResultsPage is opened without live data.
-// These represent a realistic VTU Operating Systems question set.
+// Live mock-exam attempts only — no fabricated demo submission fallback.
 // ---------------------------------------------------------------------------
 
 interface QuestionAttempt {
@@ -45,27 +44,6 @@ interface QuestionAttempt {
   student_answer: string    // The student's written answer
   maximum_marks: number
 }
-
-const DEMO_ATTEMPTS: QuestionAttempt[] = [
-  {
-    no: 1,
-    question: 'What is a deadlock in operating systems? Explain the four necessary conditions for deadlock.',
-    student_answer: 'A deadlock is a situation where two or more processes are permanently blocked, each waiting for the other to release a resource. The four conditions are: Mutual Exclusion (only one process can use a resource at a time), Hold and Wait (a process holding a resource waits for another), No Preemption (resources cannot be forcibly taken), and Circular Wait (a circular chain of processes waiting for each other).',
-    maximum_marks: 10,
-  },
-  {
-    no: 2,
-    question: 'Explain the Banker\'s Algorithm for deadlock avoidance with an example.',
-    student_answer: 'The Banker\'s algorithm checks if a resource allocation leaves the system in a safe state. A safe state means there is a sequence of processes that can complete. It uses the Allocation, Max, Available, and Need matrices. If granting a request keeps the system safe, it is granted. Otherwise it is denied.',
-    maximum_marks: 10,
-  },
-  {
-    no: 3,
-    question: 'What is thrashing in operating systems? How can it be prevented?',
-    student_answer: 'Thrashing occurs when a process spends more time paging than executing. It can be prevented by using the working set model or page fault frequency algorithm to ensure each process has enough frames.',
-    maximum_marks: 5,
-  },
-]
 
 // ---------------------------------------------------------------------------
 // Score ring (unchanged from original)
@@ -196,12 +174,26 @@ export default function TestResultsPage({ onNav, attempts }: {
     return null
   })()
 
-  const questionsToEval = attempts ?? storedAttempts ?? DEMO_ATTEMPTS
+  const activeExamMeta = (() => {
+    try {
+      const raw = sessionStorage.getItem('edu_vision_active_exam_meta')
+      if (raw) return JSON.parse(raw)
+    } catch {}
+    return null
+  })()
+
+  const questionsToEval: QuestionAttempt[] = attempts ?? storedAttempts ?? []
+  const hasQuestionsToEval = questionsToEval.length > 0
 
   // ── Run evaluations once on mount ──────────────────────────────────────────
   useEffect(() => {
     if (ranRef.current) return
     ranRef.current = true
+
+    if (!hasQuestionsToEval) {
+      setEvaluating(false)
+      return
+    }
 
     ;(async () => {
       const collected: MockEvaluateResponse[] = []
@@ -256,7 +248,21 @@ export default function TestResultsPage({ onNav, attempts }: {
         { label: 'Marks', value: `${obtainedMarks}/${maximumMarks}`, sub: 'obtained', icon: '📊', bg: 'rgba(99,102,241,.08)', border: 'rgba(99,102,241,.25)', txt: '#6366f1' },
         { label: 'Score', value: `${pctNum}%`, sub: 'overall', icon: '🎯', bg: 'rgba(6,182,212,.08)', border: 'rgba(6,182,212,.25)', txt: '#0891b2' },
         { label: 'Questions', value: String(results.length), sub: 'evaluated', icon: '📝', bg: 'rgba(34,197,94,.08)', border: 'rgba(34,197,94,.25)', txt: '#16a34a' },
-        { label: 'Feedback', value: results.length > 0 ? 'Ready' : '—', sub: 'AI graded', icon: '✅', bg: 'rgba(245,158,11,.08)', border: 'rgba(245,158,11,.25)', txt: '#d97706' },
+        {
+          label: 'Exam Duration',
+          value: activeExamMeta
+            ? `${Math.floor(activeExamMeta.timeSpentSec / 60)}m ${activeExamMeta.timeSpentSec % 60}s`
+            : 'Completed',
+          sub: activeExamMeta?.autoSubmitted
+            ? 'Auto-submitted'
+            : activeExamMeta?.timerDurationMin
+            ? `of ${activeExamMeta.timerDurationMin}m limit`
+            : 'AI graded',
+          icon: activeExamMeta?.autoSubmitted ? '⌛' : '⏱️',
+          bg: activeExamMeta?.autoSubmitted ? 'rgba(239,68,68,.08)' : 'rgba(59,130,246,.08)',
+          border: activeExamMeta?.autoSubmitted ? 'rgba(239,68,68,.25)' : 'rgba(59,130,246,.25)',
+          txt: activeExamMeta?.autoSubmitted ? '#dc2626' : '#2563eb',
+        },
       ]
     : [
         { label: 'Correct',   value: '—', sub: 'answers',   icon: '✅', bg: 'rgba(34,197,94,.08)',  border: 'rgba(34,197,94,.25)',  txt: '#16a34a' },
@@ -268,6 +274,31 @@ export default function TestResultsPage({ onNav, attempts }: {
   return (
     <AppShell active="testgen" onNav={onNav} title="Test Results">
 
+      {!hasQuestionsToEval && !evaluating && (
+        <div style={{ maxWidth: 620, margin: '48px auto', background: '#fff', borderRadius: 20, border: '1px solid #e2e8f0', padding: '40px 28px', textAlign: 'center', boxShadow: '0 4px 20px rgba(0,0,0,.04)' }}>
+          <div style={{ fontSize: 40, marginBottom: 12 }}>📝</div>
+          <h2 style={{ fontSize: 20, fontWeight: 800, color: '#0f172a', margin: '0 0 8px' }}>
+            No Active Mock Exam Submission
+          </h2>
+          <p style={{ fontSize: 13.5, color: '#64748b', lineHeight: 1.6, margin: '0 0 22px' }}>
+            Complete and submit a practice test to receive real AI-graded scores, topic mastery breakdowns, and scheme-aligned feedback.
+          </p>
+          <button
+            type="button"
+            onClick={() => onNav('testgen')}
+            style={{
+              padding: '11px 22px', borderRadius: 12, border: 'none', cursor: 'pointer',
+              background: 'linear-gradient(135deg,#06b6d4,#6366f1)', color: '#fff',
+              fontSize: 13.5, fontWeight: 700,
+            }}
+          >
+            Start Practice Test →
+          </button>
+        </div>
+      )}
+
+      {hasQuestionsToEval && (
+        <>
       {/* Evaluation in-progress overlay */}
       {evaluating && (
         <EvaluatingOverlay done={doneCount} total={questionsToEval.length} />
@@ -306,8 +337,26 @@ export default function TestResultsPage({ onNav, attempts }: {
 
           {/* Score card */}
           <div style={{ background: 'rgba(255,255,255,.85)', backdropFilter: 'blur(24px)', border: '1px solid rgba(255,255,255,.9)', borderRadius: 24, padding: '32px 36px', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 16, boxShadow: '0 8px 40px rgba(99,102,241,.1)', flexShrink: 0, minWidth: 280 }}>
-            <div style={{ fontSize: 13, fontWeight: 700, color: '#94a3b8', letterSpacing: '0.6px', textTransform: 'uppercase', marginBottom: 4 }}>
-              {evaluating ? 'Evaluating…' : `${results.length} Question${results.length !== 1 ? 's' : ''} · AI Graded`}
+            <div style={{ fontSize: 13, fontWeight: 700, color: '#94a3b8', letterSpacing: '0.6px', textTransform: 'uppercase', marginBottom: 4, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4 }}>
+              {activeExamMeta && (
+                <span
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 5,
+                    padding: '3px 10px',
+                    borderRadius: 9999,
+                    background: activeExamMeta.autoSubmitted ? '#fef2f2' : '#eff6ff',
+                    border: `1px solid ${activeExamMeta.autoSubmitted ? '#fecaca' : '#bfdbfe'}`,
+                    color: activeExamMeta.autoSubmitted ? '#dc2626' : '#2563eb',
+                    fontSize: 10.5,
+                    fontWeight: 700,
+                  }}
+                >
+                  {activeExamMeta.autoSubmitted ? '⏱️ Auto-submitted' : '⏱️ Timed Assessment'} &bull; {Math.floor(activeExamMeta.timeSpentSec / 60)}m {activeExamMeta.timeSpentSec % 60}s
+                </span>
+              )}
+              <span>{evaluating ? 'Evaluating…' : `${results.length} Question${results.length !== 1 ? 's' : ''} · AI Graded`}</span>
             </div>
             <ScoreRing score={obtainedMarks} total={maximumMarks || questionsToEval.reduce((s, q) => s + q.maximum_marks, 0)} />
             <div style={{ textAlign: 'center' }}>
@@ -370,11 +419,12 @@ export default function TestResultsPage({ onNav, attempts }: {
             {/* Topic breakdown — real data from API */}
             <div style={{ background: 'rgba(255,255,255,.85)', backdropFilter: 'blur(24px)', border: '1px solid rgba(255,255,255,.9)', borderRadius: 20, padding: '22px 24px', boxShadow: '0 4px 24px rgba(0,0,0,.05)' }}>
               <div style={{ fontSize: 14, fontWeight: 700, color: '#0f172a', marginBottom: 18 }}>Topic / Question Breakdown</div>
-              {(topicRows.length > 0 ? topicRows : [
-                { topic: 'Question 1', obtained: 0, maximum: DEMO_ATTEMPTS[0].maximum_marks, pct: 0 },
-                { topic: 'Question 2', obtained: 0, maximum: DEMO_ATTEMPTS[1].maximum_marks, pct: 0 },
-                { topic: 'Question 3', obtained: 0, maximum: DEMO_ATTEMPTS[2].maximum_marks, pct: 0 },
-              ]).map((t, i) => (
+              {(topicRows.length > 0 ? topicRows : questionsToEval.map((q, idx) => ({
+                topic: `Question ${idx + 1}`,
+                obtained: 0,
+                maximum: q.maximum_marks,
+                pct: 0,
+              }))).map((t, i) => (
                 <div key={i} style={{ marginBottom: 14 }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 6, fontSize: 13 }}>
                     <span style={{ fontWeight: 600, color: '#374151', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: '75%' }}>{t.topic}</span>
@@ -531,6 +581,8 @@ export default function TestResultsPage({ onNav, attempts }: {
         )}
 
       </div>
+        </>
+      )}
     </AppShell>
   )
 }

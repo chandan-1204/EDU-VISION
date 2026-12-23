@@ -111,33 +111,53 @@ class TestPhase44SecurityHardening(unittest.TestCase):
     # -------------------------------------------------------------------------
     def test_env_production_mode_flags(self) -> None:
         """1. is_production property reflects environment settings accurately."""
-        # When environment is production
+        # Isolate from developer's local backend/.env file
         s_prod = Settings(
+            _env_file=None,
             SECRET_KEY="0123456789abcdef0123456789abcdef",
             DATABASE_URL="postgresql+psycopg2://user:pass@localhost:5432/db",
             ENVIRONMENT="production",
+            OIDC_REDIRECT_URI="https://app.example.com/login",
             DEBUG=False,
         )
         self.assertTrue(s_prod.is_production)
         self.assertIsNone(s_prod.openapi_url)
 
-        # When environment is development with DEBUG=False
+        # Development with DEBUG=False is still NOT production (explicit env controls prod mode)
         s_dev_nodebug = Settings(
+            _env_file=None,
             SECRET_KEY="0123456789abcdef0123456789abcdef",
             DATABASE_URL="postgresql+psycopg2://user:pass@localhost:5432/db",
             ENVIRONMENT="development",
             DEBUG=False,
         )
-        self.assertTrue(s_dev_nodebug.is_production)
+        self.assertFalse(s_dev_nodebug.is_production)
+        self.assertTrue(s_dev_nodebug.is_development)
+        self.assertTrue(s_dev_nodebug.docs_enabled)
+        self.assertEqual(s_dev_nodebug.openapi_url, "/openapi.json")
+
+        # Staging IS treated as production-equivalent
+        s_staging = Settings(
+            _env_file=None,
+            SECRET_KEY="0123456789abcdef0123456789abcdef",
+            DATABASE_URL="postgresql+psycopg2://user:pass@localhost:5432/db",
+            ENVIRONMENT="staging",
+            OIDC_REDIRECT_URI="https://staging.example.com/login",
+            DEBUG=False,
+        )
+        self.assertTrue(s_staging.is_production)
+        self.assertIsNone(s_staging.openapi_url)
 
         # When environment is development with DEBUG=True
         s_dev_debug = Settings(
+            _env_file=None,
             SECRET_KEY="0123456789abcdef0123456789abcdef",
             DATABASE_URL="postgresql+psycopg2://user:pass@localhost:5432/db",
             ENVIRONMENT="development",
             DEBUG=True,
         )
         self.assertFalse(s_dev_debug.is_production)
+        self.assertTrue(s_dev_debug.docs_enabled)
         self.assertEqual(s_dev_debug.openapi_url, "/openapi.json")
 
     # -------------------------------------------------------------------------
@@ -186,7 +206,9 @@ class TestPhase44SecurityHardening(unittest.TestCase):
             response.headers.get("Referrer-Policy"),
             "strict-origin-when-cross-origin",
         )
-        self.assertEqual(response.headers.get("X-XSS-Protection"), "1; mode=block")
+        self.assertIn("default-src", response.headers.get("Content-Security-Policy", ""))
+        self.assertIn("Permissions-Policy", response.headers)
+        self.assertNotIn("X-XSS-Protection", response.headers)
 
     # -------------------------------------------------------------------------
     # 5. Process Time Diagnostic Header
@@ -511,7 +533,7 @@ class TestPhase44SecurityHardening(unittest.TestCase):
         mock_file = MagicMock(spec=UploadFile)
         mock_file.filename = "large_module.pdf"
         # Simulate a 10MB chunk when max allowed is patched to 5MB
-        mock_file.file = io.BytesIO(b"A" * (6 * 1024 * 1024))
+        mock_file.file = io.BytesIO(b"%PDF-1.4\n" + b"A" * (6 * 1024 * 1024))
 
         with patch("app.api.rag.upload_service.settings.MAX_UPLOAD_SIZE_BYTES", 5 * 1024 * 1024):
             with self.assertRaises(HTTPException) as ctx:

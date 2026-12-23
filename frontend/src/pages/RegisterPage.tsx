@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Logo, FullLogo, GradBtn, DarkPanel, GoogleIcon, MsIcon, GhIcon } from '../components/Shared'
-import { verifyOtp, resendOtp } from '../services/api'
+import { verifyOtp, resendOtp, getApiBaseUrl } from '../services/api'
 import { ROUTES } from '../router/routes'
 
 type NavFn = (p: string) => void
@@ -73,20 +73,20 @@ export default function RegisterPage({ onNav }: { onNav?: NavFn }) {
     if (onNav) onNav(p)
   }
 
-  // Role selection
-  type RegisterRole = 'student' | 'teacher' | 'admin'
+  // Role selection (public self-registration strictly permits Student and Teacher only;
+  // institutional Admin accounts are provisioned exclusively by administrators)
+  type RegisterRole = 'student' | 'teacher'
   const [role, setRole] = useState<RegisterRole>('student')
 
   // Form fields
   const [fullName, setFullName] = useState('')
-  const [collegeId, setCollegeId] = useState('61ffdc5b-3ba8-4b42-9d9a-396c2b30c30d')
+  const [collegeId, setCollegeId] = useState('')
   const [usn, setUsn] = useState('')
   const [branch, setBranch] = useState('Computer Science & Engineering')
   const [semester, setSemester] = useState(4)
   const [section, setSection] = useState('A')
   const [department, setDepartment] = useState('Computer Science & Engineering')
   const [teacherId, setTeacherId] = useState('')
-  const [designation, setDesignation] = useState('Academic Administrator')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
@@ -98,13 +98,8 @@ export default function RegisterPage({ onNav }: { onNav?: NavFn }) {
 
   // Lifecycle state
   const [step, setStep] = useState<'register' | 'verify_otp' | 'success'>('register')
-  const [institutions, setInstitutions] = useState<InstitutionItem[]>([
-    {
-      id: '61ffdc5b-3ba8-4b42-9d9a-396c2b30c30d',
-      code: 'SZ',
-      name: 'Sampoorna Institute of Technology and Research',
-    },
-  ])
+  const [institutions, setInstitutions] = useState<InstitutionItem[]>([])
+  const [institutionsError, setInstitutionsError] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [infoMsg, setInfoMsg] = useState<string | null>(null)
@@ -115,21 +110,33 @@ export default function RegisterPage({ onNav }: { onNav?: NavFn }) {
   const [otpLoading, setOtpLoading] = useState(false)
   const [accountFinalStatus, setAccountFinalStatus] = useState<string>('')
 
-  const BASE_URL = (import.meta as any).env?.VITE_API_URL ?? 'http://localhost:8000/api/v1'
+  const BASE_URL = getApiBaseUrl()
 
-  // Fetch active institutions with graceful fallback
+  // Fetch active institutions strictly from backend API (no fake fallback IDs)
   useEffect(() => {
+    let active = true
+    setInstitutionsError(null)
     fetch(`${BASE_URL}/institutions`)
-      .then(res => res.ok ? res.json() : [])
+      .then(res => {
+        if (!res.ok) throw new Error('Unable to load institutions from server.')
+        return res.json()
+      })
       .then((data: InstitutionItem[]) => {
+        if (!active) return
         if (Array.isArray(data) && data.length > 0) {
           setInstitutions(data)
           setCollegeId(prev => (prev && data.some(d => d.id === prev)) ? prev : data[0].id)
+        } else {
+          setInstitutions([])
+          setInstitutionsError('No active institutions are currently available for registration.')
         }
       })
       .catch(() => {
-        // Fallback already in default state
+        if (!active) return
+        setInstitutions([])
+        setInstitutionsError('Unable to reach server to load institutions. Please try again shortly.')
       })
+    return () => { active = false }
   }, [BASE_URL])
 
   const handleRegister = async (e: React.FormEvent) => {
@@ -176,8 +183,6 @@ export default function RegisterPage({ onNav }: { onNav?: NavFn }) {
       if (teacherId.trim()) {
         payload.teacher_id = teacherId.trim().toUpperCase()
       }
-    } else if (role === 'admin') {
-      payload.designation = designation.trim() || 'Academic Administrator'
     }
 
     setLoading(true)
@@ -201,7 +206,7 @@ export default function RegisterPage({ onNav }: { onNav?: NavFn }) {
       // Success -> move to OTP verification step
       setRegisteredEmail(email.trim().toLowerCase())
       setStep('verify_otp')
-      setInfoMsg('Account registered! A 6-digit verification code has been dispatched from eduvision2027@gmail.com to your email. Please check your inbox.')
+      setInfoMsg('Account registered! A 6-digit verification code has been sent to your email address. Please check your inbox.')
     } catch (err: any) {
       setError(err.message || 'An unexpected error occurred during registration.')
     } finally {
@@ -238,7 +243,7 @@ export default function RegisterPage({ onNav }: { onNav?: NavFn }) {
     try {
       await resendOtp(registeredEmail)
       setOtpCode('')
-      setInfoMsg('A fresh verification OTP has been sent from eduvision2027@gmail.com to your email.')
+      setInfoMsg('A fresh verification OTP has been sent to your registered email address.')
     } catch (err: any) {
       setError(err.message || 'Failed to resend OTP.')
     } finally {
@@ -285,9 +290,8 @@ export default function RegisterPage({ onNav }: { onNav?: NavFn }) {
                 gap: 4,
               }}>
                 {[
-                  { id: 'student', label: 'Student', icon: '🎓', desc: 'VTU Student' },
-                  { id: 'teacher', label: 'Teacher / Faculty', icon: '👨‍🏫', desc: 'Evaluator' },
-                  { id: 'admin', label: 'College Admin', icon: '🏛️', desc: 'Administration' },
+                  { id: 'student', label: 'Student', icon: '🎓', desc: 'Enrolled Student' },
+                  { id: 'teacher', label: 'Teacher / Faculty', icon: '👨‍🏫', desc: 'Faculty Member' },
                 ].map(r => {
                   const isSel = role === r.id
                   return (
@@ -323,15 +327,19 @@ export default function RegisterPage({ onNav }: { onNav?: NavFn }) {
               </div>
 
               <h1 style={{ fontSize: 25, fontWeight: 800, color: '#0f172a', letterSpacing: '-0.5px', marginBottom: 4 }}>
-                {role === 'student' && 'Create Student Account'}
-                {role === 'teacher' && 'Create Faculty Account'}
-                {role === 'admin' && 'Create College Admin Account'}
+                {role === 'student' ? 'Create Student Account' : 'Create Faculty Account'}
               </h1>
               <p style={{ fontSize: 13, color: '#64748b', marginBottom: 18, lineHeight: 1.5 }}>
-                {role === 'student' && 'Institution-verified academic registration for VTU students.'}
-                {role === 'teacher' && 'Institutional portal for professors, evaluators, and academic mentors.'}
-                {role === 'admin' && 'Administrative management and intelligence control portal for institutions.'}
+                {role === 'student'
+                  ? 'Institution-verified registration. Accounts require OTP verification and administrator approval.'
+                  : 'Institutional portal for professors and evaluators. Accounts require administrator approval.'}
               </p>
+
+              {institutionsError && (
+                <div style={{ padding: '10px 14px', borderRadius: 10, background: '#fffbeb', border: '1px solid #fcd34d', color: '#92400e', fontSize: 12.5, marginBottom: 14 }}>
+                  {institutionsError}
+                </div>
+              )}
 
               {error && (
                 <div style={{ padding: '12px 14px', borderRadius: 10, background: '#fef2f2', border: '1px solid #fecaca', color: '#b91c1c', fontSize: 13, marginBottom: 16, display: 'flex', alignItems: 'center', gap: 8 }}>
@@ -349,7 +357,7 @@ export default function RegisterPage({ onNav }: { onNav?: NavFn }) {
                     required
                     value={fullName}
                     onChange={e => setFullName(e.target.value)}
-                    placeholder={role === 'teacher' ? 'e.g. Prof. Ananya Sharma' : role === 'admin' ? 'e.g. Dr. K. N. Rao' : 'e.g. Ramesh Kumar'}
+                    placeholder={role === 'teacher' ? 'e.g. Prof. Ananya Sharma' : 'e.g. Ramesh Kumar'}
                     style={{ width: '100%', boxSizing: 'border-box', padding: '10px 12px', borderRadius: 10, border: '1.5px solid #e2e8f0', background: '#f8fafc', fontSize: 13, color: '#0f172a', outline: 'none' }}
                   />
                 </div>
@@ -361,8 +369,12 @@ export default function RegisterPage({ onNav }: { onNav?: NavFn }) {
                     required
                     value={collegeId}
                     onChange={e => setCollegeId(e.target.value)}
+                    disabled={institutions.length === 0}
                     style={{ width: '100%', boxSizing: 'border-box', padding: '10px 12px', borderRadius: 10, border: '1.5px solid #e2e8f0', background: '#f8fafc', fontSize: 13, color: '#0f172a', outline: 'none' }}
                   >
+                    {institutions.length === 0 && (
+                      <option value="">No institutions loaded</option>
+                    )}
                     {institutions.map(inst => (
                       <option key={inst.id} value={inst.id}>
                         {inst.name} ({inst.code})
@@ -382,7 +394,7 @@ export default function RegisterPage({ onNav }: { onNav?: NavFn }) {
                           required
                           value={usn}
                           onChange={e => setUsn(e.target.value)}
-                          placeholder="1SZ23CI002"
+                          placeholder="e.g. 1XX23CS001"
                           style={{ width: '100%', boxSizing: 'border-box', padding: '10px 12px', borderRadius: 10, border: '1.5px solid #e2e8f0', background: '#f8fafc', fontSize: 13, color: '#0f172a', outline: 'none' }}
                         />
                       </div>
@@ -453,32 +465,17 @@ export default function RegisterPage({ onNav }: { onNav?: NavFn }) {
                   </div>
                 )}
 
-                {/* Admin specific: Designation */}
-                {role === 'admin' && (
-                  <div style={{ marginBottom: 12 }}>
-                    <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: '#374151', marginBottom: 5 }}>Administrative Designation</label>
-                    <input
-                      type="text"
-                      required
-                      value={designation}
-                      onChange={e => setDesignation(e.target.value)}
-                      placeholder="e.g. Academic Administrator / Principal Office"
-                      style={{ width: '100%', boxSizing: 'border-box', padding: '10px 12px', borderRadius: 10, border: '1.5px solid #e2e8f0', background: '#f8fafc', fontSize: 13, color: '#0f172a', outline: 'none' }}
-                    />
-                  </div>
-                )}
-
                 {/* Email */}
                 <div style={{ marginBottom: 12 }}>
                   <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: '#374151', marginBottom: 5 }}>
-                    {role === 'admin' ? 'Official / Administrator Email' : role === 'teacher' ? 'Faculty / Institutional Email' : 'Student Email Address'}
+                    {role === 'teacher' ? 'Faculty / Institutional Email' : 'Student Email Address'}
                   </label>
                   <input
                     type="email"
                     required
                     value={email}
                     onChange={e => setEmail(e.target.value)}
-                    placeholder={role === 'admin' ? 'admin@sz.edu' : role === 'teacher' ? 'faculty@sz.edu' : 'student@example.edu'}
+                    placeholder={role === 'teacher' ? 'faculty@institution.edu' : 'student@institution.edu'}
                     style={{ width: '100%', boxSizing: 'border-box', padding: '10px 12px', borderRadius: 10, border: '1.5px solid #e2e8f0', background: '#f8fafc', fontSize: 13, color: '#0f172a', outline: 'none' }}
                   />
                 </div>
@@ -536,9 +533,7 @@ export default function RegisterPage({ onNav }: { onNav?: NavFn }) {
                     ? 'Submitting Registration...'
                     : role === 'student'
                     ? 'Register as Student →'
-                    : role === 'teacher'
-                    ? 'Register as Faculty →'
-                    : 'Register as Administrator →'}
+                    : 'Register as Faculty →'}
                 </GradBtn>
               </form>
 
@@ -570,7 +565,7 @@ export default function RegisterPage({ onNav }: { onNav?: NavFn }) {
 
               <h2 style={{ fontSize: 24, fontWeight: 800, color: '#0f172a', marginBottom: 6 }}>Verify Your Identity</h2>
               <p style={{ fontSize: 13, color: '#64748b', lineHeight: 1.5, marginBottom: 18 }}>
-                We sent a 6-digit verification OTP code from <strong style={{ color: '#0f172a' }}>eduvision2027@gmail.com</strong> to <strong>{registeredEmail}</strong>. Please check your inbox (and spam folder) and enter it below to confirm your account.
+                We sent a 6-digit verification OTP code to <strong>{registeredEmail}</strong>. Please check your inbox (and spam folder) and enter it below to verify your email address.
               </p>
 
               {infoMsg && (
@@ -646,19 +641,17 @@ export default function RegisterPage({ onNav }: { onNav?: NavFn }) {
 
               <h2 style={{ fontSize: 24, fontWeight: 800, color: '#0f172a', marginBottom: 8 }}>
                 {accountFinalStatus === 'active'
-                  ? `${role === 'admin' ? 'Admin' : role === 'teacher' ? 'Faculty' : 'Student'} Account Activated!`
-                  : 'Application Submitted!'}
+                  ? `${role === 'teacher' ? 'Faculty' : 'Student'} Account Activated!`
+                  : 'Email Verified — Pending Approval'}
               </h2>
 
               <p style={{ fontSize: 14, color: '#475569', lineHeight: 1.6, marginBottom: 24 }}>
                 {accountFinalStatus === 'active' ? (
-                  role === 'admin'
-                    ? 'Your administrator account has been verified and activated. You can now log in and access institutional governance, user provisioning, and institution-wide analytics.'
-                    : role === 'teacher'
+                  role === 'teacher'
                     ? 'Your faculty account has been verified and activated. You can now log in to view cohort intelligence, diagnose learning gaps, and track interventions.'
                     : 'Your student account has been verified and activated. You can now log in to explore personalized mock exams, gap diagnostics, and learning recommendations.'
                 ) : (
-                  'Your email has been verified successfully. Your student profile is linked to your institution and is awaiting administrator approval before you can log in.'
+                  'Your email has been verified successfully. Your registration is now awaiting administrator approval at your institution before you can sign in.'
                 )}
               </p>
 

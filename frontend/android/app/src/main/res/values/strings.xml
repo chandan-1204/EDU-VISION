@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">EDU-VISION</string>
+    <string name="title_activity_main">EDU-VISION</string>
+    <string name="package_name">com.eduvision.app</string>
+    <string name="custom_url_scheme">com.eduvision.app</string>
+</resources>

@@ -132,7 +132,7 @@ export default function CareerPage({ onNav }: { onNav: NavFn }) {
                   {branchName} &bull; 4-Year Academic Roadmap
                 </h2>
                 <div style={{ fontSize: 13, color: '#94a3b8', marginTop: 6 }}>
-                  Student: <strong>{user?.full_name}</strong> &bull; USN: {user?.usn || '1SZ23CS001'} &bull; Current Status: <strong style={{ color: '#38bdf8' }}>Semester {currentSem} Active</strong>
+                  Student: <strong>{user?.full_name}</strong>{user?.usn ? ` • USN: ${user.usn}` : ''} &bull; Current Status: <strong style={{ color: '#38bdf8' }}>Semester {currentSem} Active</strong>
                 </div>
               </div>
               <div style={{ textAlign: 'right' }}>
@@ -286,7 +286,7 @@ export default function CareerPage({ onNav }: { onNav: NavFn }) {
                   Institutional Career & Placement Governance Framework
                 </h2>
                 <div style={{ fontSize: 13, color: '#94a3b8', marginTop: 6 }}>
-                  Institution: <strong style={{ color: '#fff' }}>{user?.college_name || 'Sampoorna Institute of Technology and Research (SZ)'}</strong> &bull; Goal: 100% Industry Alignment
+                  Institution: <strong style={{ color: '#fff' }}>{user?.college_name || 'Affiliated Institution'}{user?.college_code ? ` (${user.college_code})` : ''}</strong> &bull; Goal: 100% Industry Alignment
                 </div>
               </div>
               <button

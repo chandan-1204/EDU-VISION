@@ -24,21 +24,102 @@
 // Config
 // ---------------------------------------------------------------------------
 
-const BASE = (import.meta as any).env?.VITE_API_URL ?? 'http://localhost:8000/api/v1'
+export function validateApiBaseUrl(rawUrl: string): string | null {
+  const trimmed = rawUrl.trim().replace(/\/$/, '')
+  if (!trimmed) return ''
+  let parsed: URL
+  try {
+    parsed = new URL(trimmed)
+  } catch {
+    return null
+  }
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+    return null
+  }
+  const isLocalHost =
+    parsed.hostname === 'localhost' ||
+    parsed.hostname === '127.0.0.1' ||
+    parsed.hostname === '10.0.2.2'
+  const isProd = Boolean((import.meta as any).env?.PROD)
+  if (isProd && parsed.protocol !== 'https:' && !isLocalHost) {
+    return null
+  }
+  const path = parsed.pathname.replace(/\/$/, '')
+  const normalizedPath = path.endsWith('/api/v1') ? path : `${path}/api/v1`
+  return `${parsed.origin}${normalizedPath}`
+}
+
+export function getApiBaseUrl(): string {
+  try {
+    const custom = localStorage.getItem('edu_vision_custom_api_url')
+    if (custom) {
+      const validated = validateApiBaseUrl(custom)
+      if (validated) return validated
+    }
+  } catch {}
+
+  const envUrl = (import.meta as any).env?.VITE_API_URL
+  if (envUrl) return envUrl.trim().replace(/\/$/, '')
+
+  // On production web builds (non-Capacitor), default to same-origin proxy
+  const isCapacitor = typeof window !== 'undefined' && typeof (window as any)?.Capacitor !== 'undefined'
+  const isProd = Boolean((import.meta as any).env?.PROD)
+  if (typeof window !== 'undefined' && isProd && !isCapacitor) {
+    return `${window.location.origin}/api/v1`
+  }
+
+  return 'http://localhost:8000/api/v1'
+}
+
+export function setCustomApiUrl(url: string): boolean {
+  try {
+    if (!url || !url.trim()) {
+      localStorage.removeItem('edu_vision_custom_api_url')
+      return true
+    }
+    const validated = validateApiBaseUrl(url)
+    if (!validated) return false
+    localStorage.setItem('edu_vision_custom_api_url', validated)
+    return true
+  } catch {
+    return false
+  }
+}
+
+export const BASE = getApiBaseUrl()
 const TOKEN_KEY = 'edu_vision_token'
+
+function parseContentDispositionFilename(disposition: string | null, fallback: string): string {
+  if (!disposition) return fallback
+  // RFC 5987 filename*=UTF-8''...
+  const starMatch = disposition.match(/filename\*\s*=\s*UTF-8''([^;]+)/i)
+  if (starMatch && starMatch[1]) {
+    try {
+      return decodeURIComponent(starMatch[1].trim())
+    } catch {
+      return starMatch[1].trim()
+    }
+  }
+  const plainMatch = disposition.match(/filename\s*=\s*"?([^";]+)"?/i)
+  if (plainMatch && plainMatch[1]) {
+    return plainMatch[1].trim()
+  }
+  return fallback
+}
 
 /**
  * The backend server origin (scheme + host + port).
- * Used to resolve relative /uploads/ image URLs from diagram responses.
- * e.g. "http://localhost:8000"
+ * Used to resolve relative image/content URLs from diagram responses.
  */
-export const BACKEND_ORIGIN: string = (() => {
+export function getBackendOrigin(): string {
   try {
-    return new URL(BASE).origin
+    return new URL(getApiBaseUrl()).origin
   } catch {
     return 'http://localhost:8000'
   }
-})()
+}
+
+export const BACKEND_ORIGIN: string = getBackendOrigin()
 
 /**
  * Resolve a diagram image_url from the backend into an absolute URL
@@ -50,10 +131,11 @@ export function resolveImageUrl(url: string): string {
   if (!url) return ''
   // Already absolute
   if (/^https?:\/\//.test(url)) return url
+  const origin = getBackendOrigin()
   // Relative path starting with / — prepend backend origin
-  if (url.startsWith('/')) return `${BACKEND_ORIGIN}${url}`
+  if (url.startsWith('/')) return `${origin}${url}`
   // Fallback: prepend as-is
-  return `${BACKEND_ORIGIN}/${url}`
+  return `${origin}/${url}`
 }
 
 
@@ -72,14 +154,24 @@ async function apiFetch<T>(
   }
   if (token) headers['Authorization'] = `Bearer ${token}`
 
-  const res = await fetch(`${BASE}${path}`, { ...options, headers })
+  const baseUrl = getApiBaseUrl()
+  const res = await fetch(`${baseUrl}${path}`, { ...options, headers })
 
-  if (res.status === 401) throw new Error('__401__')
+  if (res.status === 401) {
+    if (typeof window !== 'undefined' && path !== '/auth/login') {
+      window.dispatchEvent(new Event('edu-vision:unauthorized'))
+    }
+    throw new Error('__401__')
+  }
   if (res.status === 403) throw new Error('__403__')
 
   if (!res.ok) {
-    // Do NOT expose backend detail message to the user
-    throw new Error(`Request failed (${res.status}).`)
+    // Surface safe validation/error messages when explicitly JSON detail strings
+    const errBody = await res.json().catch(() => null)
+    const msg = typeof errBody?.detail === 'string' && errBody.detail.length < 220
+      ? errBody.detail
+      : `Request failed (${res.status}).`
+    throw new Error(msg)
   }
 
   // 204 No Content
@@ -99,6 +191,7 @@ export interface UserProfile {
   role: 'student' | 'teacher' | 'admin' | 'super_admin'
   is_active: boolean
   is_verified: boolean
+  phone_number?: string | null
 }
 
 export interface PerformanceSummary {
@@ -398,11 +491,15 @@ export const uploadDocument = async (
   formData: FormData
 ): Promise<{ message: string; document_id: string; total_chunks?: number }> => {
   const token = sessionStorage.getItem(TOKEN_KEY)
-  const res = await fetch(`${BASE}/rag/upload`, {
+  const baseUrl = getApiBaseUrl()
+  const res = await fetch(`${baseUrl}/rag/upload`, {
     method: 'POST',
     headers: token ? { Authorization: `Bearer ${token}` } : {},
     body: formData,
   })
+  if (res.status === 401 && typeof window !== 'undefined') {
+    window.dispatchEvent(new Event('edu-vision:unauthorized'))
+  }
   if (!res.ok) {
     const err = await res.json().catch(() => ({}))
     throw new Error(err.detail || 'Upload failed')
@@ -416,19 +513,19 @@ export const downloadDocumentFile = async (
   defaultName: string = 'document.pdf'
 ): Promise<void> => {
   const token = sessionStorage.getItem(TOKEN_KEY)
-  const res = await fetch(`${BASE}/documents/${documentId}/download`, {
+  const baseUrl = getApiBaseUrl()
+  const res = await fetch(`${baseUrl}/documents/${documentId}/download`, {
     headers: token ? { Authorization: `Bearer ${token}` } : {},
   })
+  if (res.status === 401 && typeof window !== 'undefined') {
+    window.dispatchEvent(new Event('edu-vision:unauthorized'))
+  }
   if (!res.ok) {
     const err = await res.json().catch(() => ({}))
     throw new Error(err.detail || 'Failed to download document.')
   }
   const blob = await res.blob()
-  const disposition = res.headers.get('Content-Disposition')
-  let filename = defaultName
-  if (disposition && disposition.includes('filename=')) {
-    filename = disposition.split('filename=')[1].replace(/"/g, '').trim()
-  }
+  const filename = parseContentDispositionFilename(res.headers.get('Content-Disposition'), defaultName)
   const url = window.URL.createObjectURL(blob)
   const a = document.createElement('a')
   a.href = url
@@ -1418,19 +1515,22 @@ export const exportStudentAcademicReportJson = async (
   if (fromDate) query.append('from_date', fromDate)
   if (toDate) query.append('to_date', toDate)
   const qs = query.toString()
-  const token = localStorage.getItem('access_token') || sessionStorage.getItem('access_token')
-  const res = await fetch(`/api/v1/teacher/students/${studentId}/academic-report/export${qs ? `?${qs}` : ''}`, {
+  const token = sessionStorage.getItem(TOKEN_KEY)
+  const baseUrl = getApiBaseUrl()
+  const res = await fetch(`${baseUrl}/teacher/students/${studentId}/academic-report/export${qs ? `?${qs}` : ''}`, {
     headers: {
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
     },
   })
+  if (res.status === 401 && typeof window !== 'undefined') {
+    window.dispatchEvent(new Event('edu-vision:unauthorized'))
+  }
   if (!res.ok) throw new Error('Export failed')
   const blob = await res.blob()
-  const disposition = res.headers.get('Content-Disposition')
-  let filename = `academic_report_${studentId}.json`
-  if (disposition && disposition.includes('filename=')) {
-    filename = disposition.split('filename=')[1].replace(/"/g, '').trim()
-  }
+  const filename = parseContentDispositionFilename(
+    res.headers.get('Content-Disposition'),
+    `academic_report_${studentId}.json`,
+  )
   const url = window.URL.createObjectURL(blob)
   const a = document.createElement('a')
   a.href = url
@@ -1461,19 +1561,22 @@ export const exportCohortAcademicReportJson = async (params?: {
     })
   }
   const qs = query.toString()
-  const token = localStorage.getItem('access_token') || sessionStorage.getItem('access_token')
-  const res = await fetch(`/api/v1/teacher/reports/cohort/export${qs ? `?${qs}` : ''}`, {
+  const token = sessionStorage.getItem(TOKEN_KEY)
+  const baseUrl = getApiBaseUrl()
+  const res = await fetch(`${baseUrl}/teacher/reports/cohort/export${qs ? `?${qs}` : ''}`, {
     headers: {
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
     },
   })
+  if (res.status === 401 && typeof window !== 'undefined') {
+    window.dispatchEvent(new Event('edu-vision:unauthorized'))
+  }
   if (!res.ok) throw new Error('Cohort export failed')
   const blob = await res.blob()
-  const disposition = res.headers.get('Content-Disposition')
-  let filename = `cohort_report.json`
-  if (disposition && disposition.includes('filename=')) {
-    filename = disposition.split('filename=')[1].replace(/"/g, '').trim()
-  }
+  const filename = parseContentDispositionFilename(
+    res.headers.get('Content-Disposition'),
+    'cohort_report.json',
+  )
   const url = window.URL.createObjectURL(blob)
   const a = document.createElement('a')
   a.href = url
@@ -1496,22 +1599,25 @@ export const exportStudentAcademicReportPdf = async (
   if (fromDate) query.append('from_date', fromDate)
   if (toDate) query.append('to_date', toDate)
   const qs = query.toString()
-  const token = localStorage.getItem('access_token') || sessionStorage.getItem('access_token')
-  const res = await fetch(`/api/v1/teacher/students/${studentId}/academic-report/pdf${qs ? `?${qs}` : ''}`, {
+  const token = sessionStorage.getItem(TOKEN_KEY)
+  const baseUrl = getApiBaseUrl()
+  const res = await fetch(`${baseUrl}/teacher/students/${studentId}/academic-report/pdf${qs ? `?${qs}` : ''}`, {
     headers: {
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
     },
   })
+  if (res.status === 401 && typeof window !== 'undefined') {
+    window.dispatchEvent(new Event('edu-vision:unauthorized'))
+  }
   if (!res.ok) {
     const errorData = await res.json().catch(() => ({}))
     throw new Error(errorData.detail || 'Failed to download student PDF report')
   }
   const blob = await res.blob()
-  const disposition = res.headers.get('Content-Disposition')
-  let filename = `academic_report_${studentId}.pdf`
-  if (disposition && disposition.includes('filename=')) {
-    filename = disposition.split('filename=')[1].replace(/"/g, '').trim()
-  }
+  const filename = parseContentDispositionFilename(
+    res.headers.get('Content-Disposition'),
+    `academic_report_${studentId}.pdf`,
+  )
   const url = window.URL.createObjectURL(blob)
   const a = document.createElement('a')
   a.href = url
@@ -1542,22 +1648,25 @@ export const exportCohortAcademicReportPdf = async (params?: {
     })
   }
   const qs = query.toString()
-  const token = localStorage.getItem('access_token') || sessionStorage.getItem('access_token')
-  const res = await fetch(`/api/v1/teacher/reports/cohort/pdf${qs ? `?${qs}` : ''}`, {
+  const token = sessionStorage.getItem(TOKEN_KEY)
+  const baseUrl = getApiBaseUrl()
+  const res = await fetch(`${baseUrl}/teacher/reports/cohort/pdf${qs ? `?${qs}` : ''}`, {
     headers: {
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
     },
   })
+  if (res.status === 401 && typeof window !== 'undefined') {
+    window.dispatchEvent(new Event('edu-vision:unauthorized'))
+  }
   if (!res.ok) {
     const errorData = await res.json().catch(() => ({}))
     throw new Error(errorData.detail || 'Failed to download cohort PDF report')
   }
   const blob = await res.blob()
-  const disposition = res.headers.get('Content-Disposition')
-  let filename = `cohort_report.pdf`
-  if (disposition && disposition.includes('filename=')) {
-    filename = disposition.split('filename=')[1].replace(/"/g, '').trim()
-  }
+  const filename = parseContentDispositionFilename(
+    res.headers.get('Content-Disposition'),
+    'cohort_report.pdf',
+  )
   const url = window.URL.createObjectURL(blob)
   const a = document.createElement('a')
   a.href = url
@@ -2213,6 +2322,32 @@ export async function changePassword(payload: ChangePasswordPayload): Promise<{ 
   return apiFetch<{ message: string }>('/auth/change-password', {
     method: 'POST',
     body: JSON.stringify(payload),
+  })
+}
+
+export async function forgotPassword(email: string): Promise<{ message: string }> {
+  return apiFetch<{ message: string }>('/auth/forgot-password', {
+    method: 'POST',
+    body: JSON.stringify({ email }),
+  })
+}
+
+export async function resetPassword(token: string, new_password: string): Promise<{ message: string }> {
+  return apiFetch<{ message: string }>('/auth/reset-password', {
+    method: 'POST',
+    body: JSON.stringify({ token, new_password }),
+  })
+}
+
+export async function requestAccountDeactivation(): Promise<{ message: string }> {
+  return apiFetch<{ message: string }>('/auth/request-deactivation', {
+    method: 'POST',
+  })
+}
+
+export async function getWsTicket(): Promise<{ ticket: string; expires_in: number }> {
+  return apiFetch<{ ticket: string; expires_in: number }>('/notifications/ws-ticket', {
+    method: 'POST',
   })
 }
 

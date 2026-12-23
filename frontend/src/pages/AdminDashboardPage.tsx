@@ -14,6 +14,7 @@
  */
 
 import React, { useCallback, useEffect, useState } from 'react'
+import { useLocation } from 'react-router-dom'
 import { AppShell } from '../components/AppShell'
 import { useAuth } from '../context/AuthContext'
 import {
@@ -70,8 +71,22 @@ type AdminTab = 'overview' | 'academic' | 'analytics' | 'students' | 'teachers' 
 
 export default function AdminDashboardPage({ onNav }: { onNav: NavFn }) {
   const { user } = useAuth()
+  const location = useLocation()
 
-  const [activeTab, setActiveTab] = useState<AdminTab>('overview')
+  const pathToTab = (pathname: string): AdminTab => {
+    if (pathname.endsWith('/academic')) return 'academic'
+    if (pathname.endsWith('/analytics')) return 'analytics'
+    if (pathname.endsWith('/students')) return 'students'
+    if (pathname.endsWith('/teachers')) return 'teachers'
+    if (pathname.endsWith('/institution')) return 'institution'
+    return 'overview'
+  }
+
+  const [activeTab, setActiveTab] = useState<AdminTab>(() => pathToTab(location.pathname))
+
+  useEffect(() => {
+    setActiveTab(pathToTab(location.pathname))
+  }, [location.pathname])
   const [overviewLoading, setOverviewLoading] = useState<boolean>(true)
   const [studentsLoading, setStudentsLoading] = useState<boolean>(false)
   const [teachersLoading, setTeachersLoading] = useState<boolean>(false)

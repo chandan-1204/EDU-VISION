@@ -19,6 +19,10 @@ from sqlalchemy.orm import Session
 from datetime import datetime
 from pydantic import BaseModel
 
+from app.api.academic.assignment_service import (
+    get_teacher_assigned_student_ids,
+    verify_teacher_student_access,
+)
 from app.api.auth.dependencies import (
     get_current_active_user,
     require_teacher,
@@ -304,7 +308,6 @@ def list_college_students(
     Teachers and College Admins ONLY receive students from their own college.
     """
     if current_user.role == UserRole.SUPER_ADMIN and current_user.college_id is None:
-        # Super admin global view
         from sqlalchemy import select
         stmt = (
             select(User)
@@ -312,6 +315,24 @@ def list_college_students(
             .order_by(User.created_at.desc())
         )
         users = list(db.execute(stmt).scalars().all())
+    elif current_user.role == UserRole.TEACHER:
+        assigned_ids = get_teacher_assigned_student_ids(db, current_user)
+        if not assigned_ids:
+            users = []
+        else:
+            from sqlalchemy import select
+            from sqlalchemy.orm import joinedload
+            stmt = (
+                select(User)
+                .options(joinedload(User.student_profile), joinedload(User.institution))
+                .where(
+                    User.role == UserRole.STUDENT,
+                    User.college_id == current_user.college_id,
+                    User.id.in_(assigned_ids),
+                )
+                .order_by(User.created_at.desc())
+            )
+            users = list(db.execute(stmt).scalars().all())
     else:
         users = list_students_by_college(db, current_user.college_id)
 
@@ -343,11 +364,12 @@ def get_student_by_id(
             detail="Student not found.",
         )
 
-    # Enforce IDOR and institution boundary
-    verify_student_access(
+    # Enforce IDOR, institution boundary, and Phase 50 teacher assignment scope
+    verify_teacher_student_access(
+        db=db,
         current_user=current_user,
-        target_student_user_id=target_user.id,
-        target_student_college_id=target_user.college_id,
+        student_user_id=target_user.id,
+        student_college_id=target_user.college_id,
     )
 
     return UserResponse.from_user(target_user)
@@ -379,11 +401,12 @@ def get_student_performance_profile(
             detail="Student not found.",
         )
 
-    # Enforce institution boundary and IDOR
-    verify_student_access(
+    # Enforce institution boundary, IDOR, and Phase 50 teacher assignment scope
+    verify_teacher_student_access(
+        db=db,
         current_user=current_user,
-        target_student_user_id=target_student.id,
-        target_student_college_id=target_student.college_id,
+        student_user_id=target_student.id,
+        student_college_id=target_student.college_id,
     )
 
     return build_performance_profile(db=db, student_user=target_student)
@@ -415,11 +438,12 @@ def get_student_learner_profile(
             detail="Student not found.",
         )
 
-    # Enforce institution boundary and IDOR
-    verify_student_access(
+    # Enforce institution boundary, IDOR, and Phase 50 teacher assignment scope
+    verify_teacher_student_access(
+        db=db,
         current_user=current_user,
-        target_student_user_id=target_student.id,
-        target_student_college_id=target_student.college_id,
+        student_user_id=target_student.id,
+        student_college_id=target_student.college_id,
     )
 
     perf_profile = build_performance_profile(db=db, student_user=target_student)
@@ -452,11 +476,12 @@ def get_student_learning_gaps(
             detail="Student not found.",
         )
 
-    # Enforce institution boundary and IDOR
-    verify_student_access(
+    # Enforce institution boundary, IDOR, and Phase 50 teacher assignment scope
+    verify_teacher_student_access(
+        db=db,
         current_user=current_user,
-        target_student_user_id=target_student.id,
-        target_student_college_id=target_student.college_id,
+        student_user_id=target_student.id,
+        student_college_id=target_student.college_id,
     )
 
     return detect_learning_gaps(db=db, student_user=target_student)
@@ -488,11 +513,12 @@ def get_student_recommendations(
             detail="Student not found.",
         )
 
-    # Enforce institution boundary and IDOR
-    verify_student_access(
+    # Enforce institution boundary, IDOR, and Phase 50 teacher assignment scope
+    verify_teacher_student_access(
+        db=db,
         current_user=current_user,
-        target_student_user_id=target_student.id,
-        target_student_college_id=target_student.college_id,
+        student_user_id=target_student.id,
+        student_college_id=target_student.college_id,
     )
 
     return generate_recommendations(db=db, student_user=target_student)

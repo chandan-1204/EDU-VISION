@@ -73,14 +73,32 @@ VALID_TRANSITIONS: Dict[str, set[str]] = {
 # Helpers: Model to Schema Serialization
 # ---------------------------------------------------------------------------
 
+def _load_users_map(db: Session, user_ids: set[uuid.UUID]) -> Dict[uuid.UUID, User]:
+    """Batch-load users (with student_profile) to avoid N+1 db.get calls."""
+    clean_ids = {uid for uid in user_ids if uid is not None}
+    if not clean_ids:
+        return {}
+    stmt = (
+        select(User)
+        .options(joinedload(User.student_profile))
+        .where(User.id.in_(clean_ids))
+    )
+    rows = db.execute(stmt).scalars().all()
+    return {u.id: u for u in rows if isinstance(u, User) and getattr(u, "id", None) is not None}
+
+
 def _to_tracked_item(
     db: Session,
     item: FacultyIntervention,
     student_user: Optional[User] = None,
+    user_map: Optional[Dict[uuid.UUID, User]] = None,
 ) -> TrackedInterventionItem:
     """Convert a FacultyIntervention DB row to TrackedInterventionItem schema."""
     if student_user is None:
-        student_user = db.get(User, item.student_id)
+        if user_map is not None and item.student_id in user_map:
+            student_user = user_map[item.student_id]
+        else:
+            student_user = db.get(User, item.student_id)
 
     student_name = "Student"
     if student_user and hasattr(student_user, "full_name") and isinstance(student_user.full_name, str):
@@ -93,7 +111,9 @@ def _to_tracked_item(
 
     creator_name = None
     if item.created_by:
-        creator_user = db.get(User, item.created_by)
+        creator_user = user_map.get(item.created_by) if user_map is not None else None
+        if creator_user is None and (user_map is None or item.created_by not in user_map):
+            creator_user = db.get(User, item.created_by)
         if creator_user and hasattr(creator_user, "full_name") and isinstance(creator_user.full_name, str):
             creator_name = creator_user.full_name
 
@@ -324,6 +344,9 @@ def get_student_intervention_history(
     sp = getattr(student_user, "student_profile", None)
     usn = sp.usn if sp and sp.usn else "N/A"
 
+    creator_ids = {item.created_by for item in items if item.created_by}
+    user_map = _load_users_map(db, creator_ids) if creator_ids else {}
+
     return StudentInterventionHistoryResponse(
         student_id=str(student_user.id),
         full_name=student_user.full_name or "Student",
@@ -332,7 +355,7 @@ def get_student_intervention_history(
         active_count=active_count,
         completed_count=completed_count,
         dismissed_count=dismissed_count,
-        interventions=[_to_tracked_item(db, item, student_user) for item in items],
+        interventions=[_to_tracked_item(db, item, student_user, user_map=user_map) for item in items],
     )
 
 
@@ -370,10 +393,9 @@ def get_institution_intervention_history(
         if not assigned_student_ids:
             return InstitutionInterventionHistoryResponse(
                 institution_id=inst_id_str,
-                total_interventions=0,
+                total_count=0,
+                filtered_count=0,
                 interventions=[],
-                limit=limit,
-                offset=offset,
             )
         query = query.where(
             FacultyIntervention.college_id == auth_college_id,
@@ -425,11 +447,19 @@ def get_institution_intervention_history(
     total_count = len(all_results)
     paged_results = all_results[offset : offset + limit]
 
+    batch_user_ids: set[uuid.UUID] = set()
+    for item in paged_results:
+        if item.student_id:
+            batch_user_ids.add(item.student_id)
+        if item.created_by:
+            batch_user_ids.add(item.created_by)
+    user_map = _load_users_map(db, batch_user_ids) if batch_user_ids else {}
+
     return InstitutionInterventionHistoryResponse(
         institution_id=inst_id_str,
         total_count=total_count,
         filtered_count=total_count,
-        interventions=[_to_tracked_item(db, item) for item in paged_results],
+        interventions=[_to_tracked_item(db, item, user_map=user_map) for item in paged_results],
     )
 
 

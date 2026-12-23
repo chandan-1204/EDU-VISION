@@ -262,22 +262,30 @@ def get_teacher_assigned_offerings_details(
         )
         .order_by(TeacherAssignment.assigned_at.desc())
     )
+    if teacher_user.role != UserRole.SUPER_ADMIN and teacher_user.college_id is not None:
+        query = query.where(TeacherAssignment.college_id == teacher_user.college_id)
 
     assignments = db.execute(query).scalars().all()
+    active_assignments = [a for a in assignments if a.offering and a.offering.is_active]
+    offering_ids = [a.offering.id for a in active_assignments]
 
-    items: List[TeacherAssignedOfferingItem] = []
-    for a in assignments:
-        off = a.offering
-        if not off or not off.is_active:
-            continue
-
-        # Count active enrollments for this offering
-        enrollment_count = db.execute(
-            select(func.count(StudentEnrollment.id)).where(
-                StudentEnrollment.offering_id == off.id,
+    # Single batched GROUP BY query eliminates N+1 per-offering count queries
+    counts_by_offering: dict[uuid.UUID, int] = {}
+    if offering_ids:
+        count_rows = db.execute(
+            select(StudentEnrollment.offering_id, func.count(StudentEnrollment.id))
+            .where(
+                StudentEnrollment.offering_id.in_(offering_ids),
                 StudentEnrollment.is_active.is_(True),
             )
-        ).scalar_one() or 0
+            .group_by(StudentEnrollment.offering_id)
+        ).all()
+        counts_by_offering = {oid: int(cnt or 0) for oid, cnt in count_rows}
+
+    items: List[TeacherAssignedOfferingItem] = []
+    for a in active_assignments:
+        off = a.offering
+        enrollment_count = counts_by_offering.get(off.id, 0)
 
         items.append(
             TeacherAssignedOfferingItem(

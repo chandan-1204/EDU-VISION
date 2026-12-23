@@ -38,8 +38,16 @@ backend/.env
 .DS_Store
 Thumbs.db
 # Chroma Vector Database
+data/chroma/
 backend/data/chroma/
 
 # Uploaded/generated files
+uploads/
 backend/uploads/diagrams/
 backend/uploads/pdfs/
+
+# Local test artifacts
+*.sqlite3-journal
+coverage.xml
+.ruff_cache/
+.mypy_cache/

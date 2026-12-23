@@ -4,8 +4,8 @@ app/api/auth/sso/state_store.py
 
 Phase 51 — Enterprise Authentication & SSO: Secure State, Nonce & PKCE Store.
 
-Provides anti-CSRF state management, anti-replay nonce validation, and PKCE
-challenge generation with single-use atomic consumption.
+Hardened with atomic single-use Redis consumption (GETDEL / pipeline fallback)
+and bounded memory pruning for fallback stores.
 """
 
 from __future__ import annotations
@@ -22,19 +22,34 @@ from app.core.redis_client import get_redis_client
 
 logger = logging.getLogger(__name__)
 
-# TTL for SSO states in seconds (10 minutes)
 STATE_TTL_SECONDS = 600
+TICKET_TTL_SECONDS = 60
+_MAX_MEM_ENTRIES = 5000
 
-# In-memory fallback dictionary: state -> (data, expires_at)
 _MEM_STORE: Dict[str, Tuple[Dict[str, Any], float]] = {}
+_TICKET_STORE: Dict[str, Tuple[str, float]] = {}
 
 
-def _cleanup_mem_store() -> None:
-    """Remove expired states from in-memory fallback store."""
+def _cleanup_store(store: dict) -> None:
     now = time.time()
-    expired = [k for k, (_, exp) in _MEM_STORE.items() if exp < now]
+    expired = [k for k, (_, exp) in store.items() if exp < now]
     for k in expired:
-        _MEM_STORE.pop(k, None)
+        store.pop(k, None)
+    if len(store) > _MAX_MEM_ENTRIES:
+        overflow = len(store) - _MAX_MEM_ENTRIES
+        oldest = sorted(store.keys(), key=lambda k: store[k][1])[:overflow]
+        for k in oldest:
+            store.pop(k, None)
+
+
+def _atomic_redis_getdel(redis_client, key: str):
+    if hasattr(redis_client, "getdel"):
+        return redis_client.getdel(key)
+    pipe = redis_client.pipeline()
+    pipe.get(key)
+    pipe.delete(key)
+    res = pipe.execute()
+    return res[0] if res else None
 
 
 def generate_code_verifier() -> str:
@@ -54,12 +69,6 @@ def create_sso_state(
     client_redirect: Optional[str] = None,
     extra: Optional[Dict[str, Any]] = None,
 ) -> Tuple[str, str, str, str]:
-    """
-    Generate and persist a cryptographically secure SSO session state.
-
-    Returns:
-        (state, nonce, code_verifier, code_challenge)
-    """
     state = secrets.token_urlsafe(32)
     nonce = secrets.token_urlsafe(32)
     code_verifier = generate_code_verifier()
@@ -84,90 +93,71 @@ def create_sso_state(
             redis_client.set(key, json.dumps(payload), ex=STATE_TTL_SECONDS)
             saved_to_redis = True
         except Exception as exc:
-            logger.warning("Failed to store SSO state in Redis, falling back to memory: %s", exc)
+            logger.warning("Failed to store SSO state in Redis, falling back to memory: %s", type(exc).__name__)
 
     if not saved_to_redis:
-        _cleanup_mem_store()
+        _cleanup_store(_MEM_STORE)
         _MEM_STORE[state] = (payload, time.time() + STATE_TTL_SECONDS)
 
     return state, nonce, code_verifier, code_challenge
 
 
 def consume_sso_state(state: str) -> Optional[Dict[str, Any]]:
-    """
-    Atomically consume and delete a stored SSO state.
-    Returns the associated metadata or None if invalid/expired/already used.
-    Guarantees single-use anti-replay protection.
-    """
     if not state or not isinstance(state, str):
         return None
 
     redis_client = get_redis_client()
     if redis_client:
         try:
-            key = f"sso:state:{state}"
-            raw = redis_client.get(key)
+            raw = _atomic_redis_getdel(redis_client, f"sso:state:{state}")
             if raw:
-                redis_client.delete(key)
                 if isinstance(raw, bytes):
                     raw = raw.decode("utf-8")
                 return json.loads(raw)
         except Exception as exc:
-            logger.warning("Failed to read/delete SSO state from Redis: %s", exc)
+            logger.warning("Failed to read/delete SSO state from Redis: %s", type(exc).__name__)
 
-    # Check in-memory store
-    _cleanup_mem_store()
+    _cleanup_store(_MEM_STORE)
     entry = _MEM_STORE.pop(state, None)
     if entry:
         payload, expires_at = entry
         if expires_at >= time.time():
             return payload
-
     return None
 
 
-TICKET_TTL_SECONDS = 60
-_TICKET_STORE: Dict[str, Tuple[str, float]] = {}
-
-
 def create_sso_ticket(user_id_str: str) -> str:
-    """Generate a single-use opaque ticket for frontend session exchange."""
     ticket = secrets.token_urlsafe(32)
     redis_client = get_redis_client()
     if redis_client:
         try:
-            key = f"sso:ticket:{ticket}"
-            redis_client.set(key, user_id_str, ex=TICKET_TTL_SECONDS)
+            redis_client.set(f"sso:ticket:{ticket}", user_id_str, ex=TICKET_TTL_SECONDS)
             return ticket
         except Exception as exc:
-            logger.warning("Failed to store SSO ticket in Redis: %s", exc)
+            logger.warning("Failed to store SSO ticket in Redis: %s", type(exc).__name__)
 
+    _cleanup_store(_TICKET_STORE)
     _TICKET_STORE[ticket] = (user_id_str, time.time() + TICKET_TTL_SECONDS)
     return ticket
 
 
 def consume_sso_ticket(ticket: str) -> Optional[str]:
-    """Atomically consume and delete a single-use SSO ticket."""
     if not ticket or not isinstance(ticket, str):
         return None
 
     redis_client = get_redis_client()
     if redis_client:
         try:
-            key = f"sso:ticket:{ticket}"
-            user_id = redis_client.get(key)
+            user_id = _atomic_redis_getdel(redis_client, f"sso:ticket:{ticket}")
             if user_id:
-                redis_client.delete(key)
-                if isinstance(user_id, bytes):
-                    user_id = user_id.decode("utf-8")
-                return user_id
+                return user_id.decode("utf-8") if isinstance(user_id, bytes) else str(user_id)
         except Exception as exc:
-            logger.warning("Failed to read/delete SSO ticket from Redis: %s", exc)
+            logger.warning("Failed to read/delete SSO ticket from Redis: %s", type(exc).__name__)
 
+    _cleanup_store(_TICKET_STORE)
     entry = _TICKET_STORE.pop(ticket, None)
     if entry:
         user_id_str, expires_at = entry
         if expires_at >= time.time():
             return user_id_str
-
     return None

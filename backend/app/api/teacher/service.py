@@ -76,6 +76,35 @@ from app.database.schemas.teacher_dashboard import (
 # Helper: Verify Caller Authorization and Extract College ID
 # ---------------------------------------------------------------------------
 
+def _fetch_all_college_students(db: Session, college_id: Optional[uuid.UUID]) -> List[User]:
+    """
+    Fetch all students in a college without silent 200-row truncation.
+    Delegates to list_students_by_college in 500-row batches so existing
+    repository mocks remain compatible.
+    """
+    if college_id is None:
+        return []
+    page_size = 500
+    offset = 0
+    results: List[User] = []
+    seen_ids: set[uuid.UUID] = set()
+    while True:
+        batch = list_students_by_college(db, college_id, limit=page_size, offset=offset)
+        if not batch:
+            break
+        new_items = [u for u in batch if getattr(u, "id", None) not in seen_ids]
+        if not new_items:
+            break
+        for u in new_items:
+            if getattr(u, "id", None) is not None:
+                seen_ids.add(u.id)
+        results.extend(new_items)
+        if len(batch) < page_size:
+            break
+        offset += page_size
+    return results
+
+
 def _get_authorized_college_id(current_user: User) -> Optional[uuid.UUID]:
     """
     Validate that the caller is a TEACHER, ADMIN, or SUPER_ADMIN and
@@ -126,7 +155,7 @@ def get_teacher_dashboard_summary(
         if not assigned_student_ids:
             students = []
         else:
-            college_students = list_students_by_college(db, college_id)
+            college_students = _fetch_all_college_students(db, college_id)
             students = [s for s in college_students if s.id in assigned_student_ids]
         inst_name = (
             current_user.institution.name
@@ -135,7 +164,7 @@ def get_teacher_dashboard_summary(
         )
         inst_id_str = str(college_id) if college_id else None
     else:
-        students = list_students_by_college(db, college_id)
+        students = _fetch_all_college_students(db, college_id)
         inst_name = (
             current_user.institution.name
             if getattr(current_user, "institution", None)
@@ -177,10 +206,10 @@ def get_teacher_dashboard_summary(
         sem = sp.semester if sp else None
         sec = sp.section if sp else None
 
-        # Phase 33 & 34 & 35
+        # Phase 33 & 34 & 35 (reuse precomputed perf profile to avoid duplicate queries)
         perf: StudentPerformanceProfile = build_performance_profile(db, s)
         learner: LearnerProfileResponse = classify_learner(perf)
-        gaps: StudentLearningGapsResponse = detect_learning_gaps(db, s)
+        gaps: StudentLearningGapsResponse = detect_learning_gaps(db, s, performance_profile=perf)
 
         # Data sufficiency
         if perf.total_attempts >= 3:
@@ -344,10 +373,10 @@ def list_teacher_students(
         if not assigned_student_ids:
             candidates = []
         else:
-            college_students = list_students_by_college(db, college_id)
+            college_students = _fetch_all_college_students(db, college_id)
             candidates = [s for s in college_students if s.id in assigned_student_ids]
     else:
-        candidates = list_students_by_college(db, college_id)
+        candidates = _fetch_all_college_students(db, college_id)
 
     # Optional filter by specific class offering
     if offering_id is not None:
@@ -412,7 +441,7 @@ def list_teacher_students(
 
         perf = build_performance_profile(db, s)
         learner = classify_learner(perf)
-        gaps = detect_learning_gaps(db, s)
+        gaps = detect_learning_gaps(db, s, performance_profile=perf)
 
         # Post-filter by classification
         if classification:
@@ -508,8 +537,8 @@ def get_teacher_student_detail(
     # Phase 34 Learner Classification
     learner_profile = classify_learner(perf_profile)
 
-    # Phase 35 Diagnosed Gaps
-    learning_gaps = detect_learning_gaps(db, target_student)
+    # Phase 35 Diagnosed Gaps (reuse perf_profile to avoid redundant query)
+    learning_gaps = detect_learning_gaps(db, target_student, performance_profile=perf_profile)
 
     # Phase 36 Personalized Recommendations
     recommendations = generate_recommendations(db, target_student)

@@ -280,17 +280,17 @@ def get_analytics_overview(
 
     students = list(db.execute(student_stmt).scalars().unique().all())
 
-    # Apply cohort filters
+    # Apply cohort filters strictly: missing profile/fields must NOT slip into filtered cohorts
     filtered_students = []
     for s in students:
         sp = getattr(s, "student_profile", None)
-        if branch and sp and sp.branch and sp.branch.upper() != branch.upper():
+        if branch and (not sp or not sp.branch or sp.branch.upper() != branch.upper()):
             continue
-        if semester and sp and sp.semester and sp.semester != semester:
+        if semester and (not sp or sp.semester is None or sp.semester != semester):
             continue
-        if section and sp and sp.section and sp.section.upper() != section.upper():
+        if section and (not sp or not sp.section or sp.section.upper() != section.upper()):
             continue
-        if academic_year and sp and sp.academic_year and sp.academic_year != academic_year:
+        if academic_year and (not sp or not sp.academic_year or sp.academic_year != academic_year):
             continue
         filtered_students.append(s)
 
@@ -566,13 +566,13 @@ def get_performance_analytics(
     filtered_students = []
     for s in students:
         sp = getattr(s, "student_profile", None)
-        if branch and sp and sp.branch and sp.branch.upper() != branch.upper():
+        if branch and (not sp or not sp.branch or sp.branch.upper() != branch.upper()):
             continue
-        if semester and sp and sp.semester and sp.semester != semester:
+        if semester and (not sp or sp.semester is None or sp.semester != semester):
             continue
-        if section and sp and sp.section and sp.section.upper() != section.upper():
+        if section and (not sp or not sp.section or sp.section.upper() != section.upper()):
             continue
-        if academic_year and sp and sp.academic_year and sp.academic_year != academic_year:
+        if academic_year and (not sp or not sp.academic_year or sp.academic_year != academic_year):
             continue
         filtered_students.append(s)
 
@@ -800,13 +800,13 @@ def get_learning_needs_analytics(
     filtered_students = []
     for s in students:
         sp = getattr(s, "student_profile", None)
-        if branch and sp and sp.branch and sp.branch.upper() != branch.upper():
+        if branch and (not sp or not sp.branch or sp.branch.upper() != branch.upper()):
             continue
-        if semester and sp and sp.semester and sp.semester != semester:
+        if semester and (not sp or sp.semester is None or sp.semester != semester):
             continue
-        if section and sp and sp.section and sp.section.upper() != section.upper():
+        if section and (not sp or not sp.section or sp.section.upper() != section.upper()):
             continue
-        if academic_year and sp and sp.academic_year and sp.academic_year != academic_year:
+        if academic_year and (not sp or not sp.academic_year or sp.academic_year != academic_year):
             continue
         filtered_students.append(s)
 

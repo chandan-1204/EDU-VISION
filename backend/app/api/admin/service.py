@@ -87,9 +87,10 @@ def get_user_by_uuid(
 
 import secrets
 from app.api.auth.otp_service import generate_and_store_otp
+from app.api.auth.password_reset_service import issue_password_token
 from app.core.email_service import send_account_approved_email
 from app.core.roles import AccountStatus, UserRole
-from app.core.security import hash_password
+from app.core.security import hash_password, validate_password_strength
 from app.database.models.institution import Institution
 from app.database.models.student_profile import StudentProfile
 from app.database.models.teacher_profile import ApprovalStatus, TeacherProfile
@@ -158,13 +159,18 @@ def provision_student_user(
             detail="USN is already registered in this college.",
         )
 
-    temp_pwd = secrets.token_urlsafe(16)
+    if payload.password:
+        validate_password_strength(payload.password)
+        initial_pwd_hash = hash_password(payload.password)
+    else:
+        initial_pwd_hash = hash_password(secrets.token_urlsafe(32))
+
     user = User(
         id=uuid.uuid4(),
         full_name=payload.full_name,
         email=clean_email,
         phone_number=payload.phone_number,
-        hashed_password=hash_password(temp_pwd),
+        hashed_password=initial_pwd_hash,
         role=UserRole.STUDENT,
         status=AccountStatus.INVITED,
         is_active=True,
@@ -182,12 +188,18 @@ def provision_student_user(
         branch=payload.branch,
         semester=payload.semester,
         section=payload.section,
+        academic_year=payload.academic_year,
     )
     db.add(sp)
     db.commit()
     db.refresh(user)
 
     generate_and_store_otp(db=db, user=user)
+    if not payload.password:
+        try:
+            issue_password_token(db=db, user=user, purpose="onboarding", send_email=True)
+        except Exception as exc:
+            logger.warning("Failed issuing onboarding token for student %s: %s", user.id, type(exc).__name__)
     return user
 
 
@@ -248,13 +260,18 @@ def provision_teacher_user(
             detail="Teacher ID is already registered in this college.",
         )
 
-    temp_pwd = secrets.token_urlsafe(16)
+    if payload.password:
+        validate_password_strength(payload.password)
+        initial_pwd_hash = hash_password(payload.password)
+    else:
+        initial_pwd_hash = hash_password(secrets.token_urlsafe(32))
+
     user = User(
         id=uuid.uuid4(),
         full_name=payload.full_name,
         email=clean_email,
         phone_number=payload.phone_number,
-        hashed_password=hash_password(temp_pwd),
+        hashed_password=initial_pwd_hash,
         role=UserRole.TEACHER,
         status=AccountStatus.INVITED,
         is_active=True,
@@ -271,6 +288,7 @@ def provision_teacher_user(
         teacher_id=clean_teacher_id,
         department=payload.department or "General",
         institution=institution.name,
+        bio=payload.bio,
         approval_status=ApprovalStatus.APPROVED,
     )
     db.add(tp)
@@ -278,6 +296,11 @@ def provision_teacher_user(
     db.refresh(user)
 
     generate_and_store_otp(db=db, user=user)
+    if not payload.password:
+        try:
+            issue_password_token(db=db, user=user, purpose="onboarding", send_email=True)
+        except Exception as exc:
+            logger.warning("Failed issuing onboarding token for teacher %s: %s", user.id, type(exc).__name__)
     return user
 
 
@@ -315,13 +338,18 @@ def provision_admin_user(
             detail="Email already registered.",
         )
 
-    temp_pwd = secrets.token_urlsafe(16)
+    if payload.password:
+        validate_password_strength(payload.password)
+        initial_pwd_hash = hash_password(payload.password)
+    else:
+        initial_pwd_hash = hash_password(secrets.token_urlsafe(32))
+
     user = User(
         id=uuid.uuid4(),
         full_name=payload.full_name,
         email=clean_email,
         phone_number=payload.phone_number,
-        hashed_password=hash_password(temp_pwd),
+        hashed_password=initial_pwd_hash,
         role=UserRole.ADMIN,
         status=AccountStatus.ACTIVE,
         is_active=True,
@@ -332,7 +360,11 @@ def provision_admin_user(
     db.commit()
     db.refresh(user)
 
-    generate_and_store_otp(db=db, user=user)
+    if not payload.password:
+        try:
+            issue_password_token(db=db, user=user, purpose="onboarding", send_email=True)
+        except Exception as exc:
+            logger.warning("Failed issuing onboarding token for admin %s: %s", user.id, type(exc).__name__)
     return user
 
 
@@ -373,19 +405,30 @@ def update_user_status(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="College admin cannot modify status of other administrators.",
             )
+        if target_user.id == current_user.id and payload.status in (
+            AccountStatus.DEACTIVATED,
+            AccountStatus.SUSPENDED,
+        ):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Administrators cannot suspend or deactivate their own account.",
+            )
 
+    prev_status = target_user.status.value if hasattr(target_user.status, "value") else str(target_user.status)
     target_user.status = payload.status
     if payload.status == AccountStatus.ACTIVE:
         target_user.is_active = True
         target_user.is_verified = True
+        if target_user.role == UserRole.TEACHER and getattr(target_user, "teacher_profile", None):
+            target_user.teacher_profile.approval_status = ApprovalStatus.APPROVED
     elif payload.status in (AccountStatus.DEACTIVATED, AccountStatus.SUSPENDED):
         target_user.is_active = False
 
     db.commit()
     db.refresh(target_user)
 
-    # If approved and activated, send official confirmation email
-    if payload.status == AccountStatus.ACTIVE:
+    # Only dispatch approval email on actual transition into ACTIVE
+    if payload.status == AccountStatus.ACTIVE and prev_status != AccountStatus.ACTIVE.value:
         try:
             inst_name = target_user.institution.name if target_user.institution else None
             role_title = target_user.role.value if hasattr(target_user.role, "value") else str(target_user.role)
@@ -442,9 +485,26 @@ def get_admin_institutions(
         inst = db.get(Institution, current_user.college_id)
         institutions = [inst] if inst else []
 
+    inst_ids = [inst.id for inst in institutions]
+    counts_map: dict[uuid.UUID, dict[str, int]] = {iid: {"student": 0, "teacher": 0} for iid in inst_ids}
+    if inst_ids:
+        rows = db.execute(
+            select(User.college_id, User.role, func.count(User.id))
+            .where(
+                User.college_id.in_(inst_ids),
+                User.role.in_([UserRole.STUDENT, UserRole.TEACHER]),
+            )
+            .group_by(User.college_id, User.role)
+        ).all()
+        for c_id, role_val, cnt in rows:
+            if c_id in counts_map:
+                key = "student" if role_val == UserRole.STUDENT else "teacher"
+                counts_map[c_id][key] = int(cnt or 0)
+
     items: list[AdminInstitutionItem] = []
     for inst in institutions:
-        s_count, t_count = _institution_counts(db, inst.id)
+        s_count = counts_map.get(inst.id, {}).get("student", 0)
+        t_count = counts_map.get(inst.id, {}).get("teacher", 0)
         created_str = inst.created_at.isoformat() if hasattr(inst.created_at, "isoformat") else str(inst.created_at)
         items.append(
             AdminInstitutionItem(

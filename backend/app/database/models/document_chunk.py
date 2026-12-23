@@ -36,6 +36,7 @@ from sqlalchemy import (
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
+from app.core.config import settings
 from app.database.database import Base
 
 if TYPE_CHECKING:
@@ -93,9 +94,9 @@ class DocumentChunk(Base):
     )
 
     embedding: Mapped[Any] = mapped_column(
-        Vector(384),
+        Vector(settings.EMBEDDING_DIMENSION),
         nullable=False,
-        comment="Dense 384-dimensional vector embedding.",
+        comment="Dense vector embedding matching settings.EMBEDDING_DIMENSION.",
     )
 
     metadata_json: Mapped[str | None] = mapped_column(

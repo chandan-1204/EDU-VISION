@@ -43,7 +43,24 @@ router = APIRouter(
     tags=["RAG"],
 )
 
-service = RAGService()
+_service: RAGService | None = None
+
+
+def get_rag_service() -> RAGService:
+    global _service
+    if _service is None:
+        _service = RAGService()
+    return _service
+
+
+class _LazyRAGServiceProxy:
+    """Keeps backward compatibility for `app.api.rag.router.service` patching without eager model load."""
+
+    def __getattr__(self, name: str):
+        return getattr(get_rag_service(), name)
+
+
+service = _LazyRAGServiceProxy()
 
 
 @router.post(
@@ -72,6 +89,7 @@ def chat(
 @router.post(
     "/ask",
     response_model=AskResponse,
+    dependencies=[Depends(rag_heavy_rate_limiter)],
 )
 def ask(
     request: AskRequest,
@@ -123,6 +141,7 @@ def generate_mock_exam(
 @router.post(
     "/mock-exam/evaluate",
     response_model=MockEvaluateResponse,
+    dependencies=[Depends(rag_heavy_rate_limiter)],
 )
 def evaluate_mock_answer(
     request: MockEvaluateRequest,
@@ -233,6 +252,7 @@ def generate_full_mock_exam(
 @router.post(
     "/mock-exam/full/evaluate",
     response_model=FullMockEvaluateResponse,
+    dependencies=[Depends(rag_heavy_rate_limiter)],
 )
 def evaluate_full_mock_exam(
     request: FullMockEvaluateRequest,

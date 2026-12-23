@@ -45,7 +45,7 @@ class ChromaVectorStore(BaseVectorStore):
         self.client = chromadb.PersistentClient(path=str(self.persist_directory))
         self.collection: Collection = self.client.get_or_create_collection(
             name=self.collection_name,
-            metadata={"description": "EDU VISION Knowledge Base"},
+            metadata={"description": "EDU VISION Knowledge Base", "hnsw:space": "cosine"},
         )
 
     @property
@@ -122,7 +122,7 @@ class ChromaVectorStore(BaseVectorStore):
             logger.warning("Error deleting collection '%s': %s", self.collection_name, exc)
         self.collection = self.client.get_or_create_collection(
             name=self.collection_name,
-            metadata={"description": "EDU VISION Knowledge Base"},
+            metadata={"description": "EDU VISION Knowledge Base", "hnsw:space": "cosine"},
         )
 
     def health_check(self) -> bool:

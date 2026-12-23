@@ -91,4 +91,13 @@ The frontend user interface now features a scalable **Internationalization (i18n
 ### Scope Boundaries & Future AI Enhancements:
 - **Academic AI / RAG Boundary**: AI-generated responses, RAG document retrieval, vector search, embeddings, exam question generation, and pedagogical reasoning remain in their canonical source language (English) in Phase 54. UI labels surrounding these features are localized; multilingual AI/RAG capabilities are planned for future phases.
 - **Backend API Error Codes**: Backend API contracts continue to return structured semantic error codes and canonical English details; localized user-friendly mappings are rendered safely on the frontend.
+- **UI Translation Coverage**: All 8 namespaces maintain 100% `en`/`kn` key parity (194/194 keys), though only a subset of views currently invokes `useTranslation()`; expanding coverage to remaining pages is an ongoing enhancement.
+
+## 13. Remaining Environment & Operational Items
+
+- **Git History Secret Rotation**: Previously committed credentials in `backend/.env.example` (Neon PostgreSQL URL and Gmail App Password) have been replaced with placeholders in the working tree, but MUST be rotated externally and purged from Git history via `git filter-repo` before public release.
+- **Local Optional Dependencies**: On environments without `reportlab` or `google-genai` installed, install `backend/requirements.txt` and `backend/requirements-ai.txt` to enable native PDF export (`test_phase49_pdf_reporting.py`) and migrate off the legacy `google-generativeai` SDK.
+- **Playwright E2E Suite**: Automated headless browser E2E tests are not yet configured in this repository; add Playwright when CI runners have browser dependencies enabled.
+- **Historical Alembic Migration**: Migration `92a7f332516b_update_user_roles.py` has a non-reversible enum/data downgrade; all newer migrations (including `b2c3d4e5f6a7_security_hardening_and_onboarding.py`) are reversible.
+- **Figma Tooling Lockfile**: `frontend/pnpm-lock.yaml` is retained solely because `frontend/.figma/make/dev.json` references it; `frontend/package-lock.json` is the authoritative lockfile for `npm ci` and CI/CD.
 

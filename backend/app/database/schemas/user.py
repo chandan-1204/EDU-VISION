@@ -7,9 +7,10 @@ Pydantic schemas for User responses.
 import uuid
 from datetime import datetime, timezone
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
 
 from app.core.roles import UserRole
+from app.core.security import validate_password_strength
 
 
 # ---------------------------------------------------------------------
@@ -68,8 +69,8 @@ class UserResponse(UserBase):
     section: str | None = None
     teacher_id: str | None = None
     status: str | None = None
-    created_at: datetime = Field(default_factory=datetime.utcnow)
-    updated_at: datetime = Field(default_factory=datetime.utcnow)
+    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    updated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
 
     @classmethod
     def from_user(cls, user: object) -> "UserResponse":
@@ -202,11 +203,17 @@ class ChangePasswordRequest(BaseModel):
     current_password: str = Field(
         ...,
         min_length=1,
+        max_length=72,
         description="Current password for identity verification.",
     )
     new_password: str = Field(
         ...,
         min_length=8,
-        max_length=128,
+        max_length=72,
         description="New secure password.",
-    )
+    )
+
+    @field_validator("new_password")
+    @classmethod
+    def check_strength(cls, v: str) -> str:
+        return validate_password_strength(v)

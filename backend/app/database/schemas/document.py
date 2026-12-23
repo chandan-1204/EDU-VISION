@@ -55,10 +55,13 @@ class DocumentResponse(BaseModel):
     updated_at: datetime
 
     @classmethod
-    def from_document(cls, doc) -> "DocumentResponse":
+    def from_document(cls, doc, role=None) -> "DocumentResponse":
         college_name = None
         if hasattr(doc, "institution") and doc.institution:
             college_name = getattr(doc.institution, "name", None)
+
+        role_val = role.value if hasattr(role, "value") else str(role).lower() if role else ""
+        expose_storage_key = role_val in {"admin", "super_admin"}
 
         return cls(
             id=doc.id,
@@ -81,7 +84,7 @@ class DocumentResponse(BaseModel):
             total_pages=doc.total_pages,
             total_chunks=doc.total_chunks,
             storage_backend=getattr(doc, "storage_backend", "local"),
-            storage_key=getattr(doc, "storage_key", None),
+            storage_key=getattr(doc, "storage_key", None) if expose_storage_key else None,
             checksum=getattr(doc, "checksum", None),
             storage_status=getattr(doc, "storage_status", "STORED"),
             processing_status=getattr(doc, "processing_status", "READY"),

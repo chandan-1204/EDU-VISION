@@ -19,6 +19,7 @@ import io
 import os
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional, Tuple
+from xml.sax.saxutils import escape as _xml_escape
 
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import letter
@@ -277,6 +278,13 @@ def _find_logo_path() -> Optional[str]:
     return None
 
 
+def _esc(value: Any) -> str:
+    """Escape dynamic text for safe inclusion in ReportLab XML Paragraph markup."""
+    if value is None:
+        return ""
+    return _xml_escape(str(value), {'"': "&quot;", "'": "&apos;"})
+
+
 def _format_score(score: Optional[float]) -> str:
     """Format numeric score safely with percentage."""
     if score is None:
@@ -306,7 +314,7 @@ def _make_badge(text: str, bg_color: colors.Color, text_color: colors.Color) -> 
         alignment=1,
         textColor=text_color,
     )
-    p = Paragraph(f"<b>{text.upper()}</b>", p_style)
+    p = Paragraph(f"<b>{_esc(text.upper())}</b>", p_style)
     t = Table([[p]], colWidths=[None])
     t.setStyle(TableStyle([
         ("BACKGROUND", (0, 0), (-1, -1), bg_color),
@@ -334,9 +342,9 @@ def _make_metric_card(
         parent=styles["CardValue"],
         textColor=highlight_color,
     )
-    p_val = Paragraph(f"<b>{value}</b>", val_style)
-    p_lbl = Paragraph(f"<b>{label.upper()}</b>", styles["CardLabel"])
-    p_sub = Paragraph(subtext, styles["CardLabel"])
+    p_val = Paragraph(f"<b>{_esc(value)}</b>", val_style)
+    p_lbl = Paragraph(f"<b>{_esc(label.upper())}</b>", styles["CardLabel"])
+    p_sub = Paragraph(_esc(subtext), styles["CardLabel"])
 
     t = Table([[p_val], [p_lbl], [p_sub]], colWidths=[width])
     t.setStyle(TableStyle([
@@ -419,7 +427,7 @@ def build_student_academic_pdf(report: StudentAcademicReportResponse) -> bytes:
 
     if logo_flowable:
         brand_cell = Table([
-            [logo_flowable, Paragraph(f"<b>EDU-VISION</b><br/><font size=7 color='#64748B'>{inst_name}</font>", styles["Body"])]
+            [logo_flowable, Paragraph(f"<b>EDU-VISION</b><br/><font size=7 color='#64748B'>{_esc(inst_name)}</font>", styles["Body"])]
         ], colWidths=[34, 250])
         brand_cell.setStyle(TableStyle([
             ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
@@ -431,7 +439,7 @@ def build_student_academic_pdf(report: StudentAcademicReportResponse) -> bytes:
     else:
         brand_cell = Paragraph(
             f"<b><font size=12 color='#4338CA'>EDU-VISION</font></b><br/>"
-            f"<font size=8 color='#64748B'>{inst_name}</font>",
+            f"<font size=8 color='#64748B'>{_esc(inst_name)}</font>",
             styles["Body"],
         )
 
@@ -448,8 +456,8 @@ def build_student_academic_pdf(report: StudentAcademicReportResponse) -> bytes:
         [
             brand_cell,
             Table([
-                [Paragraph(f"<b>Generated:</b> {gen_time_str}", styles["TableCell"])],
-                [Paragraph(f"<b>Reporting Scope:</b> {reporting_period}", styles["TableCell"])],
+                [Paragraph(f"<b>Generated:</b> {_esc(gen_time_str)}", styles["TableCell"])],
+                [Paragraph(f"<b>Reporting Scope:</b> {_esc(reporting_period)}", styles["TableCell"])],
                 [badge],
             ], colWidths=[240]),
         ]
@@ -473,24 +481,24 @@ def build_student_academic_pdf(report: StudentAcademicReportResponse) -> bytes:
     identity_data = [
         [
             Paragraph("<b>Student Full Name:</b>", styles["TableCellBold"]),
-            Paragraph(st_id.full_name or "Student", styles["TableCell"]),
+            Paragraph(_esc(st_id.full_name or "Student"), styles["TableCell"]),
             Paragraph("<b>University Seat No (USN):</b>", styles["TableCellBold"]),
-            Paragraph(st_id.usn or "N/A", styles["TableCellBold"]),
+            Paragraph(_esc(st_id.usn or "N/A"), styles["TableCellBold"]),
         ],
         [
             Paragraph("<b>Branch / Department:</b>", styles["TableCellBold"]),
-            Paragraph(st_id.branch or "General", styles["TableCell"]),
+            Paragraph(_esc(st_id.branch or "General"), styles["TableCell"]),
             Paragraph("<b>Semester &amp; Section:</b>", styles["TableCellBold"]),
             Paragraph(
-                f"Sem {st_id.semester or 'N/A'}" + (f" - Sec {st_id.section}" if st_id.section else ""),
+                _esc(f"Sem {st_id.semester or 'N/A'}" + (f" - Sec {st_id.section}" if st_id.section else "")),
                 styles["TableCell"],
             ),
         ],
         [
             Paragraph("<b>Academic Year:</b>", styles["TableCellBold"]),
-            Paragraph(st_id.academic_year or "Current Academic Year", styles["TableCell"]),
+            Paragraph(_esc(st_id.academic_year or "Current Academic Year"), styles["TableCell"]),
             Paragraph("<b>Student Reference ID:</b>", styles["TableCellBold"]),
-            Paragraph(f"<font size=6.5>{st_id.id[:18]}...</font>" if len(st_id.id) > 18 else st_id.id, styles["TableCell"]),
+            Paragraph(f"<font size=6.5>{_esc(st_id.id[:18])}...</font>" if len(st_id.id) > 18 else _esc(st_id.id), styles["TableCell"]),
         ],
     ]
     ident_table = Table(identity_data, colWidths=[120, 150, 130, 140])
@@ -539,11 +547,11 @@ def build_student_academic_pdf(report: StudentAcademicReportResponse) -> bytes:
     diag_conf = f"{int(diag.confidence * 100)}%" if diag.confidence else "N/A"
     diag_table_data = [
         [
-            Paragraph(f"<b>DIAGNOSTIC STATUS:</b> {diag.classification_label.upper()} ({diag.classification})", styles["TableCellBold"]),
-            Paragraph(f"<b>Confidence:</b> {diag_conf}", styles["TableCellBold"]),
+            Paragraph(f"<b>DIAGNOSTIC STATUS:</b> {_esc(diag.classification_label.upper())} ({_esc(diag.classification)})", styles["TableCellBold"]),
+            Paragraph(f"<b>Confidence:</b> {_esc(diag_conf)}", styles["TableCellBold"]),
         ],
         [
-            Paragraph(f"<b>Diagnostic Rationale:</b> {diag.rationale}", styles["TableCell"]),
+            Paragraph(f"<b>Diagnostic Rationale:</b> {_esc(diag.rationale)}", styles["TableCell"]),
             Paragraph("", styles["TableCell"]),
         ],
     ]
@@ -585,9 +593,9 @@ def build_student_academic_pdf(report: StudentAcademicReportResponse) -> bytes:
                 status_badge = _make_badge("No Data", COLOR_BG_SUBTLE, COLOR_SLATE_MUTED)
 
             topic_rows.append([
-                Paragraph(t_name, styles["TableCellBold"]),
-                Paragraph(attempts_c, styles["TableCell"]),
-                Paragraph(avg_sc_str, styles["TableCellBold"]),
+                Paragraph(_esc(t_name), styles["TableCellBold"]),
+                Paragraph(_esc(attempts_c), styles["TableCell"]),
+                Paragraph(_esc(avg_sc_str), styles["TableCellBold"]),
                 status_badge,
             ])
 
@@ -632,11 +640,11 @@ def build_student_academic_pdf(report: StudentAcademicReportResponse) -> bytes:
             )
             g_desc = g.get("description") or g.get("reason") or "Conceptual weakness identified from evaluation errors."
             remed = g.get("recommended_action") or g.get("remediation")
-            full_txt = f"{g_desc}" + (f"<br/><b>Action:</b> {remed}" if remed else "")
+            full_txt = _esc(g_desc) + (f"<br/><b>Action:</b> {_esc(remed)}" if remed else "")
 
             gaps_rows.append([
-                Paragraph(g.get("topic") or "General", styles["TableCellBold"]),
-                Paragraph((g.get("gap_type") or "CONCEPTUAL").replace("_", " "), styles["TableCell"]),
+                Paragraph(_esc(g.get("topic") or "General"), styles["TableCellBold"]),
+                Paragraph(_esc((g.get("gap_type") or "CONCEPTUAL").replace("_", " ")), styles["TableCell"]),
                 sev_badge,
                 Paragraph(full_txt, styles["TableCell"]),
             ])
@@ -680,11 +688,11 @@ def build_student_academic_pdf(report: StudentAcademicReportResponse) -> bytes:
             )
             act_txt = r.get("action") or r.get("title") or r.get("recommendation") or "Review core concepts."
             details = r.get("description") or r.get("suggested_resource") or ""
-            comb_txt = f"<b>{act_txt}</b>" + (f"<br/><font size=7 color='#64748B'>{details}</font>" if details else "")
+            comb_txt = f"<b>{_esc(act_txt)}</b>" + (f"<br/><font size=7 color='#64748B'>{_esc(details)}</font>" if details else "")
 
             recs_rows.append([
                 prio_badge,
-                Paragraph(r.get("topic") or "General", styles["TableCellBold"]),
+                Paragraph(_esc(r.get("topic") or "General"), styles["TableCellBold"]),
                 Paragraph(comb_txt, styles["TableCell"]),
             ])
 
@@ -732,11 +740,11 @@ def build_student_academic_pdf(report: StudentAcademicReportResponse) -> bytes:
             reason_txt = it.reason or "Targeted academic remediation directive."
 
             int_rows.append([
-                Paragraph(it.intervention_type.replace("_", " "), styles["TableCellBold"]),
+                Paragraph(_esc(it.intervention_type.replace("_", " ")), styles["TableCellBold"]),
                 st_badge,
-                Paragraph(date_str, styles["TableCell"]),
-                Paragraph(it.topic or "General", styles["TableCell"]),
-                Paragraph(reason_txt, styles["TableCell"]),
+                Paragraph(_esc(date_str), styles["TableCell"]),
+                Paragraph(_esc(it.topic or "General"), styles["TableCell"]),
+                Paragraph(_esc(reason_txt), styles["TableCell"]),
             ])
 
         int_table = Table(int_rows, colWidths=[105, 80, 65, 90, 200])
@@ -888,9 +896,9 @@ def build_cohort_academic_pdf(report: CohortAcademicReportResponse) -> bytes:
         [
             brand_cell,
             Table([
-                [Paragraph(f"<b>Generated:</b> {gen_time_str}", styles["TableCell"])],
-                [Paragraph(f"<b>Cohort Scope:</b> {filter_label}", styles["TableCellBold"])],
-                [Paragraph(f"<b>Period:</b> {report.report_metadata.reporting_period}", styles["TableCell"])],
+                [Paragraph(f"<b>Generated:</b> {_esc(gen_time_str)}", styles["TableCell"])],
+                [Paragraph(f"<b>Cohort Scope:</b> {_esc(filter_label)}", styles["TableCellBold"])],
+                [Paragraph(f"<b>Period:</b> {_esc(report.report_metadata.reporting_period)}", styles["TableCell"])],
             ], colWidths=[240]),
         ]
     ], colWidths=[300, 240])
@@ -1006,10 +1014,10 @@ def build_cohort_academic_pdf(report: CohortAcademicReportResponse) -> bytes:
             aff_cnt = g.get("affected_students_count", 0)
             prev_pct = f"{(aff_cnt / tot_students * 100):.1f}%" if tot_students > 0 else "0.0%"
             gap_rows.append([
-                Paragraph(g.get("topic") or "General", styles["TableCellBold"]),
-                Paragraph((g.get("gap_type") or "CONCEPTUAL").replace("_", " "), styles["TableCell"]),
-                Paragraph(f"{aff_cnt} students", styles["TableCellBold"]),
-                Paragraph(prev_pct, styles["TableCell"]),
+                Paragraph(_esc(g.get("topic") or "General"), styles["TableCellBold"]),
+                Paragraph(_esc((g.get("gap_type") or "CONCEPTUAL").replace("_", " ")), styles["TableCell"]),
+                Paragraph(f"{_esc(aff_cnt)} students", styles["TableCellBold"]),
+                Paragraph(_esc(prev_pct), styles["TableCell"]),
             ])
 
         gap_table = Table(gap_rows, colWidths=[180, 140, 110, 110])
@@ -1095,11 +1103,11 @@ def build_cohort_academic_pdf(report: CohortAcademicReportResponse) -> bytes:
             sc_val = _format_score(s.get("overall_score"))
             b_sem = f"{s.get('branch', 'CSE')} - S{s.get('semester', 6)}"
             attn_rows.append([
-                Paragraph(s.get("usn") or "N/A", styles["TableCellBold"]),
-                Paragraph(s.get("student_name") or "Student", styles["TableCell"]),
-                Paragraph(b_sem, styles["TableCell"]),
-                Paragraph(sc_val, styles["TableCellBold"]),
-                Paragraph(s.get("reason") or "Declining trend or low accuracy.", styles["TableCell"]),
+                Paragraph(_esc(s.get("usn") or "N/A"), styles["TableCellBold"]),
+                Paragraph(_esc(s.get("student_name") or "Student"), styles["TableCell"]),
+                Paragraph(_esc(b_sem), styles["TableCell"]),
+                Paragraph(_esc(sc_val), styles["TableCellBold"]),
+                Paragraph(_esc(s.get("reason") or "Declining trend or low accuracy."), styles["TableCell"]),
             ])
 
         attn_table = Table(attn_rows, colWidths=[85, 120, 75, 60, 200])
@@ -1132,11 +1140,11 @@ def build_cohort_academic_pdf(report: CohortAcademicReportResponse) -> bytes:
             sc_val = _format_score(s.get("overall_score"))
             b_sem = f"{s.get('branch', 'CSE')} - S{s.get('semester', 6)}"
             high_rows.append([
-                Paragraph(s.get("usn") or "N/A", styles["TableCellBold"]),
-                Paragraph(s.get("student_name") or "Student", styles["TableCell"]),
-                Paragraph(b_sem, styles["TableCell"]),
-                Paragraph(sc_val, styles["TableCellBold"]),
-                Paragraph(s.get("enrichment_opportunity") or "Candidate for advanced research or peer mentorship.", styles["TableCell"]),
+                Paragraph(_esc(s.get("usn") or "N/A"), styles["TableCellBold"]),
+                Paragraph(_esc(s.get("student_name") or "Student"), styles["TableCell"]),
+                Paragraph(_esc(b_sem), styles["TableCell"]),
+                Paragraph(_esc(sc_val), styles["TableCellBold"]),
+                Paragraph(_esc(s.get("enrichment_opportunity") or "Candidate for advanced research or peer mentorship."), styles["TableCell"]),
             ])
 
         high_table = Table(high_rows, colWidths=[85, 120, 75, 60, 200])

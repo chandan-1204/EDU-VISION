@@ -104,9 +104,7 @@ def _clean_text(text: Optional[str]) -> Optional[str]:
         .replace("\u201d", '"')
         .replace("\x07", "")
     )
-    # Convert to pure ascii to avoid console charmap errors
-    text = text.encode("ascii", "ignore").decode("ascii")
-    # Clean up whitespace
+    # Preserve Unicode mathematical notation and non-Latin scripts (e.g., Kannada)
     cleaned = " ".join(text.split()).strip()
     return cleaned if cleaned else None
 

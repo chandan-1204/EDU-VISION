@@ -40,8 +40,38 @@ class RAGService:
     Service layer for AI chat and VTU exam answers.
     """
 
-    def __init__(self) -> None:
-        self.pipeline = RAGPipeline()
+    def __init__(self, pipeline: RAGPipeline | None = None) -> None:
+        self.pipeline = pipeline if pipeline is not None else RAGPipeline()
+
+    @staticmethod
+    def _ensure_document_accessible(
+        db: "Session | None",
+        document_id: UUID | str | None,
+        current_user: "User | None",
+    ) -> None:
+        """
+        Centralized document ACL check for all RAG endpoints.
+        Correctly passes keyword arguments and unpacks (accessible, doc).
+        Raises 404 if document doesn't exist, 403 if access is denied.
+        """
+        if not document_id or not current_user or not db:
+            return
+        from app.database.repositories.document_repository import is_document_accessible
+        accessible, doc = is_document_accessible(
+            db,
+            document_id=document_id,
+            user=current_user,
+        )
+        if doc is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Document not found.",
+            )
+        if not accessible:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Access denied to document.",
+            )
 
     # ------------------------------------------------------------------
     # chat() — unchanged (backwards compatible)
@@ -85,9 +115,7 @@ class RAGService:
                 "role": role_val,
                 "email": current_user.email or "",
             }
-            if getattr(current_user, "college", None):
-                user_context["institution"] = current_user.college.name
-            elif getattr(current_user, "institution", None):
+            if getattr(current_user, "institution", None):
                 user_context["institution"] = current_user.institution.name
 
             if getattr(current_user, "student_profile", None):
@@ -123,24 +151,25 @@ class RAGService:
         performance_data = None
         q_lower = question.lower()
 
-        # Check if the query is a casual greeting
+        # Check if the query is strictly a casual greeting (never let "hi, show all marks" bypass RBAC checks)
         greetings = {
             "hello", "hi", "hey", "good morning", "good afternoon", "good evening",
             "howdy", "greetings", "how are you", "who are you", "what can you do", "help"
         }
-        is_greeting = q_lower.strip() in greetings or any(
-            q_lower.strip().startswith(g + " ") or q_lower.strip().startswith(g + "!") or q_lower.strip().startswith(g + ",")
-            for g in greetings
-        )
-
-        # Check for performance / report / analytics queries
         report_keywords = [
             "report", "performance", "analytics", "cohort", "at-risk",
             "summary of student", "marks distribution", "marks", "score",
             "progress report", "learning gaps", "interventions",
             "student records", "student record", "records", "all students"
         ]
-        is_report_query = not is_greeting and any(kw in q_lower for kw in report_keywords)
+        mentions_report = any(kw in q_lower for kw in report_keywords)
+        is_greeting = (not mentions_report) and (
+            q_lower.strip() in greetings or any(
+                q_lower.strip().startswith(g + " ") or q_lower.strip().startswith(g + "!") or q_lower.strip().startswith(g + ",")
+                for g in greetings
+            )
+        )
+        is_report_query = mentions_report
 
         # Check if query requests institution-wide or cross-student scope
         is_institution_wide_query = any(
@@ -170,7 +199,7 @@ class RAGService:
                 # Students MUST NEVER access another student's record
                 own_sp = getattr(current_user, "student_profile", None)
                 own_usn = getattr(own_sp, "usn", None)
-                if target_usn and own_usn and target_usn != str(own_usn).upper():
+                if target_usn and (not own_usn or target_usn != str(own_usn).upper()):
                     return ChatResponse(
                         answer="Access denied: Students are strictly permitted to view only their own academic records and performance.",
                         sources=[],
@@ -222,7 +251,14 @@ class RAGService:
                     from app.api.academic.assignment_service import verify_teacher_student_access
                     from app.api.students.performance_service import build_performance_profile
 
-                    student_prof = db.query(StudentProfile).filter(StudentProfile.usn.ilike(target_usn)).first()
+                    student_prof = (
+                        db.query(StudentProfile)
+                        .filter(
+                            StudentProfile.college_id == current_user.college_id,
+                            StudentProfile.usn.ilike(target_usn),
+                        )
+                        .first()
+                    )
                     # Safe refusal without leaking cross-institution record existence
                     if not student_prof or not student_prof.user or student_prof.college_id != current_user.college_id:
                         return ChatResponse(
@@ -573,13 +609,7 @@ class RAGService:
         db: Optional[Session] = None,
     ) -> dict:
         user_id = getattr(current_user, "id", None)
-        if document_id and current_user and db:
-            from app.database.repositories.document_repository import is_document_accessible
-            if not is_document_accessible(db, current_user, document_id):
-                raise HTTPException(
-                    status_code=status.HTTP_403_FORBIDDEN,
-                    detail=f"Access denied to document '{document_id}'",
-                )
+        self._ensure_document_accessible(db, document_id, current_user)
 
         return self.pipeline.generate_mock_exam(
             subject=subject,
@@ -602,13 +632,7 @@ class RAGService:
         db: Optional[Session] = None,
     ) -> dict:
         user_id = getattr(current_user, "id", None)
-        if document_id and current_user and db:
-            from app.database.repositories.document_repository import is_document_accessible
-            if not is_document_accessible(db, current_user, document_id):
-                raise HTTPException(
-                    status_code=status.HTTP_403_FORBIDDEN,
-                    detail=f"Access denied to document '{document_id}'",
-                )
+        self._ensure_document_accessible(db, document_id, current_user)
 
         result = self.pipeline.evaluate_mock_answer(
             question=question,
@@ -681,13 +705,7 @@ class RAGService:
         db: Optional[Session] = None,
     ) -> dict:
         user_id = getattr(current_user, "id", None)
-        if document_id and current_user and db:
-            from app.database.repositories.document_repository import is_document_accessible
-            if not is_document_accessible(db, current_user, document_id):
-                raise HTTPException(
-                    status_code=status.HTTP_403_FORBIDDEN,
-                    detail=f"Access denied to document '{document_id}'",
-                )
+        self._ensure_document_accessible(db, document_id, current_user)
 
         return self.pipeline.generate_adaptive_mock_exam(
             evaluations=evaluations,
@@ -711,13 +729,7 @@ class RAGService:
         db: Optional[Session] = None,
     ) -> dict:
         user_id = getattr(current_user, "id", None)
-        if document_id and current_user and db:
-            from app.database.repositories.document_repository import is_document_accessible
-            if not is_document_accessible(db, current_user, document_id):
-                raise HTTPException(
-                    status_code=status.HTTP_403_FORBIDDEN,
-                    detail=f"Access denied to document '{document_id}'",
-                )
+        self._ensure_document_accessible(db, document_id, current_user)
 
         return self.pipeline.generate_full_mock_exam(
             subject=subject,
@@ -738,13 +750,7 @@ class RAGService:
         db: Optional[Session] = None,
     ) -> dict:
         user_id = getattr(current_user, "id", None)
-        if document_id and current_user and db:
-            from app.database.repositories.document_repository import is_document_accessible
-            if not is_document_accessible(db, current_user, document_id):
-                raise HTTPException(
-                    status_code=status.HTTP_403_FORBIDDEN,
-                    detail=f"Access denied to document '{document_id}'",
-                )
+        self._ensure_document_accessible(db, document_id, current_user)
 
         result = self.pipeline.evaluate_full_mock_exam(
             exam_paper=exam_paper,
@@ -797,13 +803,7 @@ class RAGService:
         db: Optional[Session] = None,
     ) -> dict:
         user_id = getattr(current_user, "id", None)
-        if document_id and current_user and db:
-            from app.database.repositories.document_repository import is_document_accessible
-            if not is_document_accessible(db, current_user, document_id):
-                raise HTTPException(
-                    status_code=status.HTTP_403_FORBIDDEN,
-                    detail=f"Access denied to document '{document_id}'",
-                )
+        self._ensure_document_accessible(db, document_id, current_user)
 
         return self.pipeline.calculate_exam_readiness(
             evaluations=evaluations,
@@ -820,13 +820,7 @@ class RAGService:
         db: Optional[Session] = None,
     ) -> dict:
         user_id = getattr(current_user, "id", None)
-        if document_id and current_user and db:
-            from app.database.repositories.document_repository import is_document_accessible
-            if not is_document_accessible(db, current_user, document_id):
-                raise HTTPException(
-                    status_code=status.HTTP_403_FORBIDDEN,
-                    detail=f"Access denied to document '{document_id}'",
-                )
+        self._ensure_document_accessible(db, document_id, current_user)
 
         return self.pipeline.generate_final_revision_plan(
             evaluations=evaluations,

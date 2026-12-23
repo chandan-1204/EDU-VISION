@@ -85,13 +85,33 @@ def register_user(
     """
     Register a new user.
 
-    Supports role selection:
+    Supports public self-registration for:
     - STUDENT: requires USN, creates StudentProfile with status PENDING.
     - TEACHER: requires department, creates TeacherProfile with status PENDING.
-    - ADMIN: creates User with role ADMIN and status PENDING.
+    ADMIN and SUPER_ADMIN self-registration is strictly forbidden (403).
 
     Validates institution affiliation, checks uniqueness, and issues an email verification OTP.
     """
+    # Defense-in-depth: block privileged roles BEFORE any DB lookup (prevents probing)
+    clean_role_val = payload.role
+    if isinstance(clean_role_val, UserRole):
+        target_role = clean_role_val
+    elif isinstance(clean_role_val, str):
+        try:
+            target_role = UserRole(clean_role_val.lower().strip())
+        except ValueError:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Invalid role for registration.",
+            )
+    else:
+        target_role = UserRole.STUDENT
+
+    if target_role in (UserRole.ADMIN, UserRole.SUPER_ADMIN):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Self-registration is not permitted for administrator roles.",
+        )
 
     existing = get_user_by_email(
         db,
@@ -120,18 +140,6 @@ def register_user(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Invalid or inactive college/institution.",
         )
-
-    # Resolve target role cleanly
-    clean_role_val = payload.role
-    if isinstance(clean_role_val, UserRole):
-        target_role = clean_role_val
-    elif isinstance(clean_role_val, str):
-        try:
-            target_role = UserRole(clean_role_val.lower().strip())
-        except ValueError:
-            target_role = UserRole.STUDENT
-    else:
-        target_role = UserRole.STUDENT
 
     clean_usn = None
     if target_role == UserRole.STUDENT:
@@ -364,9 +372,13 @@ def verify_account_otp(
 
     user = get_user_by_email(db, payload.email)
     if not user:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="User with this email does not exist.",
+        # Return uniform response to prevent account enumeration
+        return OTPResponse(
+            success=True,
+            message="If an eligible account exists for this email, a verification OTP has been sent.",
+            status=None,
+            account_status=None,
+            is_verified=False,
         )
 
     try:
@@ -383,6 +395,13 @@ def verify_account_otp(
     status_val = user_status.value if hasattr(user_status, "value") else str(user_status)
 
     if status_val == AccountStatus.INVITED.value:
+        # Only admin-provisioned STUDENT/TEACHER invitations activate on OTP verification.
+        # ADMIN / SUPER_ADMIN accounts must never be activated by OTP alone.
+        if user.role in (UserRole.ADMIN, UserRole.SUPER_ADMIN):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Administrator accounts cannot be activated via OTP alone.",
+            )
         user.status = AccountStatus.ACTIVE
         user.is_verified = True
         db.commit()
@@ -395,34 +414,25 @@ def verify_account_otp(
             is_verified=True,
         )
     elif status_val == AccountStatus.PENDING.value:
-        if user.role in (UserRole.ADMIN, UserRole.TEACHER):
-            user.status = AccountStatus.ACTIVE
-            user.is_verified = True
-            if user.role == UserRole.TEACHER and hasattr(user, "teacher_profile") and user.teacher_profile:
-                user.teacher_profile.approval_status = ApprovalStatus.APPROVED
-            db.commit()
-            db.refresh(user)
-            role_title = "administrator" if user.role == UserRole.ADMIN else "faculty"
-            return OTPResponse(
-                success=True,
-                message=f"OTP verified successfully. Your {role_title} account is now active.",
-                status=AccountStatus.ACTIVE.value,
-                account_status=AccountStatus.ACTIVE.value,
-                is_verified=True,
-            )
-        else:
-            user.status = AccountStatus.OTP_VERIFIED
-            user.is_verified = True
-            db.commit()
-            db.refresh(user)
+        # Self-registered STUDENT and TEACHER accounts BOTH move to OTP_VERIFIED
+        # and require authorized institutional administrator approval before login.
+        user.status = AccountStatus.OTP_VERIFIED
+        user.is_verified = True
+        db.commit()
+        db.refresh(user)
 
-            return OTPResponse(
-                success=True,
-                message="Email verified successfully. Your account is verified and awaiting administrator approval.",
-                status=AccountStatus.OTP_VERIFIED.value,
-                account_status=AccountStatus.OTP_VERIFIED.value,
-                is_verified=True,
-            )
+        role_msg = (
+            "Email verified successfully. Your faculty account is awaiting institution administrator approval."
+            if user.role == UserRole.TEACHER
+            else "Email verified successfully. Your account is verified and awaiting administrator approval."
+        )
+        return OTPResponse(
+            success=True,
+            message=role_msg,
+            status=AccountStatus.OTP_VERIFIED.value,
+            account_status=AccountStatus.OTP_VERIFIED.value,
+            is_verified=True,
+        )
     elif status_val == AccountStatus.ACTIVE.value:
         return OTPResponse(
             success=True,
@@ -448,9 +458,13 @@ def resend_account_otp(
 
     user = get_user_by_email(db, payload.email)
     if not user:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="User with this email does not exist.",
+        # Return uniform response to prevent account enumeration
+        return OTPResponse(
+            success=True,
+            message="If an eligible account exists for this email, a verification OTP has been sent.",
+            status=None,
+            account_status=None,
+            is_verified=False,
         )
 
     user_status = user.status

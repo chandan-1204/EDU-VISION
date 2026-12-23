@@ -126,6 +126,7 @@ def _determine_confidence(evidence_count: int) -> GapConfidenceEnum:
 def detect_learning_gaps(
     db: Session,
     student_user: User,
+    performance_profile: Optional[StudentPerformanceProfile] = None,
 ) -> StudentLearningGapsResponse:
     """
     Diagnose all active learning gaps for a student based on verified performance data.
@@ -153,7 +154,11 @@ def detect_learning_gaps(
             generated_at=now_iso,
         )
 
-    profile: StudentPerformanceProfile = build_performance_profile(db, student_user)
+    profile: StudentPerformanceProfile = (
+        performance_profile
+        if performance_profile is not None
+        else build_performance_profile(db, student_user)
+    )
 
     detected_gaps: List[LearningGapItem] = []
 

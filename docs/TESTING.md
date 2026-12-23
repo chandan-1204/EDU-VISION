@@ -146,58 +146,30 @@ The following phases do not have standalone test files. Their functionality is e
 
 ## Running Tests
 
-### Full Backend Suite
+### Offline / Hermetic Backend Suite
 ```bash
 cd backend
-python -m pytest tests/ -q
+# Windows PowerShell
+$env:HF_HUB_OFFLINE="1"; $env:TRANSFORMERS_OFFLINE="1"; $env:TESTING="True"
+env\Scripts\python.exe -m pytest tests/ -q
 ```
+Live-PostgreSQL integration tests (`test_phase51_enterprise_sso.py`, `test_phase52_storage.py`, `test_phase52_vector_store.py`) automatically skip when PostgreSQL is unreachable offline rather than hanging or mutating production data.
 
-### Specific Phase
+### Security & Audit Regression Suite
 ```bash
 cd backend
-python -m pytest tests/test_phase51_enterprise_sso.py -v
+env\Scripts\python.exe -m pytest tests/test_security_audit_regressions.py tests/test_api.py -v
 ```
 
-### Frontend Tests (Phase 54 i18n + Phase 53 Routing + Architecture)
-```bash
-cd frontend
-npm test
-```
-
-### Frontend Typecheck & Build
+### Frontend Unit, Security, Typecheck & Build
 ```bash
 cd frontend
 npx tsc --noEmit
+npm test
 npm run build
 ```
 
-## Final Test Results
-
-> Results from Phase 54 verification run.
-
-### Frontend
-- **i18n & Localization Engine**: i18next ^26.4.2 + react-i18next ^17.0.15
-- **Routing Engine**: React Router DOM v7.18.4
-- **TypeScript**: Strict mode via tsconfig (`npx tsc --noEmit` passing with 0 errors)
-- **Unit Tests**: 72 passed, 0 failed across 24 test suites (`npm test`)
-  - Phase 54 Internationalization & Localization Suite: 23 passed, 0 failed
-  - Phase 53 Routing & Guard Security Suite: 28 passed, 0 failed
-  - Morphology Algorithm Suite: 21 passed, 0 failed
-- **Build Status**: Clean production bundle built in 681ms via Vite (`npm run build`)
-
-### Backend
-- **Total test files**: 41
-- **Phase 51 Enterprise SSO tests**: 29 passed, 0 failed (`test_phase51_enterprise_sso.py`)
-- **Phase 50 Academic Assignment tests**: 22 passed, 0 failed (`test_phase50_teacher_class_assignment.py`)
-- **Phase 47 Real-Time Notification tests**: 14 passed, 0 failed (`test_phase47_realtime_notifications.py`)
-- **Phase 46 Distributed Rate Limiting tests**: 13 passed, 0 failed (`test_phase46_distributed_rate_limiting.py`)
-- **Phase 44 Security Hardening tests**: 26 passed, 0 failed (`test_phase44_security_hardening.py`)
-- **Phase 42 Notifications tests**: 18 passed, 0 failed (`test_phase42_notifications.py`)
-- **Phase 32 Resource Access tests**: 18 passed, 0 failed (`test_phase32_resource_access.py`)
-- **Phase 31 Identity & RBAC tests**: 22 passed, 0 failed (`test_phase31_identity_rbac.py`)
-- **Phase 30 Institution Isolation tests**: 10 passed, 0 failed (`test_institution_isolation.py`)
-- **Framework**: pytest
-- **Status**: Zero failures, zero regressions across all core suites
+Note: Exact verified counts from the full audit and remediation run are recorded in [`docs/EDU_VISION_FINAL_ENGINEERING_REPORT.md`](EDU_VISION_FINAL_ENGINEERING_REPORT.md).
 
 ### Database
 - **Migration tool**: Alembic

@@ -22,6 +22,7 @@ from app.api.auth.dependencies import (
 
 from app.api.rag.upload_schema import UploadResponse
 from app.api.rag.upload_service import UploadService
+from app.core.rate_limit import upload_rate_limiter
 
 from app.database.database import get_db
 from app.database.models.user import User
@@ -33,12 +34,20 @@ router = APIRouter(
 )
 
 
-service = UploadService()
+_service: UploadService | None = None
+
+
+def get_upload_service() -> UploadService:
+    global _service
+    if _service is None:
+        _service = UploadService()
+    return _service
 
 
 @router.post(
     "/upload",
     response_model=UploadResponse,
+    dependencies=[Depends(upload_rate_limiter)],
 )
 def upload_pdf(
     file: UploadFile = File(...),
@@ -56,12 +65,10 @@ def upload_pdf(
     db: Session = Depends(get_db),
 ) -> UploadResponse:
     """
-    Upload a PDF and automatically index it with Phase 32 resource metadata.
-
-    Available to authenticated students and teachers.
+    Upload a PDF and automatically index it with resource metadata and ACL validation.
     """
 
-    return service.upload_pdf(
+    return get_upload_service().upload_pdf(
         db=db,
         file=file,
         current_user=current_user,

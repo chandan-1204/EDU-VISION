@@ -2,6 +2,8 @@
 Email OTP model.
 """
 
+from __future__ import annotations
+
 import uuid
 from datetime import datetime
 
@@ -9,16 +11,12 @@ from sqlalchemy import (
     Boolean,
     DateTime,
     ForeignKey,
+    Integer,
     String,
+    func,
 )
-
 from sqlalchemy.dialects.postgresql import UUID
-from sqlalchemy.orm import (
-    Mapped,
-    mapped_column,
-    relationship,
-)
-from sqlalchemy import func
+from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database.database import Base
 
@@ -36,10 +34,19 @@ class EmailOTP(Base):
         UUID(as_uuid=True),
         ForeignKey("users.id", ondelete="CASCADE"),
         nullable=False,
+        index=True,
     )
 
+    # Stores HMAC-SHA256 hex digest (64 chars) of the 6-digit OTP.
     otp: Mapped[str] = mapped_column(
-        String(6),
+        String(64),
+        nullable=False,
+    )
+
+    attempts: Mapped[int] = mapped_column(
+        Integer,
+        default=0,
+        server_default="0",
         nullable=False,
     )
 
@@ -48,10 +55,11 @@ class EmailOTP(Base):
         default=False,
         nullable=False,
     )
+
     created_at: Mapped[datetime] = mapped_column(
-    DateTime(timezone=True),
-    server_default=func.now(),
-    nullable=False,
+        DateTime(timezone=True),
+        server_default=func.now(),
+        nullable=False,
     )
 
     expires_at: Mapped[datetime] = mapped_column(
@@ -59,6 +67,4 @@ class EmailOTP(Base):
         nullable=False,
     )
 
-    user = relationship(
-        "User",
-    )
+    user = relationship("User")

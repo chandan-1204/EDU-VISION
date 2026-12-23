@@ -70,7 +70,7 @@ class User(Base):
     )
 
     phone_number: Mapped[str | None] = mapped_column(
-        String(15),
+        String(20),
         nullable=True,
         comment="Optional phone number.",
     )

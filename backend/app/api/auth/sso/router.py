@@ -68,6 +68,39 @@ def get_sso_providers() -> List[SSOProviderInfo]:
     return [SSOProviderInfo(**p) for p in providers_meta]
 
 
+def _is_allowed_redirect_uri(candidate: str, default_uri: Optional[str]) -> bool:
+    if not candidate:
+        return False
+    allowed = set(settings.ALLOWED_SSO_REDIRECT_URIS or [])
+    if default_uri:
+        allowed.add(default_uri)
+    if candidate in allowed:
+        return True
+    # Allow canonical frontend origin callback paths
+    frontend_origin = urllib.parse.urlparse(settings.FRONTEND_URL)
+    cand_parsed = urllib.parse.urlparse(candidate)
+    if (
+        cand_parsed.scheme in ("http", "https")
+        and cand_parsed.netloc
+        and cand_parsed.netloc == frontend_origin.netloc
+        and cand_parsed.scheme == frontend_origin.scheme
+    ):
+        return True
+    # Allow internal API callback paths starting with /
+    if candidate.startswith("/") and not candidate.startswith("//"):
+        return True
+    return False
+
+
+def _sanitize_client_redirect(target: Optional[str]) -> Optional[str]:
+    if not target:
+        return None
+    clean = target.strip()
+    if clean.startswith("/") and not clean.startswith("//") and "\\" not in clean and "\x00" not in clean:
+        return clean
+    return None
+
+
 @router.get(
     "/{provider}/authorize",
     response_model=SSOAuthorizeResponse,
@@ -80,21 +113,24 @@ def initiate_sso_authorize(
     client_redirect: Optional[str] = Query(None, description="Optional target route after login."),
     direct_redirect: bool = Query(False, description="If True, returns HTTP 307 redirect directly to IdP."),
 ):
-    """
-    Generate an anti-CSRF state, anti-replay nonce, and PKCE challenge, then construct
-    the external identity provider authorization URL.
-    """
     provider_inst = get_provider(provider)
+    default_uri = getattr(provider_inst, "default_redirect_uri", None)
 
-    effective_redirect_uri = redirect_uri or getattr(provider_inst, "default_redirect_uri", None)
+    if redirect_uri and not _is_allowed_redirect_uri(redirect_uri, default_uri):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Redirect URI is not in the allowed SSO redirect allowlist.",
+        )
+
+    effective_redirect_uri = redirect_uri or default_uri
     if not effective_redirect_uri:
-        # Default to standard backend callback path if none provided
         effective_redirect_uri = f"{settings.API_V1_PREFIX}/auth/sso/{provider.lower()}/callback"
 
+    safe_client_redirect = _sanitize_client_redirect(client_redirect)
     state, nonce, code_verifier, code_challenge = create_sso_state(
         provider_id=provider.lower(),
         redirect_uri=effective_redirect_uri,
-        client_redirect=client_redirect,
+        client_redirect=safe_client_redirect,
     )
 
     auth_url = provider_inst.get_authorization_url(
@@ -202,7 +238,7 @@ def sso_browser_callback(
     short-lived ticket before redirecting back to the frontend.
     Zero tokens are ever included in the redirect URL.
     """
-    frontend_base = "http://localhost:5173/#/login"
+    frontend_base = f"{settings.FRONTEND_URL.rstrip('/')}/login"
 
     if error:
         err_msg = error_description or error
@@ -217,6 +253,9 @@ def sso_browser_callback(
         stored_state = consume_sso_state(state)
         if not stored_state:
             return RedirectResponse(url=f"{frontend_base}?sso_error=invalid_or_expired_state")
+
+        if stored_state.get("provider_id") != provider.lower():
+            return RedirectResponse(url=f"{frontend_base}?sso_error=provider_mismatch")
 
         token_response = provider_inst.exchange_code(
             code=code,
@@ -239,9 +278,12 @@ def sso_browser_callback(
             claims=claims,
         )
 
-        # Issue single-use opaque ticket for frontend exchange (no tokens in URL)
         ticket = create_sso_ticket(str(user.id))
-        return RedirectResponse(url=f"{frontend_base}?sso_ticket={ticket}")
+        redirect_url = f"{frontend_base}?sso_ticket={ticket}"
+        safe_next = _sanitize_client_redirect(stored_state.get("client_redirect"))
+        if safe_next:
+            redirect_url += f"&returnTo={urllib.parse.quote(safe_next, safe='')}"
+        return RedirectResponse(url=redirect_url)
 
     except HTTPException as exc:
         encoded_detail = urllib.parse.quote(str(exc.detail))
@@ -287,7 +329,8 @@ def exchange_sso_ticket(
             detail="User associated with ticket not found.",
         )
 
-    if not user.is_active or user.status != AccountStatus.ACTIVE:
+    user_status = user.status.value if hasattr(user.status, "value") else str(user.status)
+    if not user.is_active or user_status != AccountStatus.ACTIVE.value:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Account is not active.",

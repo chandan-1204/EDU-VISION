@@ -23,19 +23,109 @@
 import React from 'react'
 
 // ---------------------------------------------------------------------------
-// Inline formatting (returns HTML string for dangerouslySetInnerHTML)
+// Safe inline formatting (pure React nodes — no raw HTML injection)
 // ---------------------------------------------------------------------------
-function inlineHtml(text: string): string {
-  return text
-    // Format inline LaTeX formulas: $E = mc^2$ or $C \times G$
-    .replace(/\$([^$]+)\$/g, '<code style="font-family:\'JetBrains Mono\',monospace;font-size:12.5px;background:rgba(99,102,241,.08);padding:1.5px 5px;border-radius:4px;color:#4f46e5;font-weight:600">$1</code>')
-    .replace(/\*\*(.*?)\*\*/g, '<strong style="font-weight:700;color:#0f172a">$1</strong>')
-    .replace(/__(.*?)__/g, '<strong style="font-weight:700;color:#0f172a">$1</strong>')
-    .replace(/\*(.*?)\*/g, '<em style="color:#475569">$1</em>')
-    .replace(/_(.*?)_/g, '<em style="color:#475569">$1</em>')
-    .replace(/`([^`]+)`/g,
-      '<code style="font-family:\'JetBrains Mono\',\'Fira Code\',monospace;font-size:12.5px;background:#f1f5f9;padding:2px 6px;border-radius:4px;color:#0f172a;border:1px solid #e2e8f0;font-weight:500">$1</code>'
-    )
+const SAFE_LINK_RE = /^(?:https?:\/\/|mailto:|\/(?!\/)|#)/i
+
+const INLINE_TOKEN_RE =
+  /(\$([^$\n]+)\$|\*\*([^*\n]+?)\*\*|__([^_\n]+?)__|`([^`\n]+)`|\[([^\]\n]+)\]\(([^)\s]+)\)|(?<!\w)\*([^*\n]+?)\*(?!\w)|(?<!\w)_([^_\n]+?)_(?!\w))/g
+
+function renderInline(text: string, keyPrefix = 'in'): React.ReactNode[] {
+  const nodes: React.ReactNode[] = []
+  let lastIndex = 0
+  let match: RegExpExecArray | null
+  let tokenIdx = 0
+
+  INLINE_TOKEN_RE.lastIndex = 0
+  while ((match = INLINE_TOKEN_RE.exec(text)) !== null) {
+    if (match.index > lastIndex) {
+      nodes.push(text.slice(lastIndex, match.index))
+    }
+
+    const k = `${keyPrefix}-${tokenIdx++}`
+    if (match[2] !== undefined) {
+      // Inline math: $E = mc^2$
+      nodes.push(
+        <code
+          key={k}
+          style={{
+            fontFamily: "'JetBrains Mono',monospace",
+            fontSize: '12.5px',
+            background: 'rgba(99,102,241,.08)',
+            padding: '1.5px 5px',
+            borderRadius: '4px',
+            color: '#4f46e5',
+            fontWeight: 600,
+          }}
+        >
+          {match[2]}
+        </code>
+      )
+    } else if (match[3] !== undefined || match[4] !== undefined) {
+      // Bold: **text** or __text__
+      const inner = match[3] ?? match[4]
+      nodes.push(
+        <strong key={k} style={{ fontWeight: 700, color: '#0f172a' }}>
+          {renderInline(inner, k)}
+        </strong>
+      )
+    } else if (match[5] !== undefined) {
+      // Inline code: `code`
+      nodes.push(
+        <code
+          key={k}
+          style={{
+            fontFamily: "'JetBrains Mono','Fira Code',monospace",
+            fontSize: '12.5px',
+            background: '#f1f5f9',
+            padding: '2px 6px',
+            borderRadius: '4px',
+            color: '#0f172a',
+            border: '1px solid #e2e8f0',
+            fontWeight: 500,
+          }}
+        >
+          {match[5]}
+        </code>
+      )
+    } else if (match[6] !== undefined && match[7] !== undefined) {
+      // Link: [label](href) — strictly allow-list safe URL schemes only
+      const label = match[6]
+      const href = match[7].trim()
+      if (SAFE_LINK_RE.test(href)) {
+        const isExternal = /^https?:\/\//i.test(href)
+        nodes.push(
+          <a
+            key={k}
+            href={href}
+            target={isExternal ? '_blank' : undefined}
+            rel={isExternal ? 'noopener noreferrer' : undefined}
+            style={{ color: '#4f46e5', textDecoration: 'underline', fontWeight: 500 }}
+          >
+            {label}
+          </a>
+        )
+      } else {
+        // Unsafe scheme (javascript:, data:, vbscript:, etc.) rendered inertly as plain text
+        nodes.push(label)
+      }
+    } else if (match[8] !== undefined || match[9] !== undefined) {
+      // Italic: *text* or word-bounded _text_ (does not mangle snake_case identifiers)
+      const inner = match[8] ?? match[9]
+      nodes.push(
+        <em key={k} style={{ color: '#475569' }}>
+          {renderInline(inner, k)}
+        </em>
+      )
+    }
+
+    lastIndex = INLINE_TOKEN_RE.lastIndex
+  }
+
+  if (lastIndex < text.length) {
+    nodes.push(text.slice(lastIndex))
+  }
+  return nodes
 }
 
 // ---------------------------------------------------------------------------
@@ -136,8 +226,10 @@ function parseBlocks(raw: string): Block[] {
       continue
     }
 
-    // ── Table (header line | separator | rows) ──
-    if (trimmed.includes('|') && /^\|?[-| :]+\|?$/.test(lines[i+1]?.trim() ?? '')) {
+    // ── Table (header line | separator with dashes | rows) ──
+    const isTableSep = (s: string) =>
+      /^\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?$/.test(s) && s.includes('-')
+    if (trimmed.includes('|') && isTableSep(lines[i+1]?.trim() ?? '')) {
       const tl: string[] = []
       while (i < lines.length && lines[i].trim().includes('|')) {
         tl.push(lines[i].trim()); i++
@@ -189,7 +281,7 @@ function parseBlocks(raw: string): Block[] {
       !/^\d+[.)]\s/.test(lines[i].trim()) &&
       !lines[i].trim().startsWith('> ') &&
       !lines[i].trim().startsWith('```') &&
-      !lines[i].trim().includes('|') &&
+      !(lines[i].trim().includes('|') && /^\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?$/.test(lines[i+1]?.trim() ?? '')) &&
       !/^(-{3,}|\*{3,}|_{3,})$/.test(lines[i].trim()) &&
       !looksLikeEquation(lines[i].trim())
     ) { pl.push(lines[i]); i++ }
@@ -224,8 +316,9 @@ function RenderHeading({ level, text }: { level: 1|2|3; text: string }) {
         paddingLeft: padLeft[level],
         borderLeft: borders[level],
       }}
-      dangerouslySetInnerHTML={{ __html: inlineHtml(text) }}
-    />
+    >
+      {renderInline(text, `h${level}`)}
+    </div>
   )
 }
 
@@ -233,8 +326,9 @@ function RenderParagraph({ text }: { text: string }) {
   return (
     <p
       style={{ fontSize: 14, color: '#334151', lineHeight: 1.75, margin: '0 0 10px 0' }}
-      dangerouslySetInnerHTML={{ __html: inlineHtml(text) }}
-    />
+    >
+      {renderInline(text, 'p')}
+    </p>
   )
 }
 
@@ -246,10 +340,9 @@ function RenderBullet({ items }: { items: string[] }) {
           <span style={{
             color: '#6366f1', fontSize: 16, fontWeight: 800, flexShrink: 0, lineHeight: 1.3,
           }}>•</span>
-          <span
-            style={{ fontSize: 14, color: '#334151', lineHeight: 1.7 }}
-            dangerouslySetInnerHTML={{ __html: inlineHtml(item) }}
-          />
+          <span style={{ fontSize: 14, color: '#334151', lineHeight: 1.7 }}>
+            {renderInline(item, `ul-${i}`)}
+          </span>
         </li>
       ))}
     </ul>
@@ -269,10 +362,9 @@ function RenderOrdered({ items }: { items: string[] }) {
           }}>
             {i + 1}
           </span>
-          <span
-            style={{ fontSize: 14, color: '#334151', lineHeight: 1.7 }}
-            dangerouslySetInnerHTML={{ __html: inlineHtml(item) }}
-          />
+          <span style={{ fontSize: 14, color: '#334151', lineHeight: 1.7 }}>
+            {renderInline(item, `ol-${i}`)}
+          </span>
         </li>
       ))}
     </ol>
@@ -286,7 +378,7 @@ function RenderTable({ headers, rows }: { headers: string[]; rows: string[][] })
         <thead>
           <tr>
             {headers.map((h, i) => (
-              <th key={i} dangerouslySetInnerHTML={{ __html: inlineHtml(h) }} />
+              <th key={i}>{renderInline(h, `th-${i}`)}</th>
             ))}
           </tr>
         </thead>
@@ -294,7 +386,7 @@ function RenderTable({ headers, rows }: { headers: string[]; rows: string[][] })
           {rows.map((row, ri) => (
             <tr key={ri}>
               {row.map((cell, ci) => (
-                <td key={ci} dangerouslySetInnerHTML={{ __html: inlineHtml(cell) }} />
+                <td key={ci}>{renderInline(cell, `td-${ri}-${ci}`)}</td>
               ))}
             </tr>
           ))}
@@ -343,8 +435,9 @@ function RenderBlockquote({ text }: { text: string }) {
     }}>
       <p
         style={{ fontSize: 13.5, color: '#334151', lineHeight: 1.7, fontStyle: 'italic', margin: 0 }}
-        dangerouslySetInnerHTML={{ __html: inlineHtml(text) }}
-      />
+      >
+        {renderInline(text, 'bq')}
+      </p>
     </div>
   )
 }

@@ -63,7 +63,7 @@ def get_institution(
         stmt = select(Institution).where(Institution.code == institution_id.upper().strip())
 
     inst = db.execute(stmt).scalar_one_or_none()
-    if inst is None:
+    if inst is None or not inst.is_active:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Institution not found.",

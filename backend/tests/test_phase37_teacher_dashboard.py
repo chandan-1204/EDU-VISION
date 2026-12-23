@@ -220,6 +220,20 @@ class TestPhase37TeacherDashboard(unittest.TestCase):
         self.student_b1 = _make_student("Student B1", self.inst_b.id, "1BC21EC001", "ECE", 4)
         self.student_b1.institution = self.inst_b
 
+        # Phase 50: Default teacher_a assignment scope covers Institution A students only
+        self._assign_patcher = patch(
+            "app.api.teacher.service.get_teacher_assigned_student_ids",
+            side_effect=lambda db, user: (
+                {self.student_a1.id, self.student_a2.id}
+                if user.id == self.teacher_a.id
+                else set()
+            ),
+        )
+        self._assign_patcher.start()
+
+    def tearDown(self):
+        self._assign_patcher.stop()
+
     def _setup_dependencies(self, current_user: User | None):
         def _get_db():
             yield self.mock_db

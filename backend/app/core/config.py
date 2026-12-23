@@ -208,6 +208,46 @@ class Settings(BaseSettings):
     )
 
     # ------------------------------------------------------------------ #
+    #  Frontend & Proxy / Seeding Configuration                           #
+    # ------------------------------------------------------------------ #
+    FRONTEND_URL: str = Field(
+        default="http://localhost:8443",
+        description="Canonical frontend base URL (used in emails and SSO callbacks).",
+    )
+    TRUSTED_PROXY_IPS: List[str] = Field(
+        default=["127.0.0.1", "::1"],
+        description="IP addresses of trusted reverse proxies allowed to supply X-Forwarded-For.",
+    )
+    AUTO_SEED: bool = Field(
+        default=False,
+        description="Explicit opt-in for development auto-seeding (ignored outside development).",
+    )
+    SEED_ADMIN_PASSWORD: Optional[str] = Field(
+        default=None,
+        description="Initial password for seeded dev college admin (only used on initial creation).",
+    )
+    SEED_SUPER_ADMIN_PASSWORD: Optional[str] = Field(
+        default=None,
+        description="Initial password for seeded dev super admin (only used on initial creation).",
+    )
+    ALLOWED_SSO_REDIRECT_URIS: List[str] = Field(
+        default=[],
+        description="Allowlist of permitted SSO redirect URIs.",
+    )
+    SSO_APPROVED_DOMAINS: str = Field(
+        default="",
+        description="Comma-separated domain:institution_code mappings (e.g. 'sampoorna.edu:SZ').",
+    )
+    ALLOW_LAN_CORS_DEV: bool = Field(
+        default=False,
+        description="Allow private LAN origin regex in non-production environments (e.g., Capacitor dev testing).",
+    )
+    ALLOW_WS_QUERY_TOKEN: bool = Field(
+        default=False,
+        description="Legacy fallback allowing JWT in WebSocket query string (disabled by default; use /ws-ticket).",
+    )
+
+    # ------------------------------------------------------------------ #
     #  CORS                                                                #
     # ------------------------------------------------------------------ #
     CORS_ORIGINS: List[str] = Field(
@@ -219,12 +259,16 @@ class Settings(BaseSettings):
         ],
         description=(
             "List of allowed CORS origins. "
-            "Set to [\"*\"] only in development – never in production."
+            "Never use [\"*\"] with credentials in production."
         ),
     )
     CORS_ALLOW_CREDENTIALS: bool = Field(default=True)
-    CORS_ALLOW_METHODS: List[str] = Field(default=["*"])
-    CORS_ALLOW_HEADERS: List[str] = Field(default=["*"])
+    CORS_ALLOW_METHODS: List[str] = Field(
+        default=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"]
+    )
+    CORS_ALLOW_HEADERS: List[str] = Field(
+        default=["Authorization", "Content-Type", "Accept", "X-Requested-With"]
+    )
 
     # ------------------------------------------------------------------ #
     #  Email / SMTP Configuration                                         #
@@ -232,15 +276,15 @@ class Settings(BaseSettings):
     SMTP_HOST: str = Field(default="smtp.gmail.com", description="SMTP server hostname.")
     SMTP_PORT: int = Field(default=587, description="SMTP server port (e.g. 587 for TLS, 465 for SSL).")
     SMTP_USERNAME: Optional[str] = Field(
-        default="eduvision2027@gmail.com",
+        default=None,
         description="Primary SMTP authentication username/email.",
     )
     SMTP_PASSWORD: Optional[str] = Field(
         default=None,
-        description="Primary SMTP authentication password / Google App Password.",
+        description="Primary SMTP authentication password / App Password.",
     )
     SMTP_FROM_EMAIL: str = Field(
-        default="eduvision2027@gmail.com",
+        default="noreply@eduvision.local",
         description="Official sender email address displayed in From header.",
     )
     SMTP_FROM_NAME: str = Field(
@@ -258,15 +302,15 @@ class Settings(BaseSettings):
     )
 
     # ------------------------------------------------------------------ #
-    #  AI & LLM Provider Configuration (Phase 53: Gemini Integration)    #
+    #  AI & LLM Provider Configuration (Gemini / Ollama)                  #
     # ------------------------------------------------------------------ #
     GEMINI_API_KEY: Optional[str] = Field(
         default=None,
-        description="Google Gemini API key for fast, high-quality cloud LLM generation.",
+        description="Google Gemini API key for cloud LLM generation.",
     )
     GEMINI_MODEL: str = Field(
-        default="gemini-3.5-flash-lite",
-        description="Gemini model name (e.g., gemini-3.5-flash-lite, gemini-2.5-flash, gemini-2.5-pro).",
+        default="gemini-2.5-flash",
+        description="Gemini model name (e.g., gemini-2.5-flash, gemini-2.5-flash-lite, gemini-2.5-pro).",
     )
     LLM_PROVIDER: str = Field(
         default="auto",
@@ -350,16 +394,23 @@ class Settings(BaseSettings):
     # ------------------------------------------------------------------ #
     @property
     def is_production(self) -> bool:
-        """Return True when the app is running in production mode."""
-        return self.ENVIRONMENT.lower() == "production" or not self.DEBUG
+        """Return True only when ENVIRONMENT is explicitly 'production' or 'staging'."""
+        return self.ENVIRONMENT.lower() in {"production", "staging"}
+
+    @property
+    def is_development(self) -> bool:
+        """Return True when ENVIRONMENT is 'development'."""
+        return self.ENVIRONMENT.lower() == "development"
+
+    @property
+    def docs_enabled(self) -> bool:
+        """Expose OpenAPI/Swagger docs strictly outside production/staging."""
+        return not self.is_production
 
     @property
     def openapi_url(self) -> str | None:
-        """
-        Disable OpenAPI schema endpoint in production to reduce attack surface.
-        Set DEBUG=True (or override directly) to re-enable it.
-        """
-        return "/openapi.json" if self.DEBUG else None
+        """Disable OpenAPI schema endpoint in production/staging."""
+        return "/openapi.json" if self.docs_enabled else None
 
 
 # --------------------------------------------------------------------------- #

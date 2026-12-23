@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react'
 import { AppShell } from '../components/AppShell'
 import { LanguageSelector } from '../components/LanguageSelector'
 import { useAuth } from '../context/AuthContext'
-import { changePassword } from '../services/api'
+import { changePassword, requestAccountDeactivation } from '../services/api'
 import {
   getSettings,
   saveSettings,
@@ -36,6 +36,8 @@ export default function SettingsPage({ onNav }: { onNav: NavFn }) {
   // Delete Account Modal
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false)
   const [deleteConfirmationInput, setDeleteConfirmationInput] = useState('')
+  const [deleteLoading, setDeleteLoading] = useState(false)
+  const [deleteFeedback, setDeleteFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(null)
 
   // Active settings tab
   const [activeTab, setActiveTab] = useState<
@@ -69,6 +71,14 @@ export default function SettingsPage({ onNav }: { onNav: NavFn }) {
 
     if (newPassword.length < 8) {
       setPwdError('New password must be at least 8 characters long.')
+      return
+    }
+    if (new TextEncoder().encode(newPassword).length > 72) {
+      setPwdError('New password must be at most 72 bytes long.')
+      return
+    }
+    if (!/[A-Z]/.test(newPassword) || !/[a-z]/.test(newPassword) || !/\d/.test(newPassword) || !/[^A-Za-z0-9]/.test(newPassword)) {
+      setPwdError('Password must include uppercase, lowercase, a digit, and a special character.')
       return
     }
 
@@ -204,7 +214,7 @@ export default function SettingsPage({ onNav }: { onNav: NavFn }) {
                     Affiliated Institution
                   </div>
                   <div style={{ fontSize: 14, fontWeight: 700, color: 'var(--text-primary, #0f172a)', marginTop: 4 }}>
-                    {user?.college_name || 'Sampoorna Institute of Technology and Research'} ({user?.college_code || 'SZ'})
+                    {user?.college_name || 'Affiliated Institution'}{user?.college_code ? ` (${user.college_code})` : ''}
                   </div>
                 </div>
               </div>
@@ -252,7 +262,7 @@ export default function SettingsPage({ onNav }: { onNav: NavFn }) {
                     </span>
                   </div>
                   <div style={{ fontSize: 12.5, color: 'var(--text-secondary, #64748b)', marginTop: 2 }}>
-                    Official Email OTP verification (via eduvision2027@gmail.com) protects account authorization.
+                    Institutional email OTP verification protects account authorization.
                   </div>
                 </div>
               </div>
@@ -949,29 +959,59 @@ export default function SettingsPage({ onNav }: { onNav: NavFn }) {
                   placeholder="Type DELETE to confirm"
                   style={{ width: '100%', padding: '10px 12px', borderRadius: 10, border: '1.5px solid var(--border-color, #cbd5e1)', background: 'var(--bg-card, #ffffff)', color: 'var(--text-primary, #0f172a)', fontSize: 14, outline: 'none' }}
                 />
+                {deleteFeedback && (
+                  <div
+                    role="alert"
+                    style={{
+                      marginTop: 12,
+                      padding: '10px 12px',
+                      borderRadius: 10,
+                      fontSize: 13,
+                      background: deleteFeedback.type === 'success' ? '#f0fdf4' : '#fef2f2',
+                      border: `1px solid ${deleteFeedback.type === 'success' ? '#bbf7d0' : '#fecaca'}`,
+                      color: deleteFeedback.type === 'success' ? '#166534' : '#b91c1c',
+                    }}
+                  >
+                    {deleteFeedback.text}
+                  </div>
+                )}
               </div>
               <div style={{ padding: '16px 24px', borderTop: '1px solid var(--border-color, #e2e8f0)', display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
                 <button
-                  onClick={() => { setIsDeleteModalOpen(false); setDeleteConfirmationInput('') }}
+                  onClick={() => { setIsDeleteModalOpen(false); setDeleteConfirmationInput(''); setDeleteFeedback(null) }}
                   style={{ padding: '9px 16px', borderRadius: 10, border: '1.5px solid var(--border-color, #cbd5e1)', background: 'transparent', color: 'var(--text-secondary, #64748b)', fontSize: 13, fontWeight: 600, cursor: 'pointer' }}
                 >
                   Cancel
                 </button>
                 <button
-                  disabled={deleteConfirmationInput !== 'DELETE'}
-                  onClick={() => {
-                    alert('Deactivation request registered. An official notification has been submitted to your institutional administrator.')
-                    setIsDeleteModalOpen(false)
-                    setDeleteConfirmationInput('')
+                  disabled={deleteConfirmationInput !== 'DELETE' || deleteLoading}
+                  onClick={async () => {
+                    setDeleteLoading(true)
+                    setDeleteFeedback(null)
+                    try {
+                      const res = await requestAccountDeactivation()
+                      setDeleteFeedback({
+                        type: 'success',
+                        text: res.message || 'Deactivation request submitted to your institutional administrator.',
+                      })
+                      setDeleteConfirmationInput('')
+                    } catch (err: unknown) {
+                      setDeleteFeedback({
+                        type: 'error',
+                        text: err instanceof Error ? err.message : 'Unable to submit deactivation request.',
+                      })
+                    } finally {
+                      setDeleteLoading(false)
+                    }
                   }}
                   style={{
                     padding: '9px 20px', borderRadius: 10, border: 'none',
-                    background: deleteConfirmationInput === 'DELETE' ? '#ef4444' : '#cbd5e1',
+                    background: deleteConfirmationInput === 'DELETE' && !deleteLoading ? '#ef4444' : '#cbd5e1',
                     color: '#fff', fontSize: 13, fontWeight: 700,
-                    cursor: deleteConfirmationInput === 'DELETE' ? 'pointer' : 'not-allowed',
+                    cursor: deleteConfirmationInput === 'DELETE' && !deleteLoading ? 'pointer' : 'not-allowed',
                   }}
                 >
-                  Confirm Request
+                  {deleteLoading ? 'Submitting...' : 'Confirm Request'}
                 </button>
               </div>
             </div>

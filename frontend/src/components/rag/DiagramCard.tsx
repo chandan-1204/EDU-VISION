@@ -28,10 +28,16 @@ import { useState } from 'react'
 import { resolveImageUrl } from '../../services/api'
 import type { AskDiagram } from '../../services/api'
 
-// A URL is "displayable" if it's an absolute http URL OR a relative /uploads/ path
+// A URL is "displayable" if it's an absolute http(s) URL OR a signed/protected backend path
 function isDisplayableUrl(url: string): boolean {
   if (!url || !url.trim()) return false
-  return /^https?:\/\//.test(url.trim()) || url.trim().startsWith('/uploads/')
+  const u = url.trim()
+  return (
+    /^https?:\/\//.test(u) ||
+    u.startsWith('/api/v1/documents/content') ||
+    u.startsWith('/api/v1/documents/') ||
+    u.startsWith('/uploads/')
+  )
 }
 
 // ── Context text accordion (Phase 29) ─────────────────────────────────────────

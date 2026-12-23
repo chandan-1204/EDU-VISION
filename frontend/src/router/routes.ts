@@ -24,6 +24,8 @@ export const ROUTES = {
   LOGIN: '/login',
   REGISTER: '/register',
   VERIFY_OTP: '/verify-otp',
+  FORGOT_PASSWORD: '/forgot-password',
+  RESET_PASSWORD: '/reset-password',
   SSO_CALLBACK: '/sso/callback',
   UNAUTHORIZED: '/unauthorized',
   NOT_FOUND: '/404',
@@ -109,6 +111,16 @@ export const ROUTE_METADATA: Record<string, RouteMeta> = {
     title: 'Verify OTP',
     isPublic: true,
     publicOnly: true,
+  },
+  [ROUTES.FORGOT_PASSWORD]: {
+    path: ROUTES.FORGOT_PASSWORD,
+    title: 'Forgot Password',
+    isPublic: true,
+  },
+  [ROUTES.RESET_PASSWORD]: {
+    path: ROUTES.RESET_PASSWORD,
+    title: 'Reset Password',
+    isPublic: true,
   },
   [ROUTES.UNAUTHORIZED]: {
     path: ROUTES.UNAUTHORIZED,
