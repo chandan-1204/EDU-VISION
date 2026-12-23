@@ -1,0 +1,41 @@
+# Environment files & secrets (never bake into image)
+.env
+.env.*
+*.pem
+*.key
+
+# Local virtual environments
+env/
+venv/
+.venv/
+
+# Python caches & build artifacts
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# Local runtime data & uploads (mount a Volume or use S3/pgvector in prod)
+uploads/
+data/
+*.db
+*.sqlite
+*.sqlite3
+*.log
+
+# Tests & dev-only files
+tests/
+requirements-dev.txt
+
+# VCS / IDE / OS files
+.git/
+.gitignore
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
