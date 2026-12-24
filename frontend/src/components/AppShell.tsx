@@ -96,13 +96,12 @@ export function AppShell({ children, active, onNav, title }: {
   }, [title])
 
   const handleNav = (p: string) => {
+    if (onNav) {
+      onNav(p)
+      return
+    }
     const canonical = resolveLegacyNav(p, user?.role)
     navigate(canonical)
-    if (onNav) {
-      try {
-        onNav(p)
-      } catch {}
-    }
   }
 
   const handleLogout = () => {

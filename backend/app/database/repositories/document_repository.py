@@ -7,11 +7,14 @@ Database operations and resource access control for the Document model.
 
 from __future__ import annotations
 
+import logging
 import uuid
 from typing import Optional
 
 from sqlalchemy import and_, or_
 from sqlalchemy.orm import Session
+
+logger = logging.getLogger(__name__)
 
 from app.core.roles import AccessScope, UserRole
 from app.database.models.document import Document
@@ -259,10 +262,12 @@ def get_accessible_document_ids(
     if resolved_user is None and user_id is not None:
         user_uuid = uuid.UUID(str(user_id)) if isinstance(user_id, str) else user_id
         try:
-            db_user = db.query(User).filter(User.id == user_uuid).first()
+            with db.begin_nested():
+                db_user = db.query(User).filter(User.id == user_uuid).first()
             if db_user is not None and isinstance(db_user, User):
                 resolved_user = db_user
-        except Exception:
+        except Exception as exc:
+            logger.warning("User lookup failed in document_repository: %s", type(exc).__name__)
             resolved_user = None
 
     # Anonymous / unauthenticated: only public docs (or college-scoped if college_id passed)
@@ -351,10 +356,12 @@ def is_document_accessible(
     if resolved_user is None and user_id is not None:
         user_uuid = uuid.UUID(str(user_id)) if isinstance(user_id, str) else user_id
         try:
-            db_user = db.query(User).filter(User.id == user_uuid).first()
+            with db.begin_nested():
+                db_user = db.query(User).filter(User.id == user_uuid).first()
             if db_user is not None and isinstance(db_user, User):
                 resolved_user = db_user
-        except Exception:
+        except Exception as exc:
+            logger.warning("User lookup failed in document_repository: %s", type(exc).__name__)
             resolved_user = None
 
     if resolved_user is not None:

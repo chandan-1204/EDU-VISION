@@ -22,12 +22,15 @@ Core Principles:
 
 from __future__ import annotations
 
+import logging
 import re
 import uuid
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional, Set, Tuple
 
 from sqlalchemy.orm import Session
+
+logger = logging.getLogger(__name__)
 
 from app.api.students.classification_service import classify_learner
 from app.api.students.gap_service import detect_learning_gaps
@@ -377,6 +380,7 @@ def _find_authorized_resource(
     student_user: User,
     topic: str,
     module: Optional[str] = None,
+    accessible_docs: Optional[List[Document]] = None,
 ) -> Tuple[Optional[RecommendedResource], Optional[TextbookEvidence]]:
     """
     Locate authorized course resources and textbook diagrams strictly accessible
@@ -384,7 +388,8 @@ def _find_authorized_resource(
 
     Never recommends cross-institution documents or private documents of other users.
     """
-    accessible_docs = get_accessible_documents(db, student_user)
+    if accessible_docs is None:
+        accessible_docs = get_accessible_documents(db, student_user)
     if not accessible_docs:
         return None, None
 
@@ -443,11 +448,21 @@ def _find_authorized_resource(
         access_scope=matched_doc.access_scope,
     )
 
-    # Locate authorized diagram evidence for this document & topic
+    # Locate authorized diagram evidence for this document & topic inside a savepoint
+    # so any SQL error rolls back only the nested query instead of poisoning the session.
     textbook_evidence: Optional[TextbookEvidence] = None
     try:
-        diagrams = search_diagrams_by_topic(db, topic, allowed_document_ids=[str(matched_doc.id)], limit=1)
-    except Exception:
+        with db.begin_nested():
+            diagrams = search_diagrams_by_topic(
+                db, topic, allowed_document_ids=[str(matched_doc.id)], limit=1
+            )
+    except Exception as exc:
+        logger.warning(
+            "Diagram lookup failed in recommendation_service (doc=%s, topic=%r): %s",
+            matched_doc.id,
+            topic,
+            exc,
+        )
         diagrams = []
 
     if diagrams and hasattr(diagrams[0], "page"):
@@ -507,11 +522,13 @@ def generate_recommendations(
     student_id = str(student_user.id)
     full_name = student_user.full_name or "Student"
 
-    # 1. Retrieve performance profile, classification, and gaps
+    # 1. Retrieve performance profile, classification, and gaps (reusing profile)
     perf_profile = build_performance_profile(db, student_user)
     learner_profile: LearnerProfileResponse = classify_learner(perf_profile)
     learner_state = learner_profile.classification.value
-    gaps_response: StudentLearningGapsResponse = detect_learning_gaps(db, student_user)
+    gaps_response: StudentLearningGapsResponse = detect_learning_gaps(
+        db, student_user, performance_profile=perf_profile
+    )
 
     # 2. Extract mastered questions (> 80% accuracy)
     attempts: List[EvaluationAttempt] = get_attempts_for_student(db, student_user.id, limit=500)
@@ -628,6 +645,7 @@ def generate_recommendations(
     }.get(learner_profile.classification, RecommendationDifficultyEnum.INTERMEDIATE)
 
     priority_counter = 1
+    accessible_docs = get_accessible_documents(db, student_user) if gaps_response.gaps else []
 
     for gap in gaps_response.gaps:
         # Calibrate difficulty per gap severity and learner state
@@ -637,7 +655,9 @@ def generate_recommendations(
         elif learner_profile.classification == LearnerClassificationEnum.HIGH_PERFORMING:
             item_diff = RecommendationDifficultyEnum.ADVANCED
 
-        resource, evidence = _find_authorized_resource(db, student_user, gap.topic, gap.module)
+        resource, evidence = _find_authorized_resource(
+            db, student_user, gap.topic, gap.module, accessible_docs=accessible_docs
+        )
         learning_aid = _resolve_learning_aid(gap.topic)
         practice_q = _select_practice_question(gap.topic, gap.gap_type, item_diff, mastered_questions)
 
